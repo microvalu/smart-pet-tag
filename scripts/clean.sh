@@ -7,10 +7,7 @@ set -e
 
 echo "🧹 Starting cleanup..."
 
-# Change to project directory if script is run from parent
-if [ -d "pettag" ]; then
-  cd pettag
-fi
+# Script runs from project root
 
 # Remove build directory
 if [ -d "build" ]; then

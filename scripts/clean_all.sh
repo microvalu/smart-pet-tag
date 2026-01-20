@@ -8,10 +8,7 @@ set -e
 
 echo "🧹 Starting aggressive cleanup..."
 
-# Change to project directory if script is run from parent
-if [ -d "pettag" ]; then
-  cd pettag
-fi
+# Script runs from project root
 
 # Run basic cleanup first
 if [ -f "scripts/clean.sh" ]; then
