@@ -14,7 +14,7 @@ flutter run
 Overview of project directories. Each directory contains its own README with detailed implementation.
 
 ```
-pettag/
+smart-pet-tag/
 ├── lib/                    # Application code
 │   ├── core/              # Core utilities (see lib/core/README.md)
 │   ├── models/            # Data models (see lib/models/README.md)

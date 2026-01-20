@@ -124,7 +124,7 @@ class _PetsListScreenState extends State<PetsListScreen> {
 
     final tagName = device.platformName.isNotEmpty
         ? device.platformName
-        : 'PetTag-${tagId.substring(0, 8)}';
+        : 'smart-pet-tag-${tagId.substring(0, 8)}';
 
     final newPet = Pet(tagId: tagId, petName: 'New Pet', tagName: tagName);
 
@@ -211,7 +211,7 @@ class _PetsListScreenState extends State<PetsListScreen> {
                                     final serviceUuids =
                                         result.advertisementData.serviceUuids;
 
-                                    final isPetTag = serviceUuids.any(
+                                    final issmart-pet-tag = serviceUuids.any(
                                       (uuid) =>
                                           uuid.toString().toLowerCase() ==
                                           BleService.serviceUuid.toLowerCase(),
@@ -222,19 +222,19 @@ class _PetsListScreenState extends State<PetsListScreen> {
                                     final cachedName = widget.bleService
                                         .getDeviceName(deviceId);
 
-                                    if (isPetTag) {
+                                    if (issmart-pet-tag) {
                                       if (cachedName != null &&
                                           cachedName.isNotEmpty &&
-                                          cachedName.startsWith('PetTag')) {
+                                          cachedName.startsWith('smart-pet-tag')) {
                                         deviceName = cachedName;
                                       } else if (advName.isNotEmpty &&
-                                          advName.startsWith('PetTag')) {
+                                          advName.startsWith('smart-pet-tag')) {
                                         deviceName = advName;
                                       } else if (platformName.isNotEmpty &&
-                                          platformName.startsWith('PetTag')) {
+                                          platformName.startsWith('smart-pet-tag')) {
                                         deviceName = platformName;
                                       } else {
-                                        deviceName = 'PetTag-ESP32';
+                                        deviceName = 'smart-pet-tag-ESP32';
                                       }
                                     } else {
                                       if (cachedName != null &&
@@ -262,15 +262,15 @@ class _PetsListScreenState extends State<PetsListScreen> {
                                       width: 140,
                                       margin: const EdgeInsets.only(right: 12),
                                       child: Card(
-                                        color: isPetTag
+                                        color: issmart-pet-tag
                                             ? const Color(0xFF1E3A5F)
                                             : const Color(0xFF2A2A3E),
-                                        elevation: isPetTag ? 4 : 1,
+                                        elevation: issmart-pet-tag ? 4 : 1,
                                         shape: RoundedRectangleBorder(
                                           borderRadius: BorderRadius.circular(
                                             12,
                                           ),
-                                          side: isPetTag
+                                          side: issmart-pet-tag
                                               ? const BorderSide(
                                                   color: Color(0xFF6366F1),
                                                   width: 2,
@@ -296,22 +296,22 @@ class _PetsListScreenState extends State<PetsListScreen> {
                                                     Icon(
                                                       isRegistered
                                                           ? Icons.check_circle
-                                                          : (isPetTag
+                                                          : (issmart-pet-tag
                                                                 ? Icons.pets
                                                                 : Icons
                                                                       .add_circle),
                                                       color: isRegistered
                                                           ? Colors.green
-                                                          : (isPetTag
+                                                          : (issmart-pet-tag
                                                                 ? const Color(
                                                                     0xFF6366F1,
                                                                   )
                                                                 : const Color(
                                                                     0xFF6366F1,
                                                                   )),
-                                                      size: isPetTag ? 36 : 30,
+                                                      size: issmart-pet-tag ? 36 : 30,
                                                     ),
-                                                    if (isPetTag)
+                                                    if (issmart-pet-tag)
                                                       Positioned(
                                                         right: -4,
                                                         top: -4,
@@ -341,11 +341,11 @@ class _PetsListScreenState extends State<PetsListScreen> {
                                                   child: Text(
                                                     deviceName,
                                                     style: TextStyle(
-                                                      fontSize: isPetTag
+                                                      fontSize: issmart-pet-tag
                                                           ? 12
                                                           : 10,
                                                       color: Colors.white,
-                                                      fontWeight: isPetTag
+                                                      fontWeight: issmart-pet-tag
                                                           ? FontWeight.bold
                                                           : FontWeight.normal,
                                                       height: 1.2,
@@ -369,7 +369,7 @@ class _PetsListScreenState extends State<PetsListScreen> {
                                                       ),
                                                     ),
                                                   )
-                                                else if (isPetTag)
+                                                else if (issmart-pet-tag)
                                                   Padding(
                                                     padding:
                                                         const EdgeInsets.only(

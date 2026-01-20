@@ -16,7 +16,7 @@ class BleService {
       "beb5483e-36e1-4688-b7f5-ea07361b26a8";
 
   /// Name prefix pattern for filtering pet tag devices during scan.
-  static const String petTagNamePrefix = "PetTag-";
+  static const String smart-pet-tagNamePrefix = "smart-pet-tag-";
 
   /// Command string to start data synchronization.
   static const String commandSyncStart = "SYNC_START";
@@ -61,7 +61,7 @@ class BleService {
 
   /// Starts scanning for BLE devices, filtering to show only pet tags.
   ///
-  /// Filters devices by name prefix [petTagNamePrefix] or service UUID.
+  /// Filters devices by name prefix [smart-pet-tagNamePrefix] or service UUID.
   /// Scan results are emitted via [scanResultsStream].
   Future<void> startScan() async {
     await FlutterBluePlus.stopScan();
@@ -80,7 +80,7 @@ class BleService {
         }
       }
 
-      final petTags = results.where((result) {
+      final smart-pet-tags = results.where((result) {
         final advName = result.advertisementData.advName;
         final platformName = result.device.platformName;
         final cachedName = _deviceNameCache[result.device.remoteId.str];
@@ -90,7 +90,7 @@ class BleService {
             : (platformName.isNotEmpty ? platformName : (cachedName ?? ''));
 
         final nameMatches =
-            name.isNotEmpty && name.startsWith(petTagNamePrefix);
+            name.isNotEmpty && name.startsWith(smart-pet-tagNamePrefix);
 
         final serviceUuids = result.advertisementData.serviceUuids;
         final serviceMatches = serviceUuids.any(
@@ -100,7 +100,7 @@ class BleService {
         return nameMatches || serviceMatches;
       }).toList();
 
-      _scanResultsController.add(petTags);
+      _scanResultsController.add(smart-pet-tags);
     });
 
     await FlutterBluePlus.startScan(

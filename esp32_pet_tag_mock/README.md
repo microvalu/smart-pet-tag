@@ -9,15 +9,17 @@ Simulates pet tag hardware for testing without real hardware.
 ## Files
 
 ### `esp32_pet_tag_mock.ino`
+
 Main Arduino sketch that:
-- Initializes BLE with device name "PetTag-ESP32"
+
+- Initializes BLE with device name "smart-pet-tag-ESP32"
 - Advertises with service UUID matching Flutter app
 - Responds to SYNC_START/SYNC_STOP commands
 - Generates and sends mock activity data in JSON format
 
 ## Configuration
 
-**Device Name:** `PetTag-ESP32`  
+**Device Name:** `smart-pet-tag-ESP32`  
 **Service UUID:** `4fafc201-1fb5-459e-8fcc-c5c9c331914b`  
 **Characteristic UUID:** `beb5483e-36e1-4688-b7f5-ea07361b26a8`
 
@@ -32,6 +34,7 @@ Main Arduino sketch that:
 ## Mock Data
 
 Generates 24 hours of realistic activity data:
+
 - Sleep: Higher at night (22:00-06:00)
 - Rest: Throughout day
 - Walk: Active hours (08:00-20:00)
@@ -45,6 +48,7 @@ Generates 24 hours of realistic activity data:
 ## Testing
 
 Use this mock device to test:
+
 - BLE scanning
 - Connection handling
 - Data synchronization

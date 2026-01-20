@@ -44,8 +44,8 @@ flutter test test/unit/models/pet_model_test.dart
 
 ```dart
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pettag/models/pet_model.dart';
-import 'package:pettag/test/helpers/mock_data.dart';
+import 'package:smart-pet-tag/models/pet_model.dart';
+import 'package:smart-pet-tag/test/helpers/mock_data.dart';
 
 void main() {
   group('Pet Model', () {

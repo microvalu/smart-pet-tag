@@ -4,7 +4,7 @@
   This is a mock device that simulates a pet activity tag.
   It stores mock hourly activity data and responds to sync commands.
   
-  Uses a simple BLE setup to ensure device name "PetTag-ESP32" is visible.
+  Uses a simple BLE setup to ensure device name "smart-pet-tag-ESP32" is visible.
   Data Format: JSON with timestamp and activity percentages
   Commands: SYNC_START, SYNC_STOP
 */
@@ -15,7 +15,7 @@
 #include <BLE2902.h>
 
 // Device name - MUST match what Flutter app expects
-#define DEVICE_NAME "PetTag-ESP32"
+#define DEVICE_NAME "smart-pet-tag-ESP32"
 
 // BLE UUIDs - MUST MATCH FLUTTER APP
 #define SERVICE_UUID        "4fafc201-1fb5-459e-8fcc-c5c9c331914b"

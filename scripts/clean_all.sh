@@ -9,8 +9,8 @@ set -e
 echo "🧹 Starting aggressive cleanup..."
 
 # Change to project directory if script is run from parent
-if [ -d "pettag" ]; then
-  cd pettag
+if [ -d "smart-pet-tag" ]; then
+  cd smart-pet-tag
 fi
 
 # Run basic cleanup first

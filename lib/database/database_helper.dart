@@ -15,7 +15,7 @@ class DatabaseHelper {
   /// Gets database instance, initializing if necessary.
   Future<Database> get database async {
     if (_database != null) return _database!;
-    _database = await _initDB('pettag.db');
+    _database = await _initDB('smart-pet-tag.db');
     return _database!;
   }
 

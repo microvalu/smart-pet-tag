@@ -10,7 +10,7 @@ class AppConstants {
   static const String appVersion = '0.1.0';
 
   /// BLE Configuration
-  static const String petTagNamePrefix = 'PetTag-';
+  static const String smart-pet-tagNamePrefix = 'smart-pet-tag-';
   static const String serviceUuid = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
   static const String syncCharacteristicUuid =
       'beb5483e-36e1-4688-b7f5-ea07361b26a8';
@@ -25,7 +25,7 @@ class AppConstants {
   static const Duration syncTimeout = Duration(minutes: 5);
 
   /// Database
-  static const String databaseName = 'pettag.db';
+  static const String databaseName = 'smart-pet-tag.db';
   static const int databaseVersion = 1;
 
   /// UI Constants
