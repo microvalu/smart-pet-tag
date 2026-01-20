@@ -21,20 +21,24 @@ jobs:
           channel: 'stable'
       
       - name: Install dependencies
+        working-directory: pettag
         run: flutter pub get
       
       - name: Verify formatting
-        run: dart format --set-exit-if-changed .
+        working-directory: pettag
+        run: flutter format --set-exit-if-changed .
       
       - name: Analyze code
+        working-directory: pettag
         run: flutter analyze
       
       - name: Run tests
+        working-directory: pettag
         run: flutter test --coverage
       
       - name: Upload coverage
         uses: codecov/codecov-action@v3
         with:
-          file: ./coverage/lcov.info
+          file: ./pettag/coverage/lcov.info
           flags: unittests
           name: codecov-umbrella
