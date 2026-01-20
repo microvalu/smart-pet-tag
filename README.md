@@ -14,7 +14,7 @@ flutter run
 Overview of project directories. Each directory contains its own README with detailed implementation.
 
 ```
-pettag/
+.
 ├── lib/                    # Application code
 │   ├── core/              # Core utilities (see lib/core/README.md)
 │   ├── models/            # Data models (see lib/models/README.md)
@@ -27,6 +27,8 @@ pettag/
 ├── ios/                   # iOS platform code
 └── esp32_pet_tag_mock/    # ESP32 mock device (see esp32_pet_tag_mock/README.md)
 ```
+<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>
+run_terminal_cmd
 
 Each major directory has its own README.md explaining purpose, structure, usage, and patterns.
 
