@@ -107,10 +107,7 @@ class ActivityLegend extends StatelessWidget {
           Container(
             width: 16,
             height: 16,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -136,10 +133,7 @@ class ActivityLegend extends StatelessWidget {
 class HourlyBarChart extends StatelessWidget {
   final List<ActivityHour> activities;
 
-  const HourlyBarChart({
-    super.key,
-    required this.activities,
-  });
+  const HourlyBarChart({super.key, required this.activities});
 
   @override
   Widget build(BuildContext context) {
@@ -181,10 +175,7 @@ class HourlyBarChart extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     hour,
-                    style: TextStyle(
-                      color: Colors.grey[400],
-                      fontSize: 10,
-                    ),
+                    style: TextStyle(color: Colors.grey[400], fontSize: 10),
                   ),
                 );
               },
@@ -197,10 +188,7 @@ class HourlyBarChart extends StatelessWidget {
               getTitlesWidget: (value, meta) {
                 return Text(
                   '${value.toInt()}%',
-                  style: TextStyle(
-                    color: Colors.grey[400],
-                    fontSize: 10,
-                  ),
+                  style: TextStyle(color: Colors.grey[400], fontSize: 10),
                 );
               },
             ),
@@ -211,10 +199,7 @@ class HourlyBarChart extends StatelessWidget {
           drawVerticalLine: false,
           horizontalInterval: 25,
           getDrawingHorizontalLine: (value) {
-            return FlLine(
-              color: Colors.grey[800]!,
-              strokeWidth: 1,
-            );
+            return FlLine(color: Colors.grey[800]!, strokeWidth: 1);
           },
         ),
         borderData: FlBorderData(show: false),
@@ -323,11 +308,7 @@ class ActivitySummaryCard extends StatelessWidget {
             color: color.withOpacity(0.2),
             shape: BoxShape.circle,
           ),
-          child: Icon(
-            _getIconForActivity(label),
-            color: color,
-            size: 24,
-          ),
+          child: Icon(_getIconForActivity(label), color: color, size: 24),
         ),
         const SizedBox(height: 8),
         Text(
@@ -338,13 +319,7 @@ class ActivitySummaryCard extends StatelessWidget {
             color: color,
           ),
         ),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: Colors.grey[500],
-          ),
-        ),
+        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[500])),
       ],
     );
   }

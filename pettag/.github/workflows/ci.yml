@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  test:
+    name: Test & Analyze
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.10.7'
+          channel: 'stable'
+      
+      - name: Install dependencies
+        working-directory: pettag
+        run: flutter pub get
+      
+      - name: Verify formatting
+        working-directory: pettag
+        run: flutter format --set-exit-if-changed .
+      
+      - name: Analyze code
+        working-directory: pettag
+        run: flutter analyze
+      
+      - name: Run tests
+        working-directory: pettag
+        run: flutter test --coverage
+      
+      - name: Upload coverage
+        uses: codecov/codecov-action@v3
+        with:
+          file: ./pettag/coverage/lcov.info
+          flags: unittests
+          name: codecov-umbrella

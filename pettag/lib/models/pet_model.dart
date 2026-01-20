@@ -36,8 +36,8 @@ class Pet {
     this.imagePath,
     DateTime? createdAt,
     DateTime? updatedAt,
-  })  : createdAt = createdAt ?? DateTime.now(),
-        updatedAt = updatedAt ?? DateTime.now();
+  }) : createdAt = createdAt ?? DateTime.now(),
+       updatedAt = updatedAt ?? DateTime.now();
 
   /// Converts pet to Map for database storage.
   Map<String, dynamic> toMap() {

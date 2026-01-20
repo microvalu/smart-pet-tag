@@ -83,12 +83,7 @@ class ActivityHour {
   Map<String, dynamic> toJson() {
     return {
       'timestamp': timestamp,
-      'activities': {
-        'sleep': sleep,
-        'rest': rest,
-        'walk': walk,
-        'run': run,
-      },
+      'activities': {'sleep': sleep, 'rest': rest, 'walk': walk, 'run': run},
     };
   }
 

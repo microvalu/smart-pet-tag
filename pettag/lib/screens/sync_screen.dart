@@ -51,7 +51,7 @@ class _SyncScreenState extends State<SyncScreen> {
     try {
       BluetoothDevice? device = widget.device;
       bool needsConnection = true;
-      
+
       if (widget.bleService.isConnected) {
         final connectedDevice = widget.bleService.connectedDevice;
         final connectedDeviceId = connectedDevice?.remoteId.str;
@@ -62,7 +62,7 @@ class _SyncScreenState extends State<SyncScreen> {
           await widget.bleService.disconnect();
         }
       }
-      
+
       if (device == null || needsConnection) {
         await widget.bleService.startScan();
 
@@ -85,7 +85,9 @@ class _SyncScreenState extends State<SyncScreen> {
         }
 
         if (scanResults == null || scanResults.isEmpty) {
-          throw Exception('No devices found. Please ensure the tag is powered on and nearby.');
+          throw Exception(
+            'No devices found. Please ensure the tag is powered on and nearby.',
+          );
         }
 
         ScanResult? matchingResult;
@@ -98,11 +100,13 @@ class _SyncScreenState extends State<SyncScreen> {
             matchingResult = scanResults.first;
           }
         }
-        
+
         if (matchingResult == null) {
-          throw Exception('Device not found. Please ensure the tag is powered on and nearby.');
+          throw Exception(
+            'Device not found. Please ensure the tag is powered on and nearby.',
+          );
         }
-        
+
         device = matchingResult.device;
       }
 
@@ -118,7 +122,6 @@ class _SyncScreenState extends State<SyncScreen> {
       });
 
       await _syncData();
-
     } catch (e) {
       setState(() {
         _progress = SyncProgress.error(errorMessage: e.toString());
@@ -128,10 +131,7 @@ class _SyncScreenState extends State<SyncScreen> {
 
   Future<void> _syncData() async {
     setState(() {
-      _progress = SyncProgress.syncing(
-        recordsSynced: 0,
-        totalRecords: 0,
-      );
+      _progress = SyncProgress.syncing(recordsSynced: 0, totalRecords: 0);
     });
 
     try {
@@ -142,18 +142,18 @@ class _SyncScreenState extends State<SyncScreen> {
       _syncSubscription = widget.bleService
           .syncActivityData(widget.pet.id!)
           .listen((activity) async {
-        await widget.storageService.saveActivityData(activity);
+            await widget.storageService.saveActivityData(activity);
 
-        setState(() {
-          _syncedData.add(activity);
-          recordCount++;
-          _progress = SyncProgress.syncing(
-            recordsSynced: recordCount,
-            totalRecords: recordCount,
-            startTime: _progress.startTime,
-          );
-        });
-      });
+            setState(() {
+              _syncedData.add(activity);
+              recordCount++;
+              _progress = SyncProgress.syncing(
+                recordsSynced: recordCount,
+                totalRecords: recordCount,
+                startTime: _progress.startTime,
+              );
+            });
+          });
 
       await Future.delayed(const Duration(milliseconds: 200));
 
@@ -172,13 +172,14 @@ class _SyncScreenState extends State<SyncScreen> {
           setState(() {
             _progress = SyncProgress.completed(
               recordsSynced: _progress.recordsSynced,
-              totalRecords: update['totalRecords'] ?? _progress.recordsSynced,
+              totalRecords:
+                  (update['totalRecords'] as int?) ?? _progress.recordsSynced,
               startTime: _progress.startTime,
             );
           });
 
           _logSyncHistory(true);
-          
+
           // Auto-close after 2 seconds
           Future.delayed(const Duration(seconds: 2), () {
             if (mounted) {
@@ -187,7 +188,6 @@ class _SyncScreenState extends State<SyncScreen> {
           });
         }
       });
-
     } catch (e) {
       setState(() {
         _progress = SyncProgress.error(
@@ -217,7 +217,7 @@ class _SyncScreenState extends State<SyncScreen> {
     _syncSubscription?.cancel();
     await widget.bleService.stopSync();
     await widget.bleService.disconnect();
-    
+
     setState(() {
       _progress = SyncProgress.cancelled(startTime: _progress.startTime);
     });
@@ -246,7 +246,10 @@ class _SyncScreenState extends State<SyncScreen> {
             children: [
               // Connection Status
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: _isConnected
                       ? Colors.green.withOpacity(0.2)
@@ -280,7 +283,9 @@ class _SyncScreenState extends State<SyncScreen> {
                 Column(
                   children: [
                     CircularProgressIndicator(
-                      value: _progress.totalRecords > 0 ? _progress.progress : null,
+                      value: _progress.totalRecords > 0
+                          ? _progress.progress
+                          : null,
                       strokeWidth: 6,
                     ),
                     const SizedBox(height: 24),
@@ -306,11 +311,7 @@ class _SyncScreenState extends State<SyncScreen> {
               else if (_progress.isComplete)
                 Column(
                   children: [
-                    Icon(
-                      Icons.check_circle,
-                      size: 64,
-                      color: Colors.green,
-                    ),
+                    Icon(Icons.check_circle, size: 64, color: Colors.green),
                     const SizedBox(height: 24),
                     Text(
                       'Sync Complete!',
@@ -323,21 +324,14 @@ class _SyncScreenState extends State<SyncScreen> {
                     const SizedBox(height: 8),
                     Text(
                       'Synced ${_progress.recordsSynced} records',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: Colors.grey[400],
-                      ),
+                      style: TextStyle(fontSize: 16, color: Colors.grey[400]),
                     ),
                   ],
                 )
               else if (_progress.hasError)
                 Column(
                   children: [
-                    Icon(
-                      Icons.error,
-                      size: 64,
-                      color: Colors.red,
-                    ),
+                    Icon(Icons.error, size: 64, color: Colors.red),
                     const SizedBox(height: 24),
                     Text(
                       'Sync Failed',
@@ -350,10 +344,7 @@ class _SyncScreenState extends State<SyncScreen> {
                     const SizedBox(height: 8),
                     Text(
                       _progress.errorMessage ?? 'Unknown error',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey[400],
-                      ),
+                      style: TextStyle(fontSize: 14, color: Colors.grey[400]),
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -366,10 +357,7 @@ class _SyncScreenState extends State<SyncScreen> {
               // Status Message
               Text(
                 _getStatusMessage(),
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.grey[400],
-                ),
+                style: TextStyle(fontSize: 16, color: Colors.grey[400]),
                 textAlign: TextAlign.center,
               ),
 

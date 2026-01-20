@@ -31,11 +31,7 @@ class StorageService {
   /// Retrieves pet by [id]. Returns null if not found.
   Future<Pet?> getPet(int id) async {
     final db = await _dbHelper.database;
-    final maps = await db.query(
-      'pets',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    final maps = await db.query('pets', where: 'id = ?', whereArgs: [id]);
 
     if (maps.isEmpty) return null;
     return Pet.fromMap(maps.first);
@@ -44,11 +40,7 @@ class StorageService {
   /// Retrieves pet by [tagId] (device MAC address). Returns null if not found.
   Future<Pet?> getPetByTagId(String tagId) async {
     final db = await _dbHelper.database;
-    final maps = await db.query(
-      'pets',
-      where: 'tagId = ?',
-      whereArgs: [tagId],
-    );
+    final maps = await db.query('pets', where: 'tagId = ?', whereArgs: [tagId]);
 
     if (maps.isEmpty) return null;
     return Pet.fromMap(maps.first);
@@ -57,10 +49,7 @@ class StorageService {
   /// Retrieves all pets, ordered by name ascending.
   Future<List<Pet>> getAllPets() async {
     final db = await _dbHelper.database;
-    final maps = await db.query(
-      'pets',
-      orderBy: 'petName ASC',
-    );
+    final maps = await db.query('pets', orderBy: 'petName ASC');
 
     return maps.map((map) => Pet.fromMap(map)).toList();
   }
@@ -81,11 +70,7 @@ class StorageService {
   /// Deletes pet and cascades deletion to related activity_data and sync_history.
   Future<void> deletePet(int id) async {
     final db = await _dbHelper.database;
-    await db.delete(
-      'pets',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    await db.delete('pets', where: 'id = ?', whereArgs: [id]);
   }
 
   /// Saves a single activity hour record.
@@ -152,7 +137,10 @@ class StorageService {
   }
 
   /// Retrieves activity data for a specific [date] (entire day).
-  Future<List<ActivityHour>> getActivitiesForDate(int petId, DateTime date) async {
+  Future<List<ActivityHour>> getActivitiesForDate(
+    int petId,
+    DateTime date,
+  ) async {
     final startOfDay = DateTime(date.year, date.month, date.day);
     final endOfDay = DateTime(date.year, date.month, date.day, 23, 59, 59);
     return getActivitiesForDateRange(petId, startOfDay, endOfDay);
@@ -176,11 +164,7 @@ class StorageService {
   /// Deletes all activity data for a pet.
   Future<void> deleteActivityData(int petId) async {
     final db = await _dbHelper.database;
-    await db.delete(
-      'activity_data',
-      where: 'petId = ?',
-      whereArgs: [petId],
-    );
+    await db.delete('activity_data', where: 'petId = ?', whereArgs: [petId]);
   }
 
   /// Logs a sync operation to history.
@@ -194,16 +178,13 @@ class StorageService {
     required String status,
   }) async {
     final db = await _dbHelper.database;
-    await db.insert(
-      'sync_history',
-      {
-        'petId': petId,
-        'syncStart': syncStart.toIso8601String(),
-        'syncEnd': syncEnd?.toIso8601String(),
-        'recordsSynced': recordsSynced,
-        'status': status,
-      },
-    );
+    await db.insert('sync_history', {
+      'petId': petId,
+      'syncStart': syncStart.toIso8601String(),
+      'syncEnd': syncEnd?.toIso8601String(),
+      'recordsSynced': recordsSynced,
+      'status': status,
+    });
   }
 
   /// Retrieves sync history for a pet, limited to last 50 records.
@@ -244,7 +225,11 @@ class StorageService {
     DateTime startDate,
     DateTime endDate,
   ) async {
-    final activities = await getActivitiesForDateRange(petId, startDate, endDate);
+    final activities = await getActivitiesForDateRange(
+      petId,
+      startDate,
+      endDate,
+    );
 
     if (activities.isEmpty) {
       return {'sleep': 0.0, 'rest': 0.0, 'walk': 0.0, 'run': 0.0};
