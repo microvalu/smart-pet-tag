@@ -1,5 +1,5 @@
-import 'package:smart-pet-tag/models/pet_model.dart';
-import 'package:smart-pet-tag/models/activity_hour.dart';
+import 'package:smart_pet_tag/models/pet_model.dart';
+import 'package:smart_pet_tag/models/activity_hour.dart';
 
 /// Factory class for creating mock data in tests.
 class MockData {

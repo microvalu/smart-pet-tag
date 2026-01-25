@@ -1,6 +1,6 @@
-/// Enum representing the current state of data synchronization.
+/// Synchronization operation status.
 enum SyncStatus {
-  /// No sync operation in progress.
+  /// No sync operation active.
   idle,
 
   /// Establishing connection to tag.
@@ -19,24 +19,27 @@ enum SyncStatus {
   cancelled,
 }
 
-/// Model tracking the progress and state of data synchronization.
+/// Tracks synchronization progress and state.
+///
+/// Provides status, progress percentage, timing, and error information
+/// for data sync operations with pet tags.
 class SyncProgress {
-  /// Current sync status.
+  /// Current synchronization status.
   final SyncStatus status;
 
   /// Number of records synced so far.
   final int recordsSynced;
 
-  /// Total number of records expected.
+  /// Total records expected to sync.
   final int totalRecords;
 
-  /// Error message if sync failed. Null if no error.
+  /// Error description if sync failed.
   final String? errorMessage;
 
   /// Timestamp when sync started.
   final DateTime? startTime;
 
-  /// Timestamp when sync completed/failed/cancelled.
+  /// Timestamp when sync ended.
   final DateTime? endTime;
 
   /// Creates a [SyncProgress] instance.
@@ -49,105 +52,78 @@ class SyncProgress {
     this.endTime,
   });
 
-  /// Gets progress percentage (0.0 to 1.0).
-  double get progress {
-    if (totalRecords == 0) return 0.0;
-    return recordsSynced / totalRecords;
-  }
+  /// Progress as decimal (0.0 to 1.0).
+  double get progress => totalRecords == 0 ? 0.0 : recordsSynced / totalRecords;
 
-  /// Gets progress percentage as integer (0 to 100).
-  int get progressPercent {
-    return (progress * 100).round().clamp(0, 100);
-  }
+  /// Progress as integer percentage (0 to 100).
+  int get progressPercent => (progress * 100).round().clamp(0, 100);
 
-  /// Checks if sync is currently in progress.
-  bool get isInProgress {
-    return status == SyncStatus.connecting || status == SyncStatus.syncing;
-  }
+  /// Whether sync is currently active.
+  bool get isInProgress =>
+      status == SyncStatus.connecting || status == SyncStatus.syncing;
 
-  /// Checks if sync completed successfully.
-  bool get isComplete {
-    return status == SyncStatus.completed;
-  }
+  /// Whether sync completed successfully.
+  bool get isComplete => status == SyncStatus.completed;
 
-  /// Checks if sync failed.
-  bool get hasError {
-    return status == SyncStatus.error;
-  }
+  /// Whether sync failed with error.
+  bool get hasError => status == SyncStatus.error;
 
-  /// Gets sync duration if start and end times are available.
-  Duration? get duration {
-    if (startTime != null && endTime != null) {
-      return endTime!.difference(startTime!);
-    }
-    return null;
-  }
+  /// Total sync duration if available.
+  Duration? get duration => startTime != null && endTime != null
+      ? endTime!.difference(startTime!)
+      : null;
 
-  /// Creates initial progress state (idle).
-  factory SyncProgress.idle() {
-    return SyncProgress(status: SyncStatus.idle);
-  }
+  /// Creates idle state.
+  factory SyncProgress.idle() => SyncProgress(status: SyncStatus.idle);
 
-  /// Creates connecting progress state.
-  factory SyncProgress.connecting() {
-    return SyncProgress(
-      status: SyncStatus.connecting,
-      startTime: DateTime.now(),
-    );
-  }
+  /// Creates connecting state.
+  factory SyncProgress.connecting() =>
+      SyncProgress(status: SyncStatus.connecting, startTime: DateTime.now());
 
-  /// Creates syncing progress state.
+  /// Creates syncing state with progress.
   factory SyncProgress.syncing({
     required int recordsSynced,
     required int totalRecords,
     DateTime? startTime,
-  }) {
-    return SyncProgress(
-      status: SyncStatus.syncing,
-      recordsSynced: recordsSynced,
-      totalRecords: totalRecords,
-      startTime: startTime ?? DateTime.now(),
-    );
-  }
+  }) => SyncProgress(
+    status: SyncStatus.syncing,
+    recordsSynced: recordsSynced,
+    totalRecords: totalRecords,
+    startTime: startTime ?? DateTime.now(),
+  );
 
-  /// Creates completed progress state.
+  /// Creates completed state.
   factory SyncProgress.completed({
     required int recordsSynced,
     required int totalRecords,
     DateTime? startTime,
-  }) {
-    return SyncProgress(
-      status: SyncStatus.completed,
-      recordsSynced: recordsSynced,
-      totalRecords: totalRecords,
-      startTime: startTime,
-      endTime: DateTime.now(),
-    );
-  }
+  }) => SyncProgress(
+    status: SyncStatus.completed,
+    recordsSynced: recordsSynced,
+    totalRecords: totalRecords,
+    startTime: startTime,
+    endTime: DateTime.now(),
+  );
 
-  /// Creates error progress state.
+  /// Creates error state.
   factory SyncProgress.error({
     required String errorMessage,
     DateTime? startTime,
-  }) {
-    return SyncProgress(
-      status: SyncStatus.error,
-      errorMessage: errorMessage,
-      startTime: startTime,
-      endTime: DateTime.now(),
-    );
-  }
+  }) => SyncProgress(
+    status: SyncStatus.error,
+    errorMessage: errorMessage,
+    startTime: startTime,
+    endTime: DateTime.now(),
+  );
 
-  /// Creates cancelled progress state.
-  factory SyncProgress.cancelled({DateTime? startTime}) {
-    return SyncProgress(
-      status: SyncStatus.cancelled,
-      startTime: startTime,
-      endTime: DateTime.now(),
-    );
-  }
+  /// Creates cancelled state.
+  factory SyncProgress.cancelled({DateTime? startTime}) => SyncProgress(
+    status: SyncStatus.cancelled,
+    startTime: startTime,
+    endTime: DateTime.now(),
+  );
 
-  /// Creates a copy of this progress with optionally updated fields.
+  /// Creates copy with specified field overrides.
   SyncProgress copyWith({
     SyncStatus? status,
     int? recordsSynced,
@@ -155,19 +131,19 @@ class SyncProgress {
     String? errorMessage,
     DateTime? startTime,
     DateTime? endTime,
-  }) {
-    return SyncProgress(
-      status: status ?? this.status,
-      recordsSynced: recordsSynced ?? this.recordsSynced,
-      totalRecords: totalRecords ?? this.totalRecords,
-      errorMessage: errorMessage ?? this.errorMessage,
-      startTime: startTime ?? this.startTime,
-      endTime: endTime ?? this.endTime,
-    );
-  }
+  }) => SyncProgress(
+    status: status ?? this.status,
+    recordsSynced: recordsSynced ?? this.recordsSynced,
+    totalRecords: totalRecords ?? this.totalRecords,
+    errorMessage: errorMessage ?? this.errorMessage,
+    startTime: startTime ?? this.startTime,
+    endTime: endTime ?? this.endTime,
+  );
 
   @override
-  String toString() {
-    return 'SyncProgress(status: $status, progress: $progressPercent%, records: $recordsSynced/$totalRecords)';
-  }
+  String toString() =>
+      'SyncProgress('
+      'status: $status, '
+      'progress: $progressPercent%, '
+      'records: $recordsSynced/$totalRecords)';
 }

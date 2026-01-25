@@ -1,48 +1,53 @@
 import 'package:flutter/material.dart';
-import 'services/ble_service.dart';
-import 'services/storage_service.dart';
-import 'screens/pets_list_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:smart_pet_tag/core/config/app_config.dart';
+import 'package:smart_pet_tag/core/theme/app_theme.dart';
+import 'package:smart_pet_tag/services/ble_service.dart';
+import 'package:smart_pet_tag/services/storage_service.dart';
+import 'package:smart_pet_tag/screens/pets_list_screen.dart';
 
-/// Main entry point for the Pet Tag Tracker application.
+/// Application entry point.
 ///
-/// Initializes storage service and launches the app with [MainApp].
+/// Initializes storage and launches the main application widget.
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
+    ),
+  );
 
   final storageService = StorageService();
   await storageService.initDatabase();
 
-  runApp(MainApp(storageService: storageService));
+  runApp(PetTrackerApp(storageService: storageService));
 }
 
 /// Root application widget.
 ///
-/// Configures theme and navigation for the pet activity tracking app.
-class MainApp extends StatelessWidget {
-  /// Storage service instance for database operations.
+/// Configures theme, navigation, and dependency injection for
+/// the pet activity tracking application.
+class PetTrackerApp extends StatelessWidget {
+  /// Storage service for database operations.
   final StorageService storageService;
 
-  /// BLE service instance for Bluetooth communication.
+  /// BLE service for tag communication.
   final BleService bleService = BleService();
 
-  /// Creates a [MainApp] instance.
+  /// Creates the root application widget.
   ///
-  /// [storageService] must be initialized before use.
-  MainApp({super.key, required this.storageService});
+  /// Requires an initialized [storageService].
+  PetTrackerApp({required this.storageService, super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Pet Tag Tracker',
+      title: AppInfo.name,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF6366F1),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFF0F0F23),
-      ),
+      theme: AppTheme.light,
       home: PetsListScreen(
         bleService: bleService,
         storageService: storageService,

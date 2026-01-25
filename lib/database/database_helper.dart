@@ -1,34 +1,34 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'package:smart_pet_tag/core/config/app_config.dart';
 
-/// Singleton database helper managing SQLite database initialization and schema.
+/// Singleton managing SQLite database initialization and access.
 ///
-/// Provides access to the database instance and handles table creation.
+/// Handles database creation, schema setup, and provides
+/// access to the database instance.
 class DatabaseHelper {
-  /// Singleton instance of [DatabaseHelper].
-  static final DatabaseHelper instance = DatabaseHelper._init();
+  DatabaseHelper._();
 
+  static final DatabaseHelper instance = DatabaseHelper._();
   static Database? _database;
 
-  DatabaseHelper._init();
-
-  /// Gets database instance, initializing if necessary.
+  /// Returns database instance, initializing if necessary.
   Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDB('smart-pet-tag.db');
+    _database ??= await _initDatabase();
     return _database!;
   }
 
-  /// Initializes database at the specified path.
-  Future<Database> _initDB(String filePath) async {
+  Future<Database> _initDatabase() async {
     final dbPath = await getDatabasesPath();
-    final path = join(dbPath, filePath);
-
-    return await openDatabase(path, version: 1, onCreate: _createDB);
+    final path = join(dbPath, DatabaseConfig.fileName);
+    return openDatabase(
+      path,
+      version: DatabaseConfig.version,
+      onCreate: _createTables,
+    );
   }
 
-  /// Creates all database tables and indexes.
-  Future<void> _createDB(Database db, int version) async {
+  Future<void> _createTables(Database db, int version) async {
     await db.execute('''
       CREATE TABLE pets (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -75,9 +75,10 @@ class DatabaseHelper {
     await db.execute('CREATE INDEX idx_pets_tagId ON pets(tagId)');
   }
 
-  /// Closes database connection.
+  /// Closes the database connection.
   Future<void> close() async {
     final db = await database;
     await db.close();
+    _database = null;
   }
 }

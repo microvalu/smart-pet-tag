@@ -1,23 +1,24 @@
 import 'package:sqflite/sqflite.dart';
-import '../database/database_helper.dart';
-import '../models/pet_model.dart';
-import '../models/activity_hour.dart';
+import 'package:smart_pet_tag/core/config/app_config.dart';
+import 'package:smart_pet_tag/database/database_helper.dart';
+import 'package:smart_pet_tag/models/pet_model.dart';
+import 'package:smart_pet_tag/models/activity_hour.dart';
 
-/// Service managing all database operations for pets and activity data.
+/// Manages persistent storage for pets and activity data.
 ///
-/// Provides CRUD operations for pets, activity data storage/retrieval,
-/// and sync history tracking.
+/// Provides CRUD operations for pet records, activity data management,
+/// and sync history tracking using SQLite.
 class StorageService {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
 
-  /// Initializes database connection.
+  /// Initializes the database connection.
   Future<void> initDatabase() async {
     await _dbHelper.database;
   }
 
   /// Creates a new pet record.
   ///
-  /// Returns the pet with the generated [id] from the database.
+  /// Returns the pet with its generated database ID.
   Future<Pet> createPet(Pet pet) async {
     final db = await _dbHelper.database;
     final id = await db.insert(
@@ -28,54 +29,59 @@ class StorageService {
     return pet.copyWith(id: id);
   }
 
-  /// Retrieves pet by [id]. Returns null if not found.
+  /// Retrieves a pet by database ID.
+  ///
+  /// Returns null if not found.
   Future<Pet?> getPet(int id) async {
     final db = await _dbHelper.database;
-    final maps = await db.query('pets', where: 'id = ?', whereArgs: [id]);
-
-    if (maps.isEmpty) return null;
-    return Pet.fromMap(maps.first);
+    final results = await db.query('pets', where: 'id = ?', whereArgs: [id]);
+    return results.isEmpty ? null : Pet.fromMap(results.first);
   }
 
-  /// Retrieves pet by [tagId] (device MAC address). Returns null if not found.
+  /// Retrieves a pet by BLE tag ID.
+  ///
+  /// Returns null if not found.
   Future<Pet?> getPetByTagId(String tagId) async {
     final db = await _dbHelper.database;
-    final maps = await db.query('pets', where: 'tagId = ?', whereArgs: [tagId]);
-
-    if (maps.isEmpty) return null;
-    return Pet.fromMap(maps.first);
+    final results = await db.query(
+      'pets',
+      where: 'tagId = ?',
+      whereArgs: [tagId],
+    );
+    return results.isEmpty ? null : Pet.fromMap(results.first);
   }
 
-  /// Retrieves all pets, ordered by name ascending.
+  /// Retrieves all pets ordered by name.
   Future<List<Pet>> getAllPets() async {
     final db = await _dbHelper.database;
-    final maps = await db.query('pets', orderBy: 'petName ASC');
-
-    return maps.map((map) => Pet.fromMap(map)).toList();
+    final results = await db.query('pets', orderBy: 'petName ASC');
+    return results.map(Pet.fromMap).toList();
   }
 
-  /// Updates existing pet record. Updates [updatedAt] timestamp.
+  /// Updates an existing pet record.
+  ///
+  /// Returns the updated pet with new timestamp.
   Future<Pet> updatePet(Pet pet) async {
     final db = await _dbHelper.database;
-    final updatedPet = pet.copyWith(updatedAt: DateTime.now());
+    final updated = pet.copyWith(updatedAt: DateTime.now());
     await db.update(
       'pets',
-      updatedPet.toMap(),
+      updated.toMap(),
       where: 'id = ?',
       whereArgs: [pet.id],
     );
-    return updatedPet;
+    return updated;
   }
 
-  /// Deletes pet and cascades deletion to related activity_data and sync_history.
+  /// Deletes a pet and all associated data.
   Future<void> deletePet(int id) async {
     final db = await _dbHelper.database;
     await db.delete('pets', where: 'id = ?', whereArgs: [id]);
   }
 
-  /// Saves a single activity hour record.
+  /// Saves a single activity record.
   ///
-  /// Replaces existing record if one exists with same [petId] and [timestamp].
+  /// Replaces existing record with same pet ID and timestamp.
   Future<void> saveActivityData(ActivityHour activity) async {
     final db = await _dbHelper.database;
     await db.insert(
@@ -85,7 +91,7 @@ class StorageService {
     );
   }
 
-  /// Saves multiple activity hours in a single batch transaction.
+  /// Saves multiple activity records in a batch.
   Future<void> saveActivityDataBatch(List<ActivityHour> activities) async {
     final db = await _dbHelper.database;
     final batch = db.batch();
@@ -101,20 +107,21 @@ class StorageService {
     await batch.commit(noResult: true);
   }
 
-  /// Retrieves all activity data for a pet, ordered by timestamp descending.
+  /// Retrieves all activity data for a pet.
+  ///
+  /// Results are ordered by timestamp descending (newest first).
   Future<List<ActivityHour>> getActivityData(int petId) async {
     final db = await _dbHelper.database;
-    final maps = await db.query(
+    final results = await db.query(
       'activity_data',
       where: 'petId = ?',
       whereArgs: [petId],
       orderBy: 'timestamp DESC',
     );
-
-    return maps.map((map) => ActivityHour.fromMap(map)).toList();
+    return results.map(ActivityHour.fromMap).toList();
   }
 
-  /// Retrieves activity data within [startDate] and [endDate] range.
+  /// Retrieves activity data within a date range.
   ///
   /// Results are ordered by timestamp ascending.
   Future<List<ActivityHour>> getActivitiesForDateRange(
@@ -126,17 +133,16 @@ class StorageService {
     final startTimestamp = startDate.millisecondsSinceEpoch ~/ 1000;
     final endTimestamp = endDate.millisecondsSinceEpoch ~/ 1000;
 
-    final maps = await db.query(
+    final results = await db.query(
       'activity_data',
       where: 'petId = ? AND timestamp >= ? AND timestamp <= ?',
       whereArgs: [petId, startTimestamp, endTimestamp],
       orderBy: 'timestamp ASC',
     );
-
-    return maps.map((map) => ActivityHour.fromMap(map)).toList();
+    return results.map(ActivityHour.fromMap).toList();
   }
 
-  /// Retrieves activity data for a specific [date] (entire day).
+  /// Retrieves activity data for a specific date.
   Future<List<ActivityHour>> getActivitiesForDate(
     int petId,
     DateTime date,
@@ -146,19 +152,19 @@ class StorageService {
     return getActivitiesForDateRange(petId, startOfDay, endOfDay);
   }
 
-  /// Retrieves the most recent activity record for a pet. Returns null if none.
+  /// Retrieves the most recent activity record.
+  ///
+  /// Returns null if no records exist.
   Future<ActivityHour?> getLatestActivity(int petId) async {
     final db = await _dbHelper.database;
-    final maps = await db.query(
+    final results = await db.query(
       'activity_data',
       where: 'petId = ?',
       whereArgs: [petId],
       orderBy: 'timestamp DESC',
       limit: 1,
     );
-
-    if (maps.isEmpty) return null;
-    return ActivityHour.fromMap(maps.first);
+    return results.isEmpty ? null : ActivityHour.fromMap(results.first);
   }
 
   /// Deletes all activity data for a pet.
@@ -169,13 +175,13 @@ class StorageService {
 
   /// Logs a sync operation to history.
   ///
-  /// [status] should be one of: 'completed', 'error', 'cancelled'.
+  /// Status should be 'completed', 'error', or 'cancelled'.
   Future<void> logSyncHistory({
     required int petId,
     required DateTime syncStart,
-    DateTime? syncEnd,
     required int recordsSynced,
     required String status,
+    DateTime? syncEnd,
   }) async {
     final db = await _dbHelper.database;
     await db.insert('sync_history', {
@@ -187,24 +193,26 @@ class StorageService {
     });
   }
 
-  /// Retrieves sync history for a pet, limited to last 50 records.
+  /// Retrieves sync history for a pet.
+  ///
+  /// Limited to [DatabaseConfig.maxSyncHistoryRecords] most recent entries.
   Future<List<Map<String, dynamic>>> getSyncHistory(int petId) async {
     final db = await _dbHelper.database;
-    return await db.query(
+    return db.query(
       'sync_history',
       where: 'petId = ?',
       whereArgs: [petId],
       orderBy: 'syncStart DESC',
-      limit: 50,
+      limit: DatabaseConfig.maxSyncHistoryRecords,
     );
   }
 
-  /// Retrieves the timestamp of the last successful sync for a pet.
+  /// Returns timestamp of last successful sync.
   ///
-  /// Returns null if no completed sync exists.
+  /// Returns null if no successful sync exists.
   Future<DateTime?> getLastSyncTime(int petId) async {
     final db = await _dbHelper.database;
-    final maps = await db.query(
+    final results = await db.query(
       'sync_history',
       where: 'petId = ? AND status = ?',
       whereArgs: [petId, 'completed'],
@@ -212,14 +220,13 @@ class StorageService {
       limit: 1,
     );
 
-    if (maps.isEmpty) return null;
-    return DateTime.parse(maps.first['syncEnd'] as String);
+    if (results.isEmpty) return null;
+    return DateTime.parse(results.first['syncEnd'] as String);
   }
 
   /// Calculates average activity statistics for a date range.
   ///
-  /// Returns a map with keys 'sleep', 'rest', 'walk', 'run' containing
-  /// average percentages (0.0-1.0). Returns zeros if no data exists.
+  /// Returns map with 'sleep', 'rest', 'walk', 'run' keys.
   Future<Map<String, double>> getActivityStats(
     int petId,
     DateTime startDate,
@@ -235,10 +242,7 @@ class StorageService {
       return {'sleep': 0.0, 'rest': 0.0, 'walk': 0.0, 'run': 0.0};
     }
 
-    double totalSleep = 0.0;
-    double totalRest = 0.0;
-    double totalWalk = 0.0;
-    double totalRun = 0.0;
+    double totalSleep = 0, totalRest = 0, totalWalk = 0, totalRun = 0;
 
     for (final activity in activities) {
       totalSleep += activity.sleep;
@@ -256,13 +260,13 @@ class StorageService {
     };
   }
 
-  /// Checks if a pet exists with the given [tagId].
+  /// Checks if a pet exists with the given tag ID.
   Future<bool> petExists(String tagId) async {
     final pet = await getPetByTagId(tagId);
     return pet != null;
   }
 
-  /// Closes database connection.
+  /// Closes the database connection.
   Future<void> close() async {
     await _dbHelper.close();
   }

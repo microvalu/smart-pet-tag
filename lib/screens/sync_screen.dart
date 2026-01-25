@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
-import '../services/ble_service.dart';
-import '../services/storage_service.dart';
-import '../models/pet_model.dart';
-import '../models/activity_hour.dart';
-import '../models/sync_progress.dart';
+import 'package:smart_pet_tag/core/config/app_config.dart';
+import 'package:smart_pet_tag/core/theme/app_theme.dart';
+import 'package:smart_pet_tag/models/activity_hour.dart';
+import 'package:smart_pet_tag/models/pet_model.dart';
+import 'package:smart_pet_tag/models/sync_progress.dart';
+import 'package:smart_pet_tag/services/ble_service.dart';
+import 'package:smart_pet_tag/services/storage_service.dart';
 
 class SyncScreen extends StatefulWidget {
   final Pet pet;
@@ -14,32 +16,39 @@ class SyncScreen extends StatefulWidget {
   final StorageService storageService;
 
   const SyncScreen({
-    super.key,
     required this.pet,
-    this.device,
     required this.bleService,
     required this.storageService,
+    super.key,
+    this.device,
   });
 
   @override
   State<SyncScreen> createState() => _SyncScreenState();
 }
 
-class _SyncScreenState extends State<SyncScreen> {
+class _SyncScreenState extends State<SyncScreen>
+    with SingleTickerProviderStateMixin {
   SyncProgress _progress = SyncProgress.idle();
   bool _isConnected = false;
   StreamSubscription<ActivityHour>? _syncSubscription;
-  List<ActivityHour> _syncedData = [];
+  final List<ActivityHour> _syncedData = [];
+  late AnimationController _animationController;
 
   @override
   void initState() {
     super.initState();
+    _animationController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 2),
+    )..repeat();
     _startSync();
   }
 
   @override
   void dispose() {
     _syncSubscription?.cancel();
+    _animationController.dispose();
     super.dispose();
   }
 
@@ -157,7 +166,7 @@ class _SyncScreenState extends State<SyncScreen> {
 
       await Future.delayed(const Duration(milliseconds: 200));
 
-      await widget.bleService.sendSyncCommand(BleService.commandSyncStart);
+      await widget.bleService.sendSyncCommand(BleConfig.syncStartCommand);
 
       widget.bleService.syncProgressStream.listen((update) {
         if (update['type'] == 'start' && update.containsKey('totalRecords')) {
@@ -232,11 +241,21 @@ class _SyncScreenState extends State<SyncScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.backgroundColor,
       appBar: AppBar(
-        title: const Text('Sync Activity Data'),
+        backgroundColor: AppColors.backgroundColor,
+        leading: IconButton(
+          icon: const Icon(Icons.close, color: AppColors.textPrimary),
+          onPressed: () => Navigator.pop(context, false),
+        ),
+        title: const Text(
+          'Sync Activity Data',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
       ),
       body: Center(
         child: Padding(
@@ -244,7 +263,7 @@ class _SyncScreenState extends State<SyncScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Connection Status
+              // Connection Status Badge
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -252,23 +271,29 @@ class _SyncScreenState extends State<SyncScreen> {
                 ),
                 decoration: BoxDecoration(
                   color: _isConnected
-                      ? Colors.green.withOpacity(0.2)
-                      : Colors.orange.withOpacity(0.2),
+                      ? AppColors.successLight
+                      : AppColors.warningLight,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      _isConnected ? Icons.check_circle : Icons.sync,
-                      color: _isConnected ? Colors.green : Colors.orange,
+                      _isConnected
+                          ? Icons.check_circle
+                          : Icons.bluetooth_searching,
+                      color: _isConnected
+                          ? AppColors.successColor
+                          : AppColors.warningColor,
                       size: 16,
                     ),
                     const SizedBox(width: 8),
                     Text(
                       _isConnected ? 'Connected' : 'Connecting...',
                       style: TextStyle(
-                        color: _isConnected ? Colors.green : Colors.orange,
+                        color: _isConnected
+                            ? AppColors.successColor
+                            : AppColors.warningColor,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -276,88 +301,27 @@ class _SyncScreenState extends State<SyncScreen> {
                 ),
               ),
 
-              const SizedBox(height: 48),
+              const SizedBox(height: 60),
 
               // Progress Indicator
               if (_progress.isInProgress)
-                Column(
-                  children: [
-                    CircularProgressIndicator(
-                      value: _progress.totalRecords > 0
-                          ? _progress.progress
-                          : null,
-                      strokeWidth: 6,
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      '${_progress.recordsSynced} / ${_progress.totalRecords > 0 ? _progress.totalRecords : "?"} records',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.grey[300],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${_progress.progressPercent}%',
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF6366F1),
-                      ),
-                    ),
-                  ],
-                )
+                _buildSyncingUI()
               else if (_progress.isComplete)
-                Column(
-                  children: [
-                    Icon(Icons.check_circle, size: 64, color: Colors.green),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Sync Complete!',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.green,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Synced ${_progress.recordsSynced} records',
-                      style: TextStyle(fontSize: 16, color: Colors.grey[400]),
-                    ),
-                  ],
-                )
+                _buildCompleteUI()
               else if (_progress.hasError)
-                Column(
-                  children: [
-                    Icon(Icons.error, size: 64, color: Colors.red),
-                    const SizedBox(height: 24),
-                    Text(
-                      'Sync Failed',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.red,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _progress.errorMessage ?? 'Unknown error',
-                      style: TextStyle(fontSize: 14, color: Colors.grey[400]),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                )
+                _buildErrorUI()
               else
-                const CircularProgressIndicator(),
+                _buildConnectingUI(),
 
               const SizedBox(height: 48),
 
               // Status Message
               Text(
                 _getStatusMessage(),
-                style: TextStyle(fontSize: 16, color: Colors.grey[400]),
+                style: const TextStyle(
+                  fontSize: 16,
+                  color: AppColors.textSecondary,
+                ),
                 textAlign: TextAlign.center,
               ),
 
@@ -370,22 +334,193 @@ class _SyncScreenState extends State<SyncScreen> {
                   child: OutlinedButton(
                     onPressed: _cancelSync,
                     style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.errorColor,
+                      side: const BorderSide(color: AppColors.errorColor),
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      side: const BorderSide(color: Colors.red),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
-                      'Cancel Sync',
-                      style: TextStyle(color: Colors.red),
+                    child: const Text('Cancel Sync'),
+                  ),
+                ),
+
+              // Retry Button (if error)
+              if (_progress.hasError)
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _startSync,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
+                    child: const Text('Try Again'),
                   ),
                 ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildConnectingUI() {
+    return const Column(
+      children: [
+        SizedBox(
+          width: 100,
+          height: 100,
+          child: CircularProgressIndicator(
+            strokeWidth: 4,
+            color: AppColors.primaryColor,
+          ),
+        ),
+        SizedBox(height: 24),
+        Text(
+          'Searching for tag...',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSyncingUI() {
+    final progress = _progress.totalRecords > 0 ? _progress.progress : 0.0;
+
+    return Column(
+      children: [
+        // Progress ring
+        SizedBox(
+          width: 140,
+          height: 140,
+          child: Stack(
+            children: [
+              // Background ring
+              const SizedBox.expand(
+                child: CircularProgressIndicator(
+                  value: 1,
+                  strokeWidth: 8,
+                  color: AppColors.divider,
+                ),
+              ),
+              // Progress ring
+              SizedBox.expand(
+                child: CircularProgressIndicator(
+                  value: progress,
+                  strokeWidth: 8,
+                  color: AppColors.primaryColor,
+                  strokeCap: StrokeCap.round,
+                ),
+              ),
+              // Percentage in center
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${_progress.progressPercent}%',
+                      style: const TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        Text(
+          '${_progress.recordsSynced} / ${_progress.totalRecords > 0 ? _progress.totalRecords : "?"} records',
+          style: const TextStyle(fontSize: 16, color: AppColors.textSecondary),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCompleteUI() {
+    return Column(
+      children: [
+        Container(
+          width: 100,
+          height: 100,
+          decoration: const BoxDecoration(
+            color: AppColors.successLight,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.check,
+            size: 56,
+            color: AppColors.successColor,
+          ),
+        ),
+        const SizedBox(height: 24),
+        const Text(
+          'Sync Complete!',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: AppColors.successColor,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Synced ${_progress.recordsSynced} records',
+          style: const TextStyle(fontSize: 16, color: AppColors.textSecondary),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildErrorUI() {
+    return Column(
+      children: [
+        Container(
+          width: 100,
+          height: 100,
+          decoration: BoxDecoration(
+            color: AppColors.errorColor.withOpacity(0.1),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.error_outline,
+            size: 56,
+            color: AppColors.errorColor,
+          ),
+        ),
+        const SizedBox(height: 24),
+        const Text(
+          'Sync Failed',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: AppColors.errorColor,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(
+            _progress.errorMessage ?? 'Unknown error occurred',
+            style: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ],
     );
   }
 
@@ -398,7 +533,7 @@ class _SyncScreenState extends State<SyncScreen> {
       case SyncStatus.completed:
         return 'Activity data synced successfully!';
       case SyncStatus.error:
-        return 'Error: ${_progress.errorMessage}';
+        return '';
       case SyncStatus.cancelled:
         return 'Sync cancelled';
       default:

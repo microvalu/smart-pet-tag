@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
-import '../models/activity_hour.dart';
+import 'package:smart_pet_tag/core/theme/app_theme.dart';
+import 'package:smart_pet_tag/models/activity_hour.dart';
 
 class ActivityPieChart extends StatelessWidget {
   final double sleep;
@@ -9,23 +10,51 @@ class ActivityPieChart extends StatelessWidget {
   final double run;
 
   const ActivityPieChart({
-    super.key,
     required this.sleep,
     required this.rest,
     required this.walk,
     required this.run,
+    super.key,
   });
 
   @override
   Widget build(BuildContext context) {
+    // Combine into 3 categories: Rest (sleep), Pottering (rest), Play (walk+run)
+    final restValue = sleep;
+    final potteringValue = rest;
+    final playValue = walk + run;
+
+    final total = restValue + potteringValue + playValue;
+    if (total == 0) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.pie_chart_outline,
+              size: 48,
+              color: AppColors.textMuted.withOpacity(0.5),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'No activity data',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ],
+        ),
+      );
+    }
+
     return PieChart(
       PieChartData(
         sections: [
           PieChartSectionData(
-            value: sleep * 100,
-            title: '${(sleep * 100).toStringAsFixed(0)}%',
-            color: const Color(0xFF3B82F6), // Blue - Sleep
-            radius: 60,
+            value: restValue * 100,
+            title: restValue > 0.05
+                ? '${(restValue * 100).toStringAsFixed(0)}%'
+                : '',
+            color: AppColors.restColor,
+            radius: 50,
             titleStyle: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -33,10 +62,12 @@ class ActivityPieChart extends StatelessWidget {
             ),
           ),
           PieChartSectionData(
-            value: rest * 100,
-            title: '${(rest * 100).toStringAsFixed(0)}%',
-            color: const Color(0xFF10B981), // Green - Rest
-            radius: 60,
+            value: potteringValue * 100,
+            title: potteringValue > 0.05
+                ? '${(potteringValue * 100).toStringAsFixed(0)}%'
+                : '',
+            color: AppColors.potteringColor,
+            radius: 50,
             titleStyle: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -44,21 +75,12 @@ class ActivityPieChart extends StatelessWidget {
             ),
           ),
           PieChartSectionData(
-            value: walk * 100,
-            title: '${(walk * 100).toStringAsFixed(0)}%',
-            color: const Color(0xFFF59E0B), // Orange - Walk
-            radius: 60,
-            titleStyle: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          PieChartSectionData(
-            value: run * 100,
-            title: '${(run * 100).toStringAsFixed(0)}%',
-            color: const Color(0xFFEF4444), // Red - Run
-            radius: 60,
+            value: playValue * 100,
+            title: playValue > 0.05
+                ? '${(playValue * 100).toStringAsFixed(0)}%'
+                : '',
+            color: AppColors.playColor,
+            radius: 50,
             titleStyle: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -67,7 +89,8 @@ class ActivityPieChart extends StatelessWidget {
           ),
         ],
         sectionsSpace: 2,
-        centerSpaceRadius: 40,
+        centerSpaceRadius: 50,
+        centerSpaceColor: AppColors.cardColor,
       ),
     );
   }
@@ -80,46 +103,48 @@ class ActivityLegend extends StatelessWidget {
   final double run;
 
   const ActivityLegend({
-    super.key,
     required this.sleep,
     required this.rest,
     required this.walk,
     required this.run,
+    super.key,
   });
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _buildLegendItem('Sleep', sleep, const Color(0xFF3B82F6)),
-        _buildLegendItem('Rest', rest, const Color(0xFF10B981)),
-        _buildLegendItem('Walk', walk, const Color(0xFFF59E0B)),
-        _buildLegendItem('Run', run, const Color(0xFFEF4444)),
+        _buildLegendItem('Rest', sleep, AppColors.restColor),
+        _buildLegendItem('Pottering', rest, AppColors.potteringColor),
+        _buildLegendItem('Play', walk + run, AppColors.playColor),
       ],
     );
   }
 
   Widget _buildLegendItem(String label, double value, Color color) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Container(
-            width: 16,
-            height: 16,
+            width: 14,
+            height: 14,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 14,
+              ),
             ),
           ),
           Text(
             '${(value * 100).toStringAsFixed(1)}%',
-            style: TextStyle(
-              color: Colors.grey[400],
+            style: const TextStyle(
+              color: AppColors.textSecondary,
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
@@ -133,15 +158,26 @@ class ActivityLegend extends StatelessWidget {
 class HourlyBarChart extends StatelessWidget {
   final List<ActivityHour> activities;
 
-  const HourlyBarChart({super.key, required this.activities});
+  const HourlyBarChart({required this.activities, super.key});
 
   @override
   Widget build(BuildContext context) {
     if (activities.isEmpty) {
-      return const Center(
-        child: Text(
-          'No activity data available',
-          style: TextStyle(color: Colors.grey),
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.bar_chart,
+              size: 40,
+              color: AppColors.textMuted.withOpacity(0.5),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'No activity data available',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ],
         ),
       );
     }
@@ -152,10 +188,7 @@ class HourlyBarChart extends StatelessWidget {
         maxY: 100,
         barTouchData: BarTouchData(
           enabled: true,
-          touchTooltipData: BarTouchTooltipData(
-            tooltipRoundedRadius: 8,
-            tooltipBgColor: const Color(0xFF1A1A2E),
-          ),
+          touchTooltipData: BarTouchTooltipData(tooltipRoundedRadius: 8),
         ),
         titlesData: FlTitlesData(
           show: true,
@@ -175,7 +208,10 @@ class HourlyBarChart extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     hour,
-                    style: TextStyle(color: Colors.grey[400], fontSize: 10),
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 10,
+                    ),
                   ),
                 );
               },
@@ -188,7 +224,10 @@ class HourlyBarChart extends StatelessWidget {
               getTitlesWidget: (value, meta) {
                 return Text(
                   '${value.toInt()}%',
-                  style: TextStyle(color: Colors.grey[400], fontSize: 10),
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 10,
+                  ),
                 );
               },
             ),
@@ -199,7 +238,7 @@ class HourlyBarChart extends StatelessWidget {
           drawVerticalLine: false,
           horizontalInterval: 25,
           getDrawingHorizontalLine: (value) {
-            return FlLine(color: Colors.grey[800]!, strokeWidth: 1);
+            return const FlLine(color: AppColors.divider, strokeWidth: 1);
           },
         ),
         borderData: FlBorderData(show: false),
@@ -215,31 +254,25 @@ class HourlyBarChart extends StatelessWidget {
         x: index,
         barRods: [
           BarChartRodData(
-            toY: activity.sleep * 100,
-            color: const Color(0xFF3B82F6),
-            width: 8,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+            toY: (activity.sleep + activity.rest) * 100, // Rest
+            color: AppColors.restColor,
+            width: 6,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
           ),
           BarChartRodData(
-            toY: activity.rest * 100,
-            color: const Color(0xFF10B981),
-            width: 8,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+            toY: activity.rest * 100, // Pottering
+            color: AppColors.potteringColor,
+            width: 6,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
           ),
           BarChartRodData(
-            toY: activity.walk * 100,
-            color: const Color(0xFFF59E0B),
-            width: 8,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-          ),
-          BarChartRodData(
-            toY: activity.run * 100,
-            color: const Color(0xFFEF4444),
-            width: 8,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+            toY: (activity.walk + activity.run) * 100, // Play
+            color: AppColors.playColor,
+            width: 6,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
           ),
         ],
-        barsSpace: 4,
+        barsSpace: 2,
       );
     });
   }
@@ -253,26 +286,19 @@ class ActivitySummaryCard extends StatelessWidget {
   final double run;
 
   const ActivitySummaryCard({
-    super.key,
     required this.title,
     required this.sleep,
     required this.rest,
     required this.walk,
     required this.run,
+    super.key,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1A2E),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0xFF6366F1).withOpacity(0.3),
-          width: 1,
-        ),
-      ),
+      decoration: AppDecorations.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -281,17 +307,31 @@ class ActivitySummaryCard extends StatelessWidget {
             style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: AppColors.textPrimary,
             ),
           ),
           const SizedBox(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildStatItem('Sleep', sleep, const Color(0xFF3B82F6)),
-              _buildStatItem('Rest', rest, const Color(0xFF10B981)),
-              _buildStatItem('Walk', walk, const Color(0xFFF59E0B)),
-              _buildStatItem('Run', run, const Color(0xFFEF4444)),
+              _buildStatItem(
+                'Rest',
+                sleep,
+                AppColors.restColor,
+                Icons.nightlight_round,
+              ),
+              _buildStatItem(
+                'Pottering',
+                rest,
+                AppColors.potteringColor,
+                Icons.pets,
+              ),
+              _buildStatItem(
+                'Play',
+                walk + run,
+                AppColors.playColor,
+                Icons.bolt,
+              ),
             ],
           ),
         ],
@@ -299,16 +339,21 @@ class ActivitySummaryCard extends StatelessWidget {
     );
   }
 
-  Widget _buildStatItem(String label, double value, Color color) {
+  Widget _buildStatItem(
+    String label,
+    double value,
+    Color color,
+    IconData icon,
+  ) {
     return Column(
       children: [
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.2),
+            color: color.withOpacity(0.1),
             shape: BoxShape.circle,
           ),
-          child: Icon(_getIconForActivity(label), color: color, size: 24),
+          child: Icon(icon, color: color, size: 24),
         ),
         const SizedBox(height: 8),
         Text(
@@ -319,23 +364,11 @@ class ActivitySummaryCard extends StatelessWidget {
             color: color,
           ),
         ),
-        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey[500])),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        ),
       ],
     );
-  }
-
-  IconData _getIconForActivity(String activity) {
-    switch (activity.toLowerCase()) {
-      case 'sleep':
-        return Icons.bedtime;
-      case 'rest':
-        return Icons.chair;
-      case 'walk':
-        return Icons.directions_walk;
-      case 'run':
-        return Icons.directions_run;
-      default:
-        return Icons.timeline;
-    }
   }
 }
