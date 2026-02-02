@@ -39,5 +39,18 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+    
+    # Optimize build performance
+    target.build_configurations.each do |config|
+      # Enable parallel builds
+      config.build_settings['ENABLE_USER_SCRIPT_SANDBOXING'] = 'NO'
+      
+      # Speed up compilation
+      config.build_settings['SWIFT_OPTIMIZATION_LEVEL'] = '-O' if config.name == 'Release'
+      config.build_settings['SWIFT_COMPILATION_MODE'] = 'wholemodule'
+      
+      # Reduce build time
+      config.build_settings['GCC_OPTIMIZATION_LEVEL'] = 's' if config.name == 'Release'
+    end
   end
 end

@@ -21,24 +21,21 @@ jobs:
           channel: 'stable'
       
       - name: Install dependencies
-        working-directory: smart-pet-tag
         run: flutter pub get
       
       - name: Verify formatting
-        working-directory: smart-pet-tag
         run: flutter format --set-exit-if-changed .
       
       - name: Analyze code
-        working-directory: smart-pet-tag
         run: flutter analyze
       
       - name: Run tests
-        working-directory: smart-pet-tag
         run: flutter test --coverage
       
       - name: Upload coverage
         uses: codecov/codecov-action@v3
         with:
-          file: ./smart-pet-tag/coverage/lcov.info
+          file: ./coverage/lcov.info
           flags: unittests
           name: codecov-umbrella
+          fail_ci_if_error: false

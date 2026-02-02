@@ -16,8 +16,16 @@ Factory functions for creating test data.
 
 Tests for models, services, utilities.
 
-- `models/` - Model tests (to be implemented)
-- `services/` - Service tests (to be implemented)
+- `models/` - Model tests
+  - `pet_model_test.dart` - Pet model serialization, deserialization, copyWith
+  - `activity_hour_test.dart` - ActivityHour validation, date/time helpers, serialization
+  - `sync_progress_test.dart` - SyncProgress state management, progress calculation
+- `services/` - Service tests
+  - `storage_service_test.dart` - CRUD operations, activity data, sync history
+  - **Note**: Requires `sqflite_common_ffi` package for database testing
+- `database/` - Database tests
+  - `database_helper_test.dart` - Schema validation, constraints, indexes
+  - **Note**: Requires `sqflite_common_ffi` package for database testing
 
 ### `widget/` - Widget Tests
 
@@ -36,7 +44,22 @@ flutter test --coverage
 
 # Run specific test
 flutter test test/unit/models/pet_model_test.dart
+
+# Run only model tests (no database dependency)
+flutter test test/unit/models/
 ```
+
+## Database Testing
+
+Database tests (`storage_service_test.dart` and `database_helper_test.dart`) require the `sqflite_common_ffi` package to run in tests.
+
+To enable database tests, add to `pubspec.yaml`:
+```yaml
+dev_dependencies:
+  sqflite_common_ffi: ^2.3.0
+```
+
+Without this package, database tests will fail. Model tests can run independently.
 
 ## Writing Tests
 
@@ -44,8 +67,8 @@ flutter test test/unit/models/pet_model_test.dart
 
 ```dart
 import 'package:flutter_test/flutter_test.dart';
-import 'package:smart-pet-tag/models/pet_model.dart';
-import 'package:smart-pet-tag/test/helpers/mock_data.dart';
+import 'package:smart_pet_tag/models/pet_model.dart';
+import 'package:smart_pet_tag/test/helpers/mock_data.dart';
 
 void main() {
   group('Pet Model', () {

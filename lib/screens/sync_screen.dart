@@ -77,14 +77,14 @@ class _SyncScreenState extends State<SyncScreen>
 
         List<ScanResult>? scanResults;
         try {
-          await Future.delayed(const Duration(seconds: 2));
+          await Future<void>.delayed(const Duration(seconds: 2));
           scanResults = await widget.bleService.scanResultsStream
               .timeout(const Duration(seconds: 10))
               .first;
         } catch (e) {
           try {
             await widget.bleService.startScan();
-            await Future.delayed(const Duration(seconds: 2));
+            await Future<void>.delayed(const Duration(seconds: 2));
             scanResults = await widget.bleService.scanResultsStream
                 .timeout(const Duration(seconds: 8))
                 .first;
@@ -126,9 +126,11 @@ class _SyncScreenState extends State<SyncScreen>
         }
       }
 
-      setState(() {
-        _isConnected = true;
-      });
+      if (mounted) {
+        setState(() {
+          _isConnected = true;
+        });
+      }
 
       await _syncData();
     } catch (e) {
@@ -146,29 +148,33 @@ class _SyncScreenState extends State<SyncScreen>
     try {
       int recordCount = 0;
 
-      await Future.delayed(const Duration(milliseconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
 
       _syncSubscription = widget.bleService
           .syncActivityData(widget.pet.id!)
           .listen((activity) async {
             await widget.storageService.saveActivityData(activity);
 
-            setState(() {
-              _syncedData.add(activity);
-              recordCount++;
-              _progress = SyncProgress.syncing(
-                recordsSynced: recordCount,
-                totalRecords: recordCount,
-                startTime: _progress.startTime,
-              );
-            });
+            if (mounted) {
+              setState(() {
+                _syncedData.add(activity);
+                recordCount++;
+                _progress = SyncProgress.syncing(
+                  recordsSynced: recordCount,
+                  totalRecords: recordCount,
+                  startTime: _progress.startTime,
+                );
+              });
+            }
           });
 
-      await Future.delayed(const Duration(milliseconds: 200));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
 
       await widget.bleService.sendSyncCommand(BleConfig.syncStartCommand);
 
       widget.bleService.syncProgressStream.listen((update) {
+        if (!mounted) return;
+        
         if (update['type'] == 'start' && update.containsKey('totalRecords')) {
           setState(() {
             _progress = SyncProgress.syncing(
@@ -256,114 +262,130 @@ class _SyncScreenState extends State<SyncScreen>
           ),
         ),
         centerTitle: true,
+        // Balance leading so title is visually centered
+        leadingWidth: 48,
+        actions: const [SizedBox(width: 48)],
       ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Connection Status Badge
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight,
                 ),
-                decoration: BoxDecoration(
-                  color: _isConnected
-                      ? AppColors.successLight
-                      : AppColors.warningLight,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _isConnected
-                          ? Icons.check_circle
-                          : Icons.bluetooth_searching,
-                      color: _isConnected
-                          ? AppColors.successColor
-                          : AppColors.warningColor,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _isConnected ? 'Connected' : 'Connecting...',
-                      style: TextStyle(
-                        color: _isConnected
-                            ? AppColors.successColor
-                            : AppColors.warningColor,
-                        fontWeight: FontWeight.w600,
+                child: Center(
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 24, vertical: 24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          // Connection Status Badge
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _isConnected
+                                  ? AppColors.successLight
+                                  : AppColors.warningLight,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _isConnected
+                                      ? Icons.check_circle
+                                      : Icons.bluetooth_searching,
+                                  color: _isConnected
+                                      ? AppColors.successColor
+                                      : AppColors.warningColor,
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  _isConnected
+                                      ? 'Connected'
+                                      : 'Connecting...',
+                                  style: TextStyle(
+                                    color: _isConnected
+                                        ? AppColors.successColor
+                                        : AppColors.warningColor,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 60),
+                          if (_progress.isInProgress)
+                            _buildSyncingUI()
+                          else if (_progress.isComplete)
+                            _buildCompleteUI()
+                          else if (_progress.hasError)
+                            _buildErrorUI()
+                          else
+                            _buildConnectingUI(),
+                          const SizedBox(height: 48),
+                          Text(
+                            _getStatusMessage(),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              color: AppColors.textSecondary,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 48),
+                          if (_progress.isInProgress)
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton(
+                                onPressed: _cancelSync,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.errorColor,
+                                  side: const BorderSide(
+                                      color: AppColors.errorColor),
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 16),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: const Text('Cancel Sync'),
+                              ),
+                            ),
+                          if (_progress.hasError)
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton(
+                                onPressed: _startSync,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primaryColor,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 16),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: const Text('Try Again'),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 60),
-
-              // Progress Indicator
-              if (_progress.isInProgress)
-                _buildSyncingUI()
-              else if (_progress.isComplete)
-                _buildCompleteUI()
-              else if (_progress.hasError)
-                _buildErrorUI()
-              else
-                _buildConnectingUI(),
-
-              const SizedBox(height: 48),
-
-              // Status Message
-              Text(
-                _getStatusMessage(),
-                style: const TextStyle(
-                  fontSize: 16,
-                  color: AppColors.textSecondary,
-                ),
-                textAlign: TextAlign.center,
-              ),
-
-              const SizedBox(height: 48),
-
-              // Cancel Button (only if in progress)
-              if (_progress.isInProgress)
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: _cancelSync,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.errorColor,
-                      side: const BorderSide(color: AppColors.errorColor),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text('Cancel Sync'),
                   ),
                 ),
-
-              // Retry Button (if error)
-              if (_progress.hasError)
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _startSync,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text('Try Again'),
-                  ),
-                ),
-            ],
-          ),
+              ),
+            );
+          },
         ),
       ),
     );

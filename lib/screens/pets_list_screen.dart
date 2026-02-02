@@ -42,7 +42,11 @@ class _PetsListScreenState extends State<PetsListScreen> {
 
   void _setupScanListener() {
     widget.bleService.scanResultsStream.listen((results) {
-      if (mounted) setState(() => _scanResults = results);
+      if (mounted) {
+        setState(() {
+          _scanResults = results;
+        });
+      }
     });
   }
 
@@ -121,11 +125,9 @@ class _PetsListScreenState extends State<PetsListScreen> {
       _scanResults = [];
     });
 
-    _showScanBottomSheet();
-
     try {
       await widget.bleService.startScan();
-      await Future.delayed(BleConfig.scanTimeout);
+      await Future<void>.delayed(BleConfig.scanTimeout);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -137,27 +139,20 @@ class _PetsListScreenState extends State<PetsListScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _isScanning = false);
+      if (mounted) {
+        setState(() {
+          _isScanning = false;
+        });
+      }
     }
   }
 
-  void _showScanBottomSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      isDismissible: true,
-      builder: (context) => _ScanBottomSheet(
-        scanResults: _scanResults,
-        bleService: widget.bleService,
-        pets: _pets,
-        onDeviceSelected: (device) {
-          Navigator.pop(context);
-          _registerNewPet(device);
-        },
-        scanResultsStream: widget.bleService.scanResultsStream,
-      ),
-    );
+  void _stopScan() {
+    widget.bleService.stopScan();
+    setState(() {
+      _isScanning = false;
+      _scanResults = [];
+    });
   }
 
   Future<void> _registerNewPet(BluetoothDevice device) async {
@@ -186,7 +181,10 @@ class _PetsListScreenState extends State<PetsListScreen> {
 
     try {
       final savedPet = await widget.storageService.createPet(newPet);
-      if (mounted) _navigateToPetDetail(savedPet, device);
+      if (mounted) {
+        _stopScan();
+        _navigateToPetDetail(savedPet, device);
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -230,18 +228,32 @@ class _PetsListScreenState extends State<PetsListScreen> {
             ? const Center(
                 child: CircularProgressIndicator(color: AppColors.primary),
               )
-            : CustomScrollView(
-                slivers: [
-                  _buildHeader(),
-                  _buildGreeting(),
-                  if (_pets.isEmpty)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _buildEmptyState(),
-                    )
-                  else
-                    _buildPetsList(),
-                  _buildAddButton(),
+            : Stack(
+                children: [
+                  Column(
+                    children: [
+                      // Scrollable content
+                      Expanded(
+                        child: CustomScrollView(
+                          slivers: [
+                            _buildHeader(),
+                            _buildGreeting(),
+                            if (_pets.isEmpty)
+                              SliverToBoxAdapter(
+                                child: _buildEmptyState(),
+                              )
+                            else
+                              _buildPetsList(),
+                          ],
+                        ),
+                      ),
+                      // Fixed bottom section with button
+                      _buildAddButton(),
+                    ],
+                  ),
+                  // Scan card slides up from bottom (overlay)
+                  if (_isScanning || _scanResults.isNotEmpty)
+                    _buildScanCard(),
                 ],
               ),
       ),
@@ -296,34 +308,36 @@ class _PetsListScreenState extends State<PetsListScreen> {
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: UiConfig.photoLarge,
-            height: UiConfig.photoLarge,
-            decoration: const BoxDecoration(
-              color: AppColors.primaryLight,
-              shape: BoxShape.circle,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 48),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: UiConfig.photoLarge,
+              height: UiConfig.photoLarge,
+              decoration: const BoxDecoration(
+                color: AppColors.primaryLight,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.pets, size: 56, color: AppColors.primary),
             ),
-            child: const Icon(Icons.pets, size: 56, color: AppColors.primary),
-          ),
-          const SizedBox(height: UiConfig.paddingLarge),
-          const Text('No pets yet', style: AppTextStyles.heading3),
-          const SizedBox(height: UiConfig.paddingSmall),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: UiConfig.paddingXLarge,
+            const SizedBox(height: UiConfig.paddingLarge),
+            const Text('No pets yet', style: AppTextStyles.heading3),
+            const SizedBox(height: UiConfig.paddingSmall),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: UiConfig.paddingXLarge,
+              ),
+              child: Text(
+                'Tap the button below to scan\nfor a pet tag and get started',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.bodyMedium.copyWith(height: 1.4),
+              ),
             ),
-            child: Text(
-              'Tap the button below to scan\nfor a pet tag and get started',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodyMedium.copyWith(height: 1.4),
-            ),
-          ),
-          const SizedBox(height: 100),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -354,122 +368,113 @@ class _PetsListScreenState extends State<PetsListScreen> {
   }
 
   Widget _buildAddButton() {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          UiConfig.paddingLarge,
-          UiConfig.paddingSmall,
-          UiConfig.paddingLarge,
-          UiConfig.paddingXLarge,
-        ),
-        child: AddTagButton(onTap: _startScan, isScanning: _isScanning),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        UiConfig.paddingLarge,
+        UiConfig.paddingSmall,
+        UiConfig.paddingLarge,
+        UiConfig.paddingMedium,
       ),
+      child: AddTagButton(onTap: _startScan, isScanning: _isScanning),
     );
   }
-}
 
-/// Bottom sheet displaying BLE scan results.
-class _ScanBottomSheet extends StatefulWidget {
-  final List<ScanResult> scanResults;
-  final BleService bleService;
-  final List<Pet> pets;
-  final void Function(BluetoothDevice) onDeviceSelected;
-  final Stream<List<ScanResult>> scanResultsStream;
-
-  const _ScanBottomSheet({
-    required this.scanResults,
-    required this.bleService,
-    required this.pets,
-    required this.onDeviceSelected,
-    required this.scanResultsStream,
-  });
-
-  @override
-  State<_ScanBottomSheet> createState() => _ScanBottomSheetState();
-}
-
-class _ScanBottomSheetState extends State<_ScanBottomSheet> {
-  List<ScanResult> _results = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _results = widget.scanResults;
-    widget.scanResultsStream.listen((results) {
-      if (mounted) setState(() => _results = results);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 100),
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(UiConfig.radiusXLarge),
+  Widget _buildScanCard() {
+    // Fixed height for the scan card
+    const cardHeight = 280.0;
+    
+    return AnimatedPositioned(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+      bottom: (_isScanning || _scanResults.isNotEmpty) ? 0 : -cardHeight,
+      left: 0,
+      right: 0,
+      height: cardHeight,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(UiConfig.radiusXLarge),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.15),
+              blurRadius: 20,
+              offset: const Offset(0, -4),
+            ),
+          ],
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: UiConfig.paddingMedium),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppColors.divider,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: UiConfig.paddingMedium),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: UiConfig.paddingLarge),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: UiConfig.iconMedium,
-                  height: UiConfig.iconMedium,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.primary,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Header
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: UiConfig.paddingLarge,
+                vertical: UiConfig.paddingMedium,
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: UiConfig.iconMedium,
+                    height: UiConfig.iconMedium,
+                    child: _isScanning
+                        ? const CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.primary,
+                          )
+                        : const Icon(
+                            Icons.bluetooth_searching,
+                            color: AppColors.primary,
+                            size: 20,
+                          ),
                   ),
-                ),
-                SizedBox(width: UiConfig.paddingMedium),
-                Text('Scanning for tags...', style: AppTextStyles.heading3),
-              ],
-            ),
-          ),
-          const SizedBox(height: UiConfig.paddingLarge),
-          SizedBox(
-            height: 140,
-            child: _results.isEmpty ? _buildEmptyState() : _buildResultsList(),
-          ),
-          const SizedBox(height: UiConfig.paddingLarge),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: UiConfig.paddingLarge,
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: () => Navigator.pop(context),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textSecondary,
-                  side: const BorderSide(color: AppColors.divider),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                child: const Text('Cancel'),
+                  const SizedBox(width: UiConfig.paddingMedium),
+                  Expanded(
+                    child: Text(
+                      _isScanning
+                          ? 'Scanning for tags...'
+                          : _scanResults.isEmpty
+                              ? 'No tags found'
+                              : '${_scanResults.length} tag${_scanResults.length > 1 ? 's' : ''} found',
+                      style: AppTextStyles.heading3,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          SizedBox(height: MediaQuery.of(context).padding.bottom + 24),
-        ],
+            const Divider(height: 1),
+            // Content area – padding so tag cards don’t sit on the header line
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _scanResults.isEmpty
+                    ? _buildEmptyScanState()
+                    : _buildScanResultsList(),
+              ),
+            ),
+            // Cancel button
+            Padding(
+              padding: const EdgeInsets.all(UiConfig.paddingLarge),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: _stopScan,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.textSecondary,
+                    side: const BorderSide(color: AppColors.divider),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: const Text('Cancel'),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyScanState() {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -489,62 +494,90 @@ class _ScanBottomSheetState extends State<_ScanBottomSheet> {
     );
   }
 
-  Widget _buildResultsList() {
+  Widget _buildScanResultsList() {
     return ListView.builder(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: UiConfig.paddingLarge),
-      itemCount: _results.length,
-      itemBuilder: (context, index) => _buildScanResultCard(_results[index]),
+      itemCount: _scanResults.length,
+      itemBuilder: (context, index) => _buildScanResultCard(_scanResults[index]),
     );
   }
 
   Widget _buildScanResultCard(ScanResult result) {
     final deviceId = result.device.remoteId.str;
     final deviceName = _getDeviceName(result);
-    final isRegistered = widget.pets.any((pet) => pet.tagId == deviceId);
+    final isRegistered = _pets.any((pet) => pet.tagId == deviceId);
 
     return GestureDetector(
-      onTap: () => widget.onDeviceSelected(result.device),
-      child: Container(
-        width: 110,
-        margin: const EdgeInsets.only(right: UiConfig.paddingMedium),
-        padding: const EdgeInsets.all(UiConfig.paddingMedium),
-        decoration: BoxDecoration(
-          color: isRegistered ? AppColors.successLight : AppColors.surface,
-          borderRadius: BorderRadius.circular(UiConfig.radiusLarge),
-          border: Border.all(
-            color: isRegistered
-                ? AppColors.success.withOpacity(0.3)
-                : AppColors.divider,
-          ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isRegistered ? Icons.check_circle : Icons.pets,
-              color: isRegistered ? AppColors.success : AppColors.primary,
-              size: UiConfig.iconXLarge,
+      onTap: () => _registerNewPet(result.device),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final hasBoundedHeight = constraints.maxHeight.isFinite;
+          return Container(
+            width: 120,
+            height: hasBoundedHeight ? constraints.maxHeight : null,
+            margin: const EdgeInsets.only(right: UiConfig.paddingMedium),
+            padding: const EdgeInsets.symmetric(
+              horizontal: UiConfig.paddingSmall,
+              vertical: UiConfig.paddingSmall,
             ),
-            const SizedBox(height: UiConfig.paddingMedium),
-            Text(
-              deviceName,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: isRegistered ? AppColors.success : AppColors.textPrimary,
+            decoration: BoxDecoration(
+              color: isRegistered ? AppColors.successLight : AppColors.surface,
+              borderRadius: BorderRadius.circular(UiConfig.radiusLarge),
+              border: Border.all(
+                color: isRegistered
+                    ? AppColors.success.withOpacity(0.3)
+                    : AppColors.divider,
               ),
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
             ),
-            if (isRegistered)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Text('Registered', style: AppTextStyles.bodySmall),
-              ),
-          ],
-        ),
+            child: Column(
+              mainAxisSize: hasBoundedHeight ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  isRegistered ? Icons.check_circle : Icons.pets,
+                  color: isRegistered ? AppColors.success : AppColors.primary,
+                  size: UiConfig.iconLarge,
+                ),
+                const SizedBox(height: 6),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        deviceName,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isRegistered
+                              ? AppColors.success
+                              : AppColors.textPrimary,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (isRegistered) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Registered',
+                          style: AppTextStyles.bodySmall.copyWith(
+                            color: AppColors.success,
+                            fontWeight: FontWeight.w500,
+                            fontSize: 10,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -561,3 +594,4 @@ class _ScanBottomSheetState extends State<_ScanBottomSheet> {
     return '${BleConfig.deviceNamePrefix}${deviceId.substring(0, 6)}';
   }
 }
+

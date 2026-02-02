@@ -3,6 +3,14 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:smart_pet_tag/core/theme/app_theme.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 
+/// Short hour label for chart x-axis to avoid overflow: "12a", "6a", "12p", "6p".
+String _formatHourShort(int hour) {
+  if (hour == 0) return '12a';
+  if (hour == 12) return '12p';
+  if (hour < 12) return '${hour}a';
+  return '${hour - 12}p';
+}
+
 class ActivityPieChart extends StatelessWidget {
   final double sleep;
   final double rest;
@@ -201,16 +209,30 @@ class HourlyBarChart extends StatelessWidget {
           bottomTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
+              reservedSize: 28,
+              interval: 4,
               getTitlesWidget: (value, meta) {
-                if (value.toInt() >= activities.length) return const Text('');
-                final hour = activities[value.toInt()].timeString;
-                return Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    hour,
-                    style: const TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 10,
+                final index = value.toInt();
+                if (index >= activities.length) return const SizedBox.shrink();
+                final hour = activities[index].dateTime.hour;
+                final text = _formatHourShort(hour);
+                return SideTitleWidget(
+                  axisSide: meta.axisSide,
+                  space: 6,
+                  child: SizedBox(
+                    width: 32,
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          text,
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 10,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     ),
                   ),
                 );

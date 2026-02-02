@@ -28,7 +28,7 @@ class ActivityRhythmChart extends StatelessWidget {
 
     return Container(
       height: height,
-      padding: const EdgeInsets.only(right: 16, top: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       decoration: AppDecorations.card,
       child: LineChart(
         LineChartData(
@@ -53,27 +53,28 @@ class ActivityRhythmChart extends StatelessWidget {
                 ? AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 30,
+                      reservedSize: 28,
                       interval: 6,
                       getTitlesWidget: (value, meta) {
                         final hour = value.toInt();
-                        String text;
-                        if (hour == 0) {
-                          text = '12am';
-                        } else if (hour == 12) {
-                          text = '12pm';
-                        } else if (hour < 12) {
-                          text = '${hour}am';
-                        } else {
-                          text = '${hour - 12}pm';
-                        }
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            text,
-                            style: const TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 10,
+                        final text = _formatHourLabel(hour, short: true);
+                        return SideTitleWidget(
+                          axisSide: meta.axisSide,
+                          space: 6,
+                          child: SizedBox(
+                            width: 32,
+                            child: Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  text,
+                                  style: const TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize: 10,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
                             ),
                           ),
                         );
@@ -122,6 +123,14 @@ class ActivityRhythmChart extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Short format for x-axis: "12a", "6a", "12p", "6p" to fit in tight space.
+  static String _formatHourLabel(int hour, {bool short = false}) {
+    if (hour == 0) return short ? '12a' : '12am';
+    if (hour == 12) return short ? '12p' : '12pm';
+    if (hour < 12) return short ? '${hour}a' : '${hour}am';
+    return short ? '${hour - 12}p' : '${hour - 12}pm';
   }
 
   List<FlSpot> _buildActivitySpots() {
@@ -235,17 +244,28 @@ class StackedActivityChart extends StatelessWidget {
             bottomTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
-                reservedSize: 30,
-                interval: 4,
+                reservedSize: 28,
+                interval: 6,
                 getTitlesWidget: (value, meta) {
                   final hour = value.toInt();
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      '${hour.toString().padLeft(2, '0')}:00',
-                      style: const TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 10,
+                  final text = ActivityRhythmChart._formatHourLabel(hour, short: true);
+                  return SideTitleWidget(
+                    axisSide: meta.axisSide,
+                    space: 6,
+                    child: SizedBox(
+                      width: 32,
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            text,
+                            style: const TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 10,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                       ),
                     ),
                   );

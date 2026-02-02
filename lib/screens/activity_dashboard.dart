@@ -93,33 +93,48 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
     }
   }
 
-  Future<void> _selectDate() async {
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppColors.primaryColor,
-              onPrimary: Colors.white,
-              surface: AppColors.cardColor,
-              onSurface: AppColors.textPrimary,
-            ),
-          ),
-          child: child!,
-        );
-      },
+  void _goToPreviousDay() {
+    final prev = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day - 1,
     );
+    if (prev.isBefore(DateTime(2020, 1, 1))) return;
+    setState(() => _selectedDate = prev);
+    _loadActivityData();
+  }
 
-    if (picked != null && picked != _selectedDate) {
-      setState(() {
-        _selectedDate = picked;
-      });
-      _loadActivityData();
-    }
+  void _goToNextDay() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final next = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day + 1,
+    );
+    if (next.isAfter(today)) return;
+    setState(() => _selectedDate = next);
+    _loadActivityData();
+  }
+
+  bool _isAtFirstDate() {
+    final d = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+    );
+    return d.isBefore(DateTime(2020, 1, 2));
+  }
+
+  bool _isTodaySelected() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final current = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+    );
+    return current.isAtSameMomentAs(today);
   }
 
   // Convert old activity names to new display names
@@ -147,16 +162,6 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
           ),
         ),
         centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.calendar_today,
-              color: AppColors.primaryColor,
-            ),
-            onPressed: _selectDate,
-            tooltip: 'Select Date',
-          ),
-        ],
       ),
       body: _isLoading
           ? const Center(
@@ -170,54 +175,67 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Date Selector
-                    Center(
-                      child: GestureDetector(
-                        onTap: _selectDate,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
+                    // Date selector – left/right move, no calendar
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.cardColor,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.04),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
                           ),
-                          decoration: BoxDecoration(
-                            color: AppColors.cardColor,
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.04),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          IconButton(
+                            icon: const Icon(
+                              Icons.chevron_left,
+                              color: AppColors.primaryColor,
+                            ),
+                            onPressed: _isAtFirstDate() ? null : _goToPreviousDay,
+                            tooltip: 'Previous day',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 40,
+                              minHeight: 40,
+                            ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.calendar_today,
-                                size: 16,
-                                color: AppColors.primaryColor,
+                          Expanded(
+                            child: Text(
+                              DateFormat('EEE, MMM d').format(_selectedDate),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                DateFormat(
-                                  'EEEE, MMMM d',
-                                ).format(_selectedDate),
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(
-                                Icons.keyboard_arrow_down,
-                                size: 18,
-                                color: AppColors.textMuted,
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
+                          IconButton(
+                            icon: Icon(
+                              Icons.chevron_right,
+                              color: _isTodaySelected()
+                                  ? AppColors.textMuted
+                                  : AppColors.primaryColor,
+                            ),
+                            onPressed:
+                                _isTodaySelected() ? null : _goToNextDay,
+                            tooltip: 'Next day',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 40,
+                              minHeight: 40,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
 

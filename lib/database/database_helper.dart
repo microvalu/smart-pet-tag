@@ -19,60 +19,68 @@ class DatabaseHelper {
   }
 
   Future<Database> _initDatabase() async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, DatabaseConfig.fileName);
-    return openDatabase(
-      path,
-      version: DatabaseConfig.version,
-      onCreate: _createTables,
-    );
+    try {
+      final dbPath = await getDatabasesPath();
+      final path = join(dbPath, DatabaseConfig.fileName);
+      return await openDatabase(
+        path,
+        version: DatabaseConfig.version,
+        onCreate: _createTables,
+      );
+    } catch (e) {
+      throw Exception('Failed to initialize database: $e');
+    }
   }
 
   Future<void> _createTables(Database db, int version) async {
-    await db.execute('''
-      CREATE TABLE pets (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        tagId TEXT NOT NULL UNIQUE,
-        petName TEXT NOT NULL,
-        tagName TEXT NOT NULL,
-        imagePath TEXT,
-        createdAt TEXT NOT NULL,
-        updatedAt TEXT NOT NULL
-      )
-    ''');
+    try {
+      await db.execute('''
+        CREATE TABLE pets (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          tagId TEXT NOT NULL UNIQUE,
+          petName TEXT NOT NULL,
+          tagName TEXT NOT NULL,
+          imagePath TEXT,
+          createdAt TEXT NOT NULL,
+          updatedAt TEXT NOT NULL
+        )
+      ''');
 
-    await db.execute('''
-      CREATE TABLE activity_data (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        petId INTEGER NOT NULL,
-        timestamp INTEGER NOT NULL,
-        sleep REAL NOT NULL,
-        rest REAL NOT NULL,
-        walk REAL NOT NULL,
-        run REAL NOT NULL,
-        syncedAt TEXT,
-        FOREIGN KEY (petId) REFERENCES pets (id) ON DELETE CASCADE,
-        UNIQUE(petId, timestamp)
-      )
-    ''');
+      await db.execute('''
+        CREATE TABLE activity_data (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          petId INTEGER NOT NULL,
+          timestamp INTEGER NOT NULL,
+          sleep REAL NOT NULL,
+          rest REAL NOT NULL,
+          walk REAL NOT NULL,
+          run REAL NOT NULL,
+          syncedAt TEXT,
+          FOREIGN KEY (petId) REFERENCES pets (id) ON DELETE CASCADE,
+          UNIQUE(petId, timestamp)
+        )
+      ''');
 
-    await db.execute('''
-      CREATE TABLE sync_history (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        petId INTEGER NOT NULL,
-        syncStart TEXT NOT NULL,
-        syncEnd TEXT,
-        recordsSynced INTEGER NOT NULL DEFAULT 0,
-        status TEXT NOT NULL,
-        FOREIGN KEY (petId) REFERENCES pets (id) ON DELETE CASCADE
-      )
-    ''');
+      await db.execute('''
+        CREATE TABLE sync_history (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          petId INTEGER NOT NULL,
+          syncStart TEXT NOT NULL,
+          syncEnd TEXT,
+          recordsSynced INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL,
+          FOREIGN KEY (petId) REFERENCES pets (id) ON DELETE CASCADE
+        )
+      ''');
 
-    await db.execute(
-      'CREATE INDEX idx_activity_pet_timestamp ON activity_data(petId, timestamp)',
-    );
-    await db.execute('CREATE INDEX idx_sync_pet ON sync_history(petId)');
-    await db.execute('CREATE INDEX idx_pets_tagId ON pets(tagId)');
+      await db.execute(
+        'CREATE INDEX idx_activity_pet_timestamp ON activity_data(petId, timestamp)',
+      );
+      await db.execute('CREATE INDEX idx_sync_pet ON sync_history(petId)');
+      await db.execute('CREATE INDEX idx_pets_tagId ON pets(tagId)');
+    } catch (e) {
+      throw Exception('Failed to create database tables: $e');
+    }
   }
 
   /// Closes the database connection.
