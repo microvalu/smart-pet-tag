@@ -36,10 +36,7 @@ void main() {
 
   group('StorageService - Pet Operations', () {
     test('creates pet successfully', () async {
-      final pet = MockData.createPet(
-        petName: 'Fluffy',
-        tagId: 'tag-001',
-      );
+      final pet = MockData.createPet(petName: 'Fluffy', tagId: 'tag-001');
 
       final created = await storageService.createPet(pet);
 
@@ -99,11 +96,16 @@ void main() {
       );
 
       final pets = await storageService.getAllPets();
-      
+
       // Find our pets by ID
-      final ourPets = pets.where((p) => 
-        p.id == charlie.id || p.id == alpha.id || p.id == beta.id
-      ).toList()..sort((a, b) => a.petName.compareTo(b.petName));
+      final ourPets =
+          pets
+              .where(
+                (p) =>
+                    p.id == charlie.id || p.id == alpha.id || p.id == beta.id,
+              )
+              .toList()
+            ..sort((a, b) => a.petName.compareTo(b.petName));
 
       expect(ourPets.length, 3);
       expect(ourPets[0].petName, 'Alpha');
@@ -188,7 +190,7 @@ void main() {
     test('saves batch activity data', () async {
       // Ensure clean state
       await storageService.deleteActivityData(pet.id!);
-      
+
       // Use a specific date to avoid timestamp conflicts
       final testDate = DateTime(2024, 1, 15);
       final activities = MockData.createDailyActivities(
@@ -198,26 +200,30 @@ void main() {
       );
 
       await storageService.saveActivityDataBatch(activities);
-      
+
       final retrieved = await storageService.getActivityData(pet.id!);
-      expect(retrieved.length, 5, reason: 'Batch should save exactly 5 activities');
+      expect(
+        retrieved.length,
+        5,
+        reason: 'Batch should save exactly 5 activities',
+      );
     });
 
     test('retrieves all activity data ordered by timestamp desc', () async {
       // Ensure clean state
       await storageService.deleteActivityData(pet.id!);
-      
+
       final now = DateTime.now();
       final activity1 = MockData.createActivityHour(
         petId: pet.id!,
-        timestamp: now.subtract(const Duration(hours: 2))
-            .millisecondsSinceEpoch ~/
+        timestamp:
+            now.subtract(const Duration(hours: 2)).millisecondsSinceEpoch ~/
             1000,
       );
       final activity2 = MockData.createActivityHour(
         petId: pet.id!,
-        timestamp: now.subtract(const Duration(hours: 1))
-            .millisecondsSinceEpoch ~/
+        timestamp:
+            now.subtract(const Duration(hours: 1)).millisecondsSinceEpoch ~/
             1000,
       );
       final activity3 = MockData.createActivityHour(
@@ -240,7 +246,7 @@ void main() {
     test('retrieves activities for date range', () async {
       // Clean up first to ensure no leftover data
       await storageService.deleteActivityData(pet.id!);
-      
+
       final date = DateTime(2024, 1, 15);
       final start = DateTime(date.year, date.month, date.day, 10, 0, 0);
       final end = DateTime(date.year, date.month, date.day, 14, 0, 0);
@@ -263,8 +269,8 @@ void main() {
       await storageService.saveActivityData(
         MockData.createActivityHour(
           petId: pet.id!,
-          timestamp: start.subtract(const Duration(hours: 1))
-              .millisecondsSinceEpoch ~/
+          timestamp:
+              start.subtract(const Duration(hours: 1)).millisecondsSinceEpoch ~/
               1000,
         ),
       );
@@ -281,14 +287,21 @@ void main() {
     test('retrieves activities for specific date', () async {
       // Clean up first to ensure no leftover data
       await storageService.deleteActivityData(pet.id!);
-      
+
       final date = DateTime(2024, 1, 15);
 
       await storageService.saveActivityData(
         MockData.createActivityHour(
           petId: pet.id!,
-          timestamp: DateTime(date.year, date.month, date.day, 12, 0, 0)
-              .millisecondsSinceEpoch ~/
+          timestamp:
+              DateTime(
+                date.year,
+                date.month,
+                date.day,
+                12,
+                0,
+                0,
+              ).millisecondsSinceEpoch ~/
               1000,
         ),
       );
@@ -296,8 +309,8 @@ void main() {
       await storageService.saveActivityData(
         MockData.createActivityHour(
           petId: pet.id!,
-          timestamp: date.subtract(const Duration(days: 1))
-              .millisecondsSinceEpoch ~/
+          timestamp:
+              date.subtract(const Duration(days: 1)).millisecondsSinceEpoch ~/
               1000,
         ),
       );
@@ -314,8 +327,8 @@ void main() {
       final now = DateTime.now();
       final older = MockData.createActivityHour(
         petId: pet.id!,
-        timestamp: now.subtract(const Duration(hours: 2))
-            .millisecondsSinceEpoch ~/
+        timestamp:
+            now.subtract(const Duration(hours: 2)).millisecondsSinceEpoch ~/
             1000,
       );
       final newer = MockData.createActivityHour(
@@ -335,7 +348,7 @@ void main() {
     test('returns null when no latest activity', () async {
       // Ensure no activity data exists
       await storageService.deleteActivityData(pet.id!);
-      
+
       final latest = await storageService.getLatestActivity(pet.id!);
 
       expect(latest, isNull);
@@ -358,7 +371,7 @@ void main() {
     test('calculates activity stats correctly', () async {
       // Clean up first to ensure no leftover data
       await storageService.deleteActivityData(pet.id!);
-      
+
       final date = DateTime(2024, 1, 15);
       final start = DateTime(date.year, date.month, date.day, 0, 0, 0);
       final end = DateTime(date.year, date.month, date.day, 23, 59, 59);
@@ -385,11 +398,7 @@ void main() {
         ),
       );
 
-      final stats = await storageService.getActivityStats(
-        pet.id!,
-        start,
-        end,
-      );
+      final stats = await storageService.getActivityStats(pet.id!, start, end);
 
       // Average of 0.5 and 0.4 = 0.45
       expect(stats['sleep'], closeTo(0.45, 0.01));
@@ -402,16 +411,12 @@ void main() {
     test('returns zero stats when no activities', () async {
       // Ensure no activity data exists
       await storageService.deleteActivityData(pet.id!);
-      
+
       final date = DateTime(2024, 1, 15);
       final start = DateTime(date.year, date.month, date.day, 0, 0, 0);
       final end = DateTime(date.year, date.month, date.day, 23, 59, 59);
 
-      final stats = await storageService.getActivityStats(
-        pet.id!,
-        start,
-        end,
-      );
+      final stats = await storageService.getActivityStats(pet.id!, start, end);
 
       expect(stats['sleep'], 0.0);
       expect(stats['rest'], 0.0);
@@ -431,7 +436,7 @@ void main() {
           tagId: 'sync-history-${DateTime.now().millisecondsSinceEpoch}',
         ),
       );
-      
+
       final syncStart = DateTime(2024, 1, 15, 12, 0, 0);
       final syncEnd = DateTime(2024, 1, 15, 12, 5, 0);
 
@@ -457,7 +462,7 @@ void main() {
           tagId: 'sync-tag-${DateTime.now().millisecondsSinceEpoch}',
         ),
       );
-      
+
       final syncStart = DateTime(2024, 1, 15, 12, 0, 0);
       final syncEnd = DateTime(2024, 1, 15, 12, 5, 0);
 
@@ -483,11 +488,11 @@ void main() {
           tagId: 'no-sync-tag-${DateTime.now().millisecondsSinceEpoch}',
         ),
       );
-      
+
       // Verify no sync history exists
       final lastSyncBefore = await storageService.getLastSyncTime(testPet.id!);
       expect(lastSyncBefore, isNull);
-      
+
       final syncStart = DateTime(2024, 1, 15, 12, 0, 0);
 
       await storageService.logSyncHistory(
@@ -510,7 +515,7 @@ void main() {
           tagId: 'recent-sync-tag-${DateTime.now().millisecondsSinceEpoch}',
         ),
       );
-      
+
       final sync1 = DateTime(2024, 1, 15, 12, 0, 0);
       final sync2 = DateTime(2024, 1, 15, 13, 0, 0);
 

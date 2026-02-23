@@ -252,12 +252,7 @@ void main() {
     test('deserializes from JSON correctly', () {
       final json = {
         'timestamp': 1705320000,
-        'activities': {
-          'sleep': 0.5,
-          'rest': 0.3,
-          'walk': 0.15,
-          'run': 0.05,
-        },
+        'activities': {'sleep': 0.5, 'rest': 0.3, 'walk': 0.15, 'run': 0.05},
       };
 
       final activity = ActivityHour.fromJson(json, 1);
@@ -275,12 +270,7 @@ void main() {
       final before = DateTime.now();
       final json = {
         'timestamp': 1705320000,
-        'activities': {
-          'sleep': 0.5,
-          'rest': 0.3,
-          'walk': 0.15,
-          'run': 0.05,
-        },
+        'activities': {'sleep': 0.5, 'rest': 0.3, 'walk': 0.15, 'run': 0.05},
       };
 
       final activity = ActivityHour.fromJson(json, 1);
@@ -288,11 +278,13 @@ void main() {
 
       expect(activity.syncedAt, isNotNull);
       expect(
-          activity.syncedAt!.isAfter(before.subtract(const Duration(seconds: 1))),
-          isTrue);
+        activity.syncedAt!.isAfter(before.subtract(const Duration(seconds: 1))),
+        isTrue,
+      );
       expect(
-          activity.syncedAt!.isBefore(after.add(const Duration(seconds: 1))),
-          isTrue);
+        activity.syncedAt!.isBefore(after.add(const Duration(seconds: 1))),
+        isTrue,
+      );
     });
 
     test('toString returns formatted string', () {

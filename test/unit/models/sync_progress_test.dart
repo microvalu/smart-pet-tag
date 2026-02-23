@@ -21,10 +21,16 @@ void main() {
 
       expect(progress.status, SyncStatus.connecting);
       expect(progress.startTime, isNotNull);
-      expect(progress.startTime!.isAfter(before.subtract(const Duration(seconds: 1))),
-          isTrue);
-      expect(progress.startTime!.isBefore(after.add(const Duration(seconds: 1))),
-          isTrue);
+      expect(
+        progress.startTime!.isAfter(
+          before.subtract(const Duration(seconds: 1)),
+        ),
+        isTrue,
+      );
+      expect(
+        progress.startTime!.isBefore(after.add(const Duration(seconds: 1))),
+        isTrue,
+      );
     });
 
     test('creates syncing state', () {
@@ -51,10 +57,16 @@ void main() {
 
       expect(progress.status, SyncStatus.syncing);
       expect(progress.startTime, isNotNull);
-      expect(progress.startTime!.isAfter(before.subtract(const Duration(seconds: 1))),
-          isTrue);
-      expect(progress.startTime!.isBefore(after.add(const Duration(seconds: 1))),
-          isTrue);
+      expect(
+        progress.startTime!.isAfter(
+          before.subtract(const Duration(seconds: 1)),
+        ),
+        isTrue,
+      );
+      expect(
+        progress.startTime!.isBefore(after.add(const Duration(seconds: 1))),
+        isTrue,
+      );
     });
 
     test('creates completed state', () {
@@ -72,10 +84,14 @@ void main() {
       expect(progress.totalRecords, 100);
       expect(progress.startTime, startTime);
       expect(progress.endTime, isNotNull);
-      expect(progress.endTime!.isAfter(before.subtract(const Duration(seconds: 1))),
-          isTrue);
-      expect(progress.endTime!.isBefore(after.add(const Duration(seconds: 1))),
-          isTrue);
+      expect(
+        progress.endTime!.isAfter(before.subtract(const Duration(seconds: 1))),
+        isTrue,
+      );
+      expect(
+        progress.endTime!.isBefore(after.add(const Duration(seconds: 1))),
+        isTrue,
+      );
     });
 
     test('creates error state', () {
@@ -91,10 +107,14 @@ void main() {
       expect(progress.errorMessage, 'Connection failed');
       expect(progress.startTime, startTime);
       expect(progress.endTime, isNotNull);
-      expect(progress.endTime!.isAfter(before.subtract(const Duration(seconds: 1))),
-          isTrue);
-      expect(progress.endTime!.isBefore(after.add(const Duration(seconds: 1))),
-          isTrue);
+      expect(
+        progress.endTime!.isAfter(before.subtract(const Duration(seconds: 1))),
+        isTrue,
+      );
+      expect(
+        progress.endTime!.isBefore(after.add(const Duration(seconds: 1))),
+        isTrue,
+      );
     });
 
     test('creates cancelled state', () {
@@ -106,10 +126,14 @@ void main() {
       expect(progress.status, SyncStatus.cancelled);
       expect(progress.startTime, startTime);
       expect(progress.endTime, isNotNull);
-      expect(progress.endTime!.isAfter(before.subtract(const Duration(seconds: 1))),
-          isTrue);
-      expect(progress.endTime!.isBefore(after.add(const Duration(seconds: 1))),
-          isTrue);
+      expect(
+        progress.endTime!.isAfter(before.subtract(const Duration(seconds: 1))),
+        isTrue,
+      );
+      expect(
+        progress.endTime!.isBefore(after.add(const Duration(seconds: 1))),
+        isTrue,
+      );
     });
 
     test('progress calculates correctly', () {
@@ -122,10 +146,7 @@ void main() {
     });
 
     test('progress returns 0.0 when totalRecords is 0', () {
-      final progress = SyncProgress.syncing(
-        recordsSynced: 10,
-        totalRecords: 0,
-      );
+      final progress = SyncProgress.syncing(recordsSynced: 10, totalRecords: 0);
 
       expect(progress.progress, 0.0);
     });
@@ -255,10 +276,7 @@ void main() {
         totalRecords: 100,
       );
 
-      final updated = original.copyWith(
-        recordsSynced: 50,
-        totalRecords: 100,
-      );
+      final updated = original.copyWith(recordsSynced: 50, totalRecords: 100);
 
       expect(updated.status, original.status);
       expect(updated.recordsSynced, 50);

@@ -200,7 +200,9 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                               Icons.chevron_left,
                               color: AppColors.primaryColor,
                             ),
-                            onPressed: _isAtFirstDate() ? null : _goToPreviousDay,
+                            onPressed: _isAtFirstDate()
+                                ? null
+                                : _goToPreviousDay,
                             tooltip: 'Previous day',
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(
@@ -226,8 +228,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                   ? AppColors.textMuted
                                   : AppColors.primaryColor,
                             ),
-                            onPressed:
-                                _isTodaySelected() ? null : _goToNextDay,
+                            onPressed: _isTodaySelected() ? null : _goToNextDay,
                             tooltip: 'Next day',
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(

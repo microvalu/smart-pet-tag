@@ -1,55 +1,53 @@
 # esp32_pet_tag_mock/ - ESP32 Mock Device
 
-Arduino code for ESP32 mock pet tag device.
+Arduino sketch that simulates a pet activity tag over BLE for testing
+the Flutter app without real hardware.
 
-## Purpose
+## Quick Start
 
-Simulates pet tag hardware for testing without real hardware.
+1. Open `esp32_pet_tag_mock.ino` in Arduino IDE.
+2. Board: **ESP32 Dev Module**.
+3. Upload and open Serial Monitor at 115200 baud.
+4. Scan from the Flutter app - device appears as `smart-pet-tag-ESP32`.
 
-## Files
+## BLE Interface
 
-### `esp32_pet_tag_mock.ino`
-
-Main Arduino sketch that:
-
-- Initializes BLE with device name "smart-pet-tag-ESP32"
-- Advertises with service UUID matching Flutter app
-- Responds to SYNC_START/SYNC_STOP commands
-- Generates and sends mock activity data in JSON format
-
-## Configuration
-
-**Device Name:** `smart-pet-tag-ESP32`  
-**Service UUID:** `4fafc201-1fb5-459e-8fcc-c5c9c331914b`  
-**Characteristic UUID:** `beb5483e-36e1-4688-b7f5-ea07361b26a8`
-
-## Usage
-
-1. Open in Arduino IDE
-2. Select board: ESP32 Dev Module
-3. Upload to ESP32
-4. Open Serial Monitor (115200 baud)
-5. Scan with Flutter app
-
-## Mock Data
-
-Generates 24 hours of realistic activity data:
-
-- Sleep: Higher at night (22:00-06:00)
-- Rest: Throughout day
-- Walk: Active hours (08:00-20:00)
-- Run: Peak hours (10:00-18:00)
+| Item | Value |
+|---|---|
+| Device name | `smart-pet-tag-ESP32` |
+| Service UUID | `4fafc201-1fb5-459e-8fcc-c5c9c331914b` |
+| Characteristic | `beb5483e-36e1-4688-b7f5-ea07361b26a8` (R/W/N) |
 
 ## Commands
 
-- `SYNC_START` - Begin sending activity data
-- `SYNC_STOP` - Stop sending data
+| Command | Action |
+|---|---|
+| `SYNC_START` | Begin streaming 24 hours of mock activity data |
+| `SYNC_STOP` | Abort an in-progress sync |
 
-## Testing
+## Data Format
 
-Use this mock device to test:
+JSON batches sent via BLE notifications:
 
-- BLE scanning
-- Connection handling
-- Data synchronization
-- Error scenarios
+```json
+{"batch":[{"timestamp":1704067200,"activities":{"sleep":0.850,"rest":0.100,"walk":0.000,"run":0.000}}, ...]}
+```
+
+Followed by `{"sync_complete":true,"totalRecords":24}`.
+
+## Mock Data Patterns
+
+| Time of day | Sleep | Rest | Walk | Run |
+|---|---|---|---|---|
+| 22:00 - 06:00 | High | Low | None | None |
+| 06:00 - 12:00 | Medium | Medium | Medium | Low |
+| 12:00 - 18:00 | Low | Medium | High | Medium |
+| 18:00 - 22:00 | Medium | Medium | Low | Low |
+
+Values are normalised so each hour sums to 100%.
+
+## Also In This Directory
+
+`NRF52_Tracker-main/` contains the real nRF52840 pet tracker firmware,
+Python gateway scripts, and PCB design files. See its own
+`NRF_NATIVE_CODE/nrf_sen_senter2/README_SKETCH.md` for firmware documentation.

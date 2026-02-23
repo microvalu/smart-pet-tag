@@ -5,11 +5,7 @@ import '../../helpers/mock_data.dart';
 void main() {
   group('Pet Model', () {
     test('creates pet with required fields', () {
-      final pet = Pet(
-        tagId: 'tag-001',
-        petName: 'Fluffy',
-        tagName: 'Tag-001',
-      );
+      final pet = Pet(tagId: 'tag-001', petName: 'Fluffy', tagName: 'Tag-001');
 
       expect(pet.tagId, 'tag-001');
       expect(pet.petName, 'Fluffy');
@@ -45,21 +41,25 @@ void main() {
 
     test('defaults timestamps to current time', () {
       final before = DateTime.now();
-      final pet = Pet(
-        tagId: 'tag-001',
-        petName: 'Fluffy',
-        tagName: 'Tag-001',
-      );
+      final pet = Pet(tagId: 'tag-001', petName: 'Fluffy', tagName: 'Tag-001');
       final after = DateTime.now();
 
-      expect(pet.createdAt.isAfter(before.subtract(const Duration(seconds: 1))),
-          isTrue);
-      expect(pet.createdAt.isBefore(after.add(const Duration(seconds: 1))),
-          isTrue);
-      expect(pet.updatedAt.isAfter(before.subtract(const Duration(seconds: 1))),
-          isTrue);
-      expect(pet.updatedAt.isBefore(after.add(const Duration(seconds: 1))),
-          isTrue);
+      expect(
+        pet.createdAt.isAfter(before.subtract(const Duration(seconds: 1))),
+        isTrue,
+      );
+      expect(
+        pet.createdAt.isBefore(after.add(const Duration(seconds: 1))),
+        isTrue,
+      );
+      expect(
+        pet.updatedAt.isAfter(before.subtract(const Duration(seconds: 1))),
+        isTrue,
+      );
+      expect(
+        pet.updatedAt.isBefore(after.add(const Duration(seconds: 1))),
+        isTrue,
+      );
     });
 
     test('serializes to map correctly', () {
@@ -208,10 +208,7 @@ void main() {
         imagePath: '/path.jpg',
       );
 
-      final updated = original.copyWith(
-        petName: null,
-        imagePath: null,
-      );
+      final updated = original.copyWith(petName: null, imagePath: null);
 
       expect(updated.petName, original.petName);
       expect(updated.imagePath, original.imagePath);

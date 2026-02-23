@@ -69,10 +69,7 @@ class PetTrackerApp extends StatelessWidget {
       title: AppInfo.name,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: PetsListScreen(
-        bleService: bleService,
-        storageService: service,
-      ),
+      home: PetsListScreen(bleService: bleService, storageService: service),
     );
   }
 }

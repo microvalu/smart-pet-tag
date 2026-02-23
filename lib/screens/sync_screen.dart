@@ -8,6 +8,7 @@ import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/sync_progress.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
+import 'package:smart_pet_tag/widgets/debug_tag_data_popup.dart';
 
 class SyncScreen extends StatefulWidget {
   final Pet pet;
@@ -31,6 +32,7 @@ class _SyncScreenState extends State<SyncScreen>
     with SingleTickerProviderStateMixin {
   SyncProgress _progress = SyncProgress.idle();
   bool _isConnected = false;
+  bool _isRomTag = false; // ROM tag: use Debug to read daily log
   StreamSubscription<ActivityHour>? _syncSubscription;
   final List<ActivityHour> _syncedData = [];
   late AnimationController _animationController;
@@ -146,6 +148,11 @@ class _SyncScreenState extends State<SyncScreen>
     });
 
     try {
+      // Send current date/time to ROM tag so it knows latest sync (same as Python gateway).
+      if (widget.bleService.hasRomTimeCharacteristic) {
+        await widget.bleService.syncTimeToTag();
+      }
+
       int recordCount = 0;
 
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -174,7 +181,7 @@ class _SyncScreenState extends State<SyncScreen>
 
       widget.bleService.syncProgressStream.listen((update) {
         if (!mounted) return;
-        
+
         if (update['type'] == 'start' && update.containsKey('totalRecords')) {
           setState(() {
             _progress = SyncProgress.syncing(
@@ -183,6 +190,17 @@ class _SyncScreenState extends State<SyncScreen>
               startTime: _progress.startTime,
             );
           });
+        } else if (update['type'] == 'rom_tag') {
+          setState(() {
+            _isRomTag = true;
+            _progress = SyncProgress.completed(
+              recordsSynced: 0,
+              totalRecords: 0,
+              startTime: _progress.startTime,
+            );
+          });
+          _logSyncHistory(true);
+          // Do not auto-close so user can tap Debug → Read from tag
         } else if (update['type'] == 'complete') {
           setState(() {
             _progress = SyncProgress.completed(
@@ -195,12 +213,14 @@ class _SyncScreenState extends State<SyncScreen>
 
           _logSyncHistory(true);
 
-          // Auto-close after 2 seconds
-          Future.delayed(const Duration(seconds: 2), () {
-            if (mounted) {
-              Navigator.pop(context, true);
-            }
-          });
+          // Auto-close after 2 seconds only for normal sync (not ROM tag)
+          if (!_isRomTag) {
+            Future.delayed(const Duration(seconds: 2), () {
+              if (mounted) {
+                Navigator.pop(context, true);
+              }
+            });
+          }
         }
       });
     } catch (e) {
@@ -262,24 +282,31 @@ class _SyncScreenState extends State<SyncScreen>
           ),
         ),
         centerTitle: true,
-        // Balance leading so title is visually centered
         leadingWidth: 48,
-        actions: const [SizedBox(width: 48)],
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.bug_report_outlined),
+            onPressed: () => DebugTagDataPopup.show(context, widget.bleService),
+            color: AppColors.textSecondary,
+            tooltip: 'Show tag data (debug)',
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
             return SingleChildScrollView(
               child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight,
-                ),
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
                 child: Center(
                   child: SizedBox(
                     width: double.infinity,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 24),
+                        horizontal: 24,
+                        vertical: 24,
+                      ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         mainAxisSize: MainAxisSize.min,
@@ -311,9 +338,7 @@ class _SyncScreenState extends State<SyncScreen>
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  _isConnected
-                                      ? 'Connected'
-                                      : 'Connecting...',
+                                  _isConnected ? 'Connected' : 'Connecting...',
                                   style: TextStyle(
                                     color: _isConnected
                                         ? AppColors.successColor
@@ -351,9 +376,11 @@ class _SyncScreenState extends State<SyncScreen>
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: AppColors.errorColor,
                                   side: const BorderSide(
-                                      color: AppColors.errorColor),
+                                    color: AppColors.errorColor,
+                                  ),
                                   padding: const EdgeInsets.symmetric(
-                                      vertical: 16),
+                                    vertical: 16,
+                                  ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
                                   ),
@@ -370,7 +397,8 @@ class _SyncScreenState extends State<SyncScreen>
                                   backgroundColor: AppColors.primaryColor,
                                   foregroundColor: Colors.white,
                                   padding: const EdgeInsets.symmetric(
-                                      vertical: 16),
+                                    vertical: 16,
+                                  ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
                                   ),
@@ -488,9 +516,9 @@ class _SyncScreenState extends State<SyncScreen>
           ),
         ),
         const SizedBox(height: 24),
-        const Text(
-          'Sync Complete!',
-          style: TextStyle(
+        Text(
+          _isRomTag ? 'ROM tag connected' : 'Sync Complete!',
+          style: const TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.bold,
             color: AppColors.successColor,
@@ -498,8 +526,11 @@ class _SyncScreenState extends State<SyncScreen>
         ),
         const SizedBox(height: 8),
         Text(
-          'Synced ${_progress.recordsSynced} records',
+          _isRomTag
+              ? 'Use the bug icon above to read daily log'
+              : 'Synced ${_progress.recordsSynced} records',
           style: const TextStyle(fontSize: 16, color: AppColors.textSecondary),
+          textAlign: TextAlign.center,
         ),
       ],
     );
@@ -553,7 +584,9 @@ class _SyncScreenState extends State<SyncScreen>
       case SyncStatus.syncing:
         return 'Syncing activity data...';
       case SyncStatus.completed:
-        return 'Activity data synced successfully!';
+        return _isRomTag
+            ? 'Tap the bug icon to open Debug and read daily log from tag.'
+            : 'Activity data synced successfully!';
       case SyncStatus.error:
         return '';
       case SyncStatus.cancelled:

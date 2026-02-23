@@ -1,0 +1,21 @@
+/*
+ * rtc.h - Software clock and hourly packing
+ *
+ * Every hour: pack counters → append to flash → clear → keep going.
+ * No slots, no daily limit.  Hours accumulate until synced.
+ */
+
+#ifndef RTC_H
+#define RTC_H
+
+#include <stdint.h>
+#include "types.h"
+
+void rtc_set_time(uint16_t year, uint8_t month, uint8_t day,
+                  uint8_t hour, uint8_t minute, uint8_t second);
+void rtc_tick(void);
+void rtc_trigger_hour(void);
+void rtc_pack_current_hour(HourRecord *out);
+void rtc_reset_counters(void);
+
+#endif /* RTC_H */

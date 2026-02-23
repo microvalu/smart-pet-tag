@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:smart_pet_tag/core/config/app_config.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
+import 'package:smart_pet_tag/models/tag_daily_log.dart';
 
 /// Manages Bluetooth Low Energy communication with pet activity tags.
 ///
@@ -11,6 +12,10 @@ import 'package:smart_pet_tag/models/activity_hour.dart';
 class BleService {
   BluetoothDevice? _connectedDevice;
   BluetoothCharacteristic? _syncCharacteristic;
+  BluetoothCharacteristic? _dailyCharacteristic; // ROM tag: 55-byte daily log
+  BluetoothCharacteristic?
+  _timeCharacteristic; // ROM tag: time sync / real-time
+  StreamSubscription<List<int>>? _dailyNotifySubscription;
   final Map<String, String> _deviceNameCache = {};
 
   final _activityDataController = StreamController<ActivityHour>.broadcast();
@@ -18,9 +23,89 @@ class BleService {
   final _scanResultsController = StreamController<List<ScanResult>>.broadcast();
   final _syncProgressController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final _tagDataDebugController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  static const int _maxTagDataDebugEntries = 200;
+  final List<Map<String, dynamic>> _lastTagDataDebug = [];
 
   /// Stream of activity records received during sync.
   Stream<ActivityHour> get activityDataStream => _activityDataController.stream;
+
+  /// Stream of raw payloads received from the tag (for debug UI).
+  Stream<Map<String, dynamic>> get tagDataDebugStream =>
+      _tagDataDebugController.stream;
+
+  /// Last [tagDataDebugStream] entries (for debug popup).
+  List<Map<String, dynamic>> get lastTagDataDebugEntries =>
+      List.unmodifiable(_lastTagDataDebug);
+
+  /// Clears the in-memory debug log.
+  void clearTagDataDebug() {
+    _lastTagDataDebug.clear();
+  }
+
+  /// True if the connected device exposes the ROM daily log characteristic (55-byte).
+  bool get hasRomDailyCharacteristic => _dailyCharacteristic != null;
+
+  /// True if the connected device exposes the ROM time/real-time characteristic.
+  bool get hasRomTimeCharacteristic => _timeCharacteristic != null;
+
+  /// Sends current device date/time to the tag (ROM tag only).
+  /// Packet format: 7 bytes, same as Python gateway — year (uint16 LE), month, day, hour, minute, second.
+  /// Call this at the start of sync so the tag knows the latest sync time.
+  /// Returns true if write succeeded.
+  Future<bool> syncTimeToTag() async {
+    if (_timeCharacteristic == null) return false;
+    try {
+      final now = DateTime.now();
+      final bytes = <int>[
+        now.year & 0xFF,
+        (now.year >> 8) & 0xFF,
+        now.month,
+        now.day,
+        now.hour,
+        now.minute,
+        now.second,
+      ];
+      await _timeCharacteristic!.write(bytes, withoutResponse: false);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Reads the current 55-byte daily log from the tag (ROM tag only).
+  /// Pushes parsed result to [tagDataDebugStream] and returns it, or null on error.
+  Future<TagDailyLog?> readDailyFromTag() async {
+    if (_dailyCharacteristic == null) return null;
+    try {
+      final value = await _dailyCharacteristic!.read();
+      if (value.length != 55) return null;
+      final log = TagDailyLog.fromBytes(value);
+      if (log != null) _pushDailyLogDebug(log, value);
+      return log;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _pushDailyLogDebug(TagDailyLog log, List<int> rawBytes) {
+    final rawHex = rawBytes
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join(' ');
+    final debugEntry = {
+      'time': DateTime.now().toIso8601String(),
+      'raw': rawHex,
+      'type': 'daily_log',
+      'dailyLog': log,
+    };
+    _lastTagDataDebug.add(debugEntry);
+    if (_lastTagDataDebug.length > _maxTagDataDebugEntries) {
+      _lastTagDataDebug.removeAt(0);
+    }
+    _tagDataDebugController.add(debugEntry);
+  }
 
   /// Stream of connection state changes.
   Stream<bool> get connectionStateStream => _connectionStateController.stream;
@@ -74,7 +159,14 @@ class BleService {
   }
 
   List<ScanResult> _filterPetTags(List<ScanResult> results) {
+    final connectedId = _connectedDevice?.remoteId.str;
     return results.where((result) {
+      // Hide the currently connected device from scanner
+      if (connectedId != null && result.device.remoteId.str == connectedId)
+        return false;
+      // Only show devices in range (strong enough signal)
+      if (result.rssi < BleConfig.minRssi) return false;
+
       final name = _getDeviceDisplayName(result);
       final nameMatches =
           name.isNotEmpty &&
@@ -82,11 +174,11 @@ class BleService {
               name.toLowerCase().contains('pet') ||
               name.toLowerCase().contains('tag'));
 
-      final serviceMatches = result.advertisementData.serviceUuids.any(
-        (uuid) =>
-            uuid.toString().toLowerCase() ==
-            BleConfig.serviceUuid.toLowerCase(),
-      );
+      final serviceMatches = result.advertisementData.serviceUuids.any((uuid) {
+        final u = uuid.toString().toLowerCase();
+        return u == BleConfig.serviceUuid.toLowerCase() ||
+            u == BleConfig.romServiceUuid.toLowerCase();
+      });
 
       return nameMatches || serviceMatches;
     }).toList();
@@ -149,16 +241,52 @@ class BleService {
     if (_connectedDevice == null) return;
 
     final services = await _connectedDevice!.discoverServices();
+    final svcLower = BleConfig.serviceUuid.toLowerCase();
+    final romSvcLower = BleConfig.romServiceUuid.toLowerCase();
+    final syncCharLower = BleConfig.syncCharacteristicUuid.toLowerCase();
+    final dailyCharLower = BleConfig.romDailyCharacteristicUuid.toLowerCase();
+    final timeCharLower = BleConfig.romTimeCharacteristicUuid.toLowerCase();
 
     for (final service in services) {
-      if (service.uuid.toString().toLowerCase() ==
-          BleConfig.serviceUuid.toLowerCase()) {
+      final su = service.uuid.toString().toLowerCase();
+      if (su == svcLower) {
         for (final characteristic in service.characteristics) {
-          if (characteristic.uuid.toString().toLowerCase() ==
-              BleConfig.syncCharacteristicUuid.toLowerCase()) {
+          if (characteristic.uuid.toString().toLowerCase() == syncCharLower) {
             _syncCharacteristic = characteristic;
             await characteristic.setNotifyValue(true);
-            return;
+          }
+        }
+      } else if (su == romSvcLower) {
+        for (final characteristic in service.characteristics) {
+          final cu = characteristic.uuid.toString().toLowerCase();
+          if (cu == dailyCharLower) {
+            _dailyCharacteristic = characteristic;
+            await characteristic.setNotifyValue(true);
+            _dailyNotifySubscription?.cancel();
+            _dailyNotifySubscription = characteristic.lastValueStream.listen((
+              value,
+            ) {
+              if (value.length == 55) {
+                final log = TagDailyLog.fromBytes(value);
+                if (log != null) _pushDailyLogDebug(log, value);
+              } else if (value.isNotEmpty) {
+                final rawStr = value.length <= 128
+                    ? utf8.decode(value, allowMalformed: true)
+                    : '${value.length} bytes';
+                final debugEntry = {
+                  'time': DateTime.now().toIso8601String(),
+                  'raw': rawStr,
+                  'type': 'raw',
+                };
+                _lastTagDataDebug.add(debugEntry);
+                if (_lastTagDataDebug.length > _maxTagDataDebugEntries) {
+                  _lastTagDataDebug.removeAt(0);
+                }
+                _tagDataDebugController.add(debugEntry);
+              }
+            });
+          } else if (cu == timeCharLower) {
+            _timeCharacteristic = characteristic;
           }
         }
       }
@@ -171,19 +299,39 @@ class BleService {
   /// Streams activity data from the connected device.
   ///
   /// Handles single records, batches, and sync control messages.
+  /// For ROM-only tags (no sync characteristic), returns an empty stream that
+  /// completes immediately; use [readDailyFromTag] and the debug page instead.
   Stream<ActivityHour> syncActivityData(int petId) async* {
     if (_syncCharacteristic == null) {
-      throw StateError('Sync characteristic not initialized');
+      if (_dailyCharacteristic != null) {
+        _syncProgressController.add({
+          'type': 'rom_tag',
+          'message': 'ROM tag: use Debug → Read from tag to read daily log',
+        });
+        _syncProgressController.add({'type': 'complete', 'totalRecords': 0});
+      }
+      return;
     }
 
     await _syncCharacteristic!.setNotifyValue(true);
-    await Future.delayed(BleConfig.notifySetupDelay);
+    await Future<void>.delayed(BleConfig.notifySetupDelay);
 
     await for (final value in _syncCharacteristic!.lastValueStream) {
       if (value.isEmpty) continue;
 
+      final rawStr = utf8.decode(value);
+      final debugEntry = {
+        'time': DateTime.now().toIso8601String(),
+        'raw': rawStr,
+      };
+      _lastTagDataDebug.add(debugEntry);
+      if (_lastTagDataDebug.length > _maxTagDataDebugEntries) {
+        _lastTagDataDebug.removeAt(0);
+      }
+      _tagDataDebugController.add(debugEntry);
+
       try {
-        final json = jsonDecode(utf8.decode(value)) as Map<String, dynamic>;
+        final json = jsonDecode(rawStr) as Map<String, dynamic>;
 
         if (json.containsKey('activities')) {
           final activity = ActivityHour.fromJson(json, petId);
@@ -225,11 +373,16 @@ class BleService {
   Future<void> disconnect() async {
     if (_connectedDevice != null) {
       try {
+        _dailyNotifySubscription?.cancel();
+        _dailyNotifySubscription = null;
+        _dailyCharacteristic = null;
+        _timeCharacteristic = null;
         await _connectedDevice!.disconnect();
-        await Future.delayed(BleConfig.disconnectDelay);
+        await Future<void>.delayed(BleConfig.disconnectDelay);
       } catch (_) {
       } finally {
         _connectedDevice = null;
+        _syncCharacteristic = null;
         _connectionStateController.add(false);
       }
     }
@@ -255,12 +408,11 @@ class BleService {
   /// Initiates sync operation.
   ///
   /// Returns activity data stream for receiving synchronized data.
+  /// For ROM-only tags, returns an empty stream; use debug page "Read from tag" instead.
   Future<Stream<ActivityHour>> startSync() async {
-    if (_syncCharacteristic == null) {
-      throw StateError('Sync characteristic not initialized');
+    if (_syncCharacteristic != null) {
+      await sendSyncCommand(BleConfig.syncStartCommand);
     }
-
-    await sendSyncCommand(BleConfig.syncStartCommand);
     return activityDataStream;
   }
 
@@ -272,16 +424,22 @@ class BleService {
 
   /// Resets connection state without disconnecting.
   void resetConnection() {
+    _dailyNotifySubscription?.cancel();
+    _dailyNotifySubscription = null;
     _connectedDevice = null;
     _syncCharacteristic = null;
+    _dailyCharacteristic = null;
+    _timeCharacteristic = null;
     _connectionStateController.add(false);
   }
 
   /// Releases all resources.
   void dispose() {
+    _dailyNotifySubscription?.cancel();
     _activityDataController.close();
     _connectionStateController.close();
     _scanResultsController.close();
     _syncProgressController.close();
+    _tagDataDebugController.close();
   }
 }

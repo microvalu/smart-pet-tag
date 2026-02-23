@@ -239,9 +239,7 @@ class _PetsListScreenState extends State<PetsListScreen> {
                             _buildHeader(),
                             _buildGreeting(),
                             if (_pets.isEmpty)
-                              SliverToBoxAdapter(
-                                child: _buildEmptyState(),
-                              )
+                              SliverToBoxAdapter(child: _buildEmptyState())
                             else
                               _buildPetsList(),
                           ],
@@ -252,8 +250,7 @@ class _PetsListScreenState extends State<PetsListScreen> {
                     ],
                   ),
                   // Scan card slides up from bottom (overlay)
-                  if (_isScanning || _scanResults.isNotEmpty)
-                    _buildScanCard(),
+                  if (_isScanning || _scanResults.isNotEmpty) _buildScanCard(),
                 ],
               ),
       ),
@@ -382,7 +379,7 @@ class _PetsListScreenState extends State<PetsListScreen> {
   Widget _buildScanCard() {
     // Fixed height for the scan card
     const cardHeight = 280.0;
-    
+
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOutCubic,
@@ -434,8 +431,8 @@ class _PetsListScreenState extends State<PetsListScreen> {
                       _isScanning
                           ? 'Scanning for tags...'
                           : _scanResults.isEmpty
-                              ? 'No tags found'
-                              : '${_scanResults.length} tag${_scanResults.length > 1 ? 's' : ''} found',
+                          ? 'No tags found'
+                          : '${_scanResults.length} tag${_scanResults.length > 1 ? 's' : ''} found',
                       style: AppTextStyles.heading3,
                     ),
                   ),
@@ -499,7 +496,8 @@ class _PetsListScreenState extends State<PetsListScreen> {
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: UiConfig.paddingLarge),
       itemCount: _scanResults.length,
-      itemBuilder: (context, index) => _buildScanResultCard(_scanResults[index]),
+      itemBuilder: (context, index) =>
+          _buildScanResultCard(_scanResults[index]),
     );
   }
 
@@ -531,7 +529,9 @@ class _PetsListScreenState extends State<PetsListScreen> {
               ),
             ),
             child: Column(
-              mainAxisSize: hasBoundedHeight ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisSize: hasBoundedHeight
+                  ? MainAxisSize.max
+                  : MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
@@ -546,7 +546,9 @@ class _PetsListScreenState extends State<PetsListScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        deviceName,
+                        deviceName.length > 8
+                            ? '${deviceName.substring(0, 8)}...'
+                            : deviceName,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -594,4 +596,3 @@ class _PetsListScreenState extends State<PetsListScreen> {
     return '${BleConfig.deviceNamePrefix}${deviceId.substring(0, 6)}';
   }
 }
-

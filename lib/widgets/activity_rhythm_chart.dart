@@ -248,7 +248,10 @@ class StackedActivityChart extends StatelessWidget {
                 interval: 6,
                 getTitlesWidget: (value, meta) {
                   final hour = value.toInt();
-                  final text = ActivityRhythmChart._formatHourLabel(hour, short: true);
+                  final text = ActivityRhythmChart._formatHourLabel(
+                    hour,
+                    short: true,
+                  );
                   return SideTitleWidget(
                     axisSide: meta.axisSide,
                     space: 6,

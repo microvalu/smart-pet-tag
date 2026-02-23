@@ -47,13 +47,13 @@ void main() {
 
     test('creates pets table with correct schema', () async {
       final db = await databaseHelper.database;
-      final tableInfo = await db.rawQuery(
-        "PRAGMA table_info(pets)",
-      );
+      final tableInfo = await db.rawQuery("PRAGMA table_info(pets)");
 
       expect(tableInfo.length, greaterThan(0));
 
-      final columnNames = tableInfo.map((row) => row['name'] as String).toList();
+      final columnNames = tableInfo
+          .map((row) => row['name'] as String)
+          .toList();
       expect(columnNames, contains('id'));
       expect(columnNames, contains('tagId'));
       expect(columnNames, contains('petName'));
@@ -65,13 +65,13 @@ void main() {
 
     test('creates activity_data table with correct schema', () async {
       final db = await databaseHelper.database;
-      final tableInfo = await db.rawQuery(
-        "PRAGMA table_info(activity_data)",
-      );
+      final tableInfo = await db.rawQuery("PRAGMA table_info(activity_data)");
 
       expect(tableInfo.length, greaterThan(0));
 
-      final columnNames = tableInfo.map((row) => row['name'] as String).toList();
+      final columnNames = tableInfo
+          .map((row) => row['name'] as String)
+          .toList();
       expect(columnNames, contains('id'));
       expect(columnNames, contains('petId'));
       expect(columnNames, contains('timestamp'));
@@ -84,13 +84,13 @@ void main() {
 
     test('creates sync_history table with correct schema', () async {
       final db = await databaseHelper.database;
-      final tableInfo = await db.rawQuery(
-        "PRAGMA table_info(sync_history)",
-      );
+      final tableInfo = await db.rawQuery("PRAGMA table_info(sync_history)");
 
       expect(tableInfo.length, greaterThan(0));
 
-      final columnNames = tableInfo.map((row) => row['name'] as String).toList();
+      final columnNames = tableInfo
+          .map((row) => row['name'] as String)
+          .toList();
       expect(columnNames, contains('id'));
       expect(columnNames, contains('petId'));
       expect(columnNames, contains('syncStart'));
@@ -113,7 +113,7 @@ void main() {
 
     test('pets table enforces unique tagId', () async {
       final db = await databaseHelper.database;
-      
+
       // Clean up first
       await db.delete('pets');
 
