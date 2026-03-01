@@ -73,11 +73,7 @@ class _LoginScreenState extends State<LoginScreen> {
             color: AppColors.primaryLight,
             borderRadius: BorderRadius.circular(28),
           ),
-          child: const Icon(
-            Icons.pets,
-            size: 52,
-            color: AppColors.primaryDark,
-          ),
+          child: const Icon(Icons.pets, size: 52, color: AppColors.primaryDark),
         ),
         const SizedBox(height: UiConfig.paddingLarge),
         Text(AppInfo.name, style: AppTextStyles.heading1),
@@ -134,14 +130,18 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.error_outline,
-                    size: 18, color: AppColors.error),
+                const Icon(
+                  Icons.error_outline,
+                  size: 18,
+                  color: AppColors.error,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     _error!,
-                    style:
-                        AppTextStyles.bodySmall.copyWith(color: AppColors.error),
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: AppColors.error,
+                    ),
                   ),
                 ),
               ],

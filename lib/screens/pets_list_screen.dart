@@ -247,8 +247,10 @@ class _PetsListScreenState extends State<PetsListScreen> {
                             : null,
                         backgroundColor: AppColors.primaryLight,
                         child: user.photoURL == null
-                            ? const Icon(Icons.person,
-                                color: AppColors.primaryDark)
+                            ? const Icon(
+                                Icons.person,
+                                color: AppColors.primaryDark,
+                              )
                             : null,
                       ),
                       const SizedBox(width: 12),
@@ -258,8 +260,9 @@ class _PetsListScreenState extends State<PetsListScreen> {
                           children: [
                             Text(
                               user.displayName ?? 'User',
-                              style: AppTextStyles.bodyLarge
-                                  .copyWith(fontWeight: FontWeight.w600),
+                              style: AppTextStyles.bodyLarge.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             Text(
                               user.email ?? '',
@@ -274,8 +277,10 @@ class _PetsListScreenState extends State<PetsListScreen> {
                 const Divider(),
               ],
               ListTile(
-                leading:
-                    const Icon(Icons.logout, color: AppColors.textSecondary),
+                leading: const Icon(
+                  Icons.logout,
+                  color: AppColors.textSecondary,
+                ),
                 title: const Text('Sign Out'),
                 onTap: () async {
                   Navigator.pop(context);
