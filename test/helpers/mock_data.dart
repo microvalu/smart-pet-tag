@@ -14,7 +14,7 @@ class MockData {
     String? imagePath,
   }) {
     return Pet(
-      id: id ?? 1,
+      id: id,
       tagId: tagId ?? 'test-tag-001',
       petName: petName ?? 'Test Pet',
       tagName: tagName ?? 'Tag-001',
@@ -38,7 +38,7 @@ class MockData {
         timestamp ?? (hourStart.millisecondsSinceEpoch ~/ 1000);
 
     return ActivityHour(
-      id: id ?? 1,
+      id: id,
       petId: petId ?? 1,
       timestamp: timestampValue,
       sleep: sleep ?? 0.5,
