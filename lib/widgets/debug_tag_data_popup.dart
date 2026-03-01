@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:smart_pet_tag/core/theme/app_theme.dart';
+import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/models/tag_daily_log.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/widgets/tag_daily_activity_chart.dart';

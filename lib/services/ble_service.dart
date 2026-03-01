@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
-import 'package:smart_pet_tag/core/config/app_config.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/models/tag_daily_log.dart';
 

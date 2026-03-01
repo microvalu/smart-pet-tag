@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:smart_pet_tag/core/theme/app_theme.dart';
+import 'package:smart_pet_tag/theme/app_theme.dart';
 
 /// A circular profile photo with a colored ring border.
 ///

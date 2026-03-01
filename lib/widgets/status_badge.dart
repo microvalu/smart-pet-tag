@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:smart_pet_tag/core/theme/app_theme.dart';
+import 'package:smart_pet_tag/theme/app_theme.dart';
 
 /// Badge type for different status indicators.
 enum StatusBadgeType { onTrack, syncNeeded, offline, connected }

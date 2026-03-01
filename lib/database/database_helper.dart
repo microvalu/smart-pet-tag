@@ -1,6 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
-import 'package:smart_pet_tag/core/config/app_config.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 
 /// Singleton managing SQLite database initialization and access.
 ///

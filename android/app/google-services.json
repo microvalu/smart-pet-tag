@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "49059399647",
+    "project_id": "pet-tag-d9662",
+    "storage_bucket": "pet-tag-d9662.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:49059399647:android:738d05841dc4c28973a66a",
+        "android_client_info": {
+          "package_name": "com.example.smart_pet_tag"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "49059399647-fct7mpnilhmh9dvjultf705o08una20p.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.smart_pet_tag",
+            "certificate_hash": "7db7b5db3b455ffa9d86964f0be26beb0a7ce1a1"
+          }
+        },
+        {
+          "client_id": "49059399647-l61t04teasbr49l69ouqro6d07t28d1t.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBz3_QIvUnFUbYPTndNrx13-wZOwmIE9Wg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "49059399647-l61t04teasbr49l69ouqro6d07t28d1t.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "49059399647-ni9k5jqtvcso6qr0rthd1bquvefdpg9l.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.smartPetTag"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
