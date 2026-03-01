@@ -26,7 +26,6 @@ linter:
     
     # Documentation
     public_member_api_docs: false  # Set to true when ready for strict docs
-    package_api_docs: false
 
 analyzer:
   exclude:
