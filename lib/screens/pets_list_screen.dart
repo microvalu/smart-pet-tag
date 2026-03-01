@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:smart_pet_tag/core/config/app_config.dart';
-import 'package:smart_pet_tag/core/theme/app_theme.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
+import 'package:smart_pet_tag/theme/app_theme.dart';
+import 'package:smart_pet_tag/services/auth_service.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
@@ -15,10 +16,12 @@ import 'package:smart_pet_tag/screens/pet_detail_screen.dart';
 class PetsListScreen extends StatefulWidget {
   final BleService bleService;
   final StorageService storageService;
+  final AuthService authService;
 
   const PetsListScreen({
     required this.bleService,
     required this.storageService,
+    required this.authService,
     super.key,
   });
 
@@ -219,6 +222,78 @@ class _PetsListScreenState extends State<PetsListScreen> {
     return DateTime.now().difference(lastSync).inHours > 24;
   }
 
+  void _showSettingsSheet() {
+    final user = widget.authService.currentUser;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: UiConfig.paddingMedium),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (user != null) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: UiConfig.paddingLarge,
+                    vertical: UiConfig.paddingSmall,
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 20,
+                        backgroundImage: user.photoURL != null
+                            ? NetworkImage(user.photoURL!)
+                            : null,
+                        backgroundColor: AppColors.primaryLight,
+                        child: user.photoURL == null
+                            ? const Icon(
+                                Icons.person,
+                                color: AppColors.primaryDark,
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              user.displayName ?? 'User',
+                              style: AppTextStyles.bodyLarge.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              user.email ?? '',
+                              style: AppTextStyles.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+              ],
+              ListTile(
+                leading: const Icon(
+                  Icons.logout,
+                  color: AppColors.textSecondary,
+                ),
+                title: const Text('Sign Out'),
+                onTap: () async {
+                  Navigator.pop(context);
+                  await widget.authService.signOut();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -269,13 +344,13 @@ class _PetsListScreenState extends State<PetsListScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('My Pack', style: AppTextStyles.heading1),
+            const Text('MyPack', style: AppTextStyles.heading1),
             IconButton(
               icon: const Icon(
                 Icons.settings_outlined,
                 color: AppColors.textSecondary,
               ),
-              onPressed: () {},
+              onPressed: _showSettingsSheet,
             ),
           ],
         ),

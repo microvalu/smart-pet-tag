@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:smart_pet_tag/core/theme/app_theme.dart';
+import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 
 /// Short hour label for chart x-axis to avoid overflow: "12a", "6a", "12p", "6p".

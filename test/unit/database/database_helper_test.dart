@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:smart_pet_tag/database/database_helper.dart';
-import 'package:smart_pet_tag/core/config/app_config.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 
 void main() {
   late DatabaseHelper databaseHelper;

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:smart_pet_tag/core/theme/app_theme.dart';
+import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/models/tag_daily_log.dart';
 
 /// Short hour label for x-axis: "0", "6", "12", "18".

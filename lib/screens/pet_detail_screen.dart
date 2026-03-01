@@ -5,7 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
-import 'package:smart_pet_tag/core/theme/app_theme.dart';
+import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
@@ -165,9 +165,9 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   }
 
   Future<void> _syncPet() async {
-    final result = await Navigator.push(
+    final result = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<bool>(
         builder: (context) => SyncScreen(
           pet: _pet,
           device: widget.device,
@@ -210,9 +210,9 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   }
 
   void _navigateToHistory() {
-    Navigator.push(
+    Navigator.push<void>(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (context) =>
             ActivityDashboard(pet: _pet, storageService: widget.storageService),
       ),
@@ -384,7 +384,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
 class _EditProfileSheet extends StatefulWidget {
   final Pet pet;
   final StorageService storageService;
-  final Function(Pet) onSaved;
+  final void Function(Pet) onSaved;
 
   const _EditProfileSheet({
     required this.pet,
@@ -451,7 +451,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
   }
 
   void _showImageOptions() {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       builder: (context) => SafeArea(
         child: Column(

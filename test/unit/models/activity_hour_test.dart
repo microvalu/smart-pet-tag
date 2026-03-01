@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
-import 'package:smart_pet_tag/core/config/app_config.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import '../../helpers/mock_data.dart';
 
 void main() {

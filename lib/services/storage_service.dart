@@ -1,5 +1,5 @@
 import 'package:sqflite/sqflite.dart';
-import 'package:smart_pet_tag/core/config/app_config.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/database/database_helper.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';

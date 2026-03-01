@@ -1,4 +1,4 @@
-import 'package:smart_pet_tag/core/config/app_config.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 
 /// Hourly activity data model for a pet.
 ///
