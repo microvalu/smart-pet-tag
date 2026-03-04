@@ -25,7 +25,7 @@ smart-pet-tag/
 ├── test/                  # Tests (see test/README.md)
 ├── android/               # Android platform code
 ├── ios/                   # iOS platform code
-└── esp32_pet_tag_mock/    # ESP32 mock device (see esp32_pet_tag_mock/README.md)
+└── hardware/              # nRF52840 pet tracker firmware & tools
 ```
 
 Each major directory has its own README.md explaining purpose, structure, usage, and patterns.

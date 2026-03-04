@@ -3,6 +3,7 @@
 #include <InternalFileSystem.h>
 #include "storage.h"
 #include "globals.h"
+#include "config.h"
 #include "debug.h"
 
 using namespace Adafruit_LittleFS_Namespace;
@@ -35,22 +36,41 @@ int storage_send_all(void) {
     if (!file) return 0;
 
     int sent = 0;
-    HourRecord rec;
+    HourRecord batch[STORAGE_BATCH_SIZE];
 
     while (file.available() >= (int)sizeof(HourRecord)) {
-        if (file.read((uint8_t *)&rec, sizeof(rec)) != sizeof(rec)) break;
-        if (!Bluefruit.connected()) break;
+        int count = 0;
+        while (count < STORAGE_BATCH_SIZE &&
+               file.available() >= (int)sizeof(HourRecord)) {
+            if (file.read((uint8_t *)&batch[count], sizeof(HourRecord))
+                != sizeof(HourRecord))
+                break;
+            count++;
+        }
 
-        if (dataChar.notify(&rec, sizeof(rec))) {
-            sent++;
-            delay(SYNC_NOTIFY_DELAY_MS);
-        } else {
-            break;
+        for (int i = 0; i < count; i++) {
+            if (!Bluefruit.connected()) goto done;
+            if (dataChar.notify(&batch[i], sizeof(HourRecord))) {
+                sent++;
+                delay(SYNC_NOTIFY_DELAY_MS);
+            } else {
+                DBG_WARN("Storage: notify failed at record %d\n", sent);
+                goto done;
+            }
         }
     }
 
+done:
     file.close();
     return sent;
+}
+
+int storage_count(void) {
+    File file(HOUR_LOG_PATH, FILE_O_READ, InternalFS);
+    if (!file) return 0;
+    int n = file.size() / sizeof(HourRecord);
+    file.close();
+    return n;
 }
 
 void storage_clear(void) {

@@ -5,45 +5,94 @@
 #include "config.h"
 #include "debug.h"
 
+static volatile bool _data_ready = false;
+
+static void data_ready_isr(void) {
+    _data_ready = true;
+}
+
+/* ── I2C helpers ─────────────────────────────────────────────────── */
+
+static bool mpu_write_reg(uint8_t reg, uint8_t val) {
+    Wire.beginTransmission(MPU_ADDR);
+    Wire.write(reg);
+    Wire.write(val);
+    return Wire.endTransmission() == 0;
+}
+
+static bool mpu_read_reg(uint8_t reg, uint8_t *val) {
+    Wire.beginTransmission(MPU_ADDR);
+    Wire.write(reg);
+    if (Wire.endTransmission(false) != 0) return false;
+    if (Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)1, (uint8_t)true) != 1)
+        return false;
+    *val = Wire.read();
+    return true;
+}
+
 /* ── Initialisation ──────────────────────────────────────────────── */
 
 imu_err_t imu_init(void) {
     Wire.setPins(SDA_PIN, SCL_PIN);
     Wire.begin();
+    Wire.setClock(400000);
 
-    /* Verify device identity */
-    Wire.beginTransmission(MPU_ADDR);
-    Wire.write(MPU_WHO_AM_I_REG);
-    if (Wire.endTransmission(false) != 0) {
-        DBG_ERROR("IMU: I2C NACK on WHO_AM_I write\n");
+    uint8_t who;
+    if (!mpu_read_reg(MPU_WHO_AM_I_REG, &who)) {
+        DBG_ERROR("IMU: I2C NACK on WHO_AM_I\n");
         return IMU_ERR_COMM;
     }
-    if (Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)1, (uint8_t)true) != 1) {
-        DBG_ERROR("IMU: WHO_AM_I read failed\n");
-        return IMU_ERR_COMM;
-    }
-    uint8_t who = Wire.read();
     if (who != MPU_WHO_AM_I_VAL) {
         DBG_ERROR("IMU: WHO_AM_I 0x%02X, expected 0x%02X\n", who, MPU_WHO_AM_I_VAL);
         return IMU_ERR_WHOAMI;
     }
 
-    /* Wake the sensor (clear SLEEP bit in PWR_MGMT_1) */
-    Wire.beginTransmission(MPU_ADDR);
-    Wire.write(MPU_PWR_REG);
-    Wire.write(0x00);
-    if (Wire.endTransmission() != 0) {
+    /* Wake sensor, use X-axis gyro as clock (more stable) */
+    if (!mpu_write_reg(MPU_PWR_REG, 0x01)) {
         DBG_ERROR("IMU: failed to wake sensor\n");
         return IMU_ERR_COMM;
     }
 
-    DBG_INFO("IMU: MPU6050 ready (WHO_AM_I=0x%02X)\n", who);
+    /* Disable gyroscope to save power — we only need accelerometer */
+    mpu_write_reg(MPU_PWR_MGMT_2, 0x07);
+
+    /* Set DLPF for noise filtering */
+    mpu_write_reg(MPU_CONFIG_REG, IMU_DLPF_MODE);
+
+    /* Sample rate = 1 kHz / (1 + divider) */
+    mpu_write_reg(MPU_SMPLRT_DIV, IMU_SAMPLE_DIV);
+
+    /* Accel range ±4g */
+    mpu_write_reg(MPU_ACCEL_CFG, 0x08);
+
+#if POWER_IMU_USE_INTERRUPT
+    /* Enable data-ready interrupt on INT pin */
+    mpu_write_reg(MPU_INT_ENABLE, 0x01);
+
+    pinMode(MPU_INT_PIN, INPUT_PULLDOWN);
+    attachInterrupt(digitalPinToInterrupt(MPU_INT_PIN), data_ready_isr, RISING);
+#endif
+
+    DBG_INFO("IMU: MPU6050 ready @ %d Hz, DLPF=%d, gyro off\n",
+             IMU_SAMPLE_RATE_HZ, IMU_DLPF_MODE);
     return IMU_OK;
+}
+
+/* ── Check if new data is available ──────────────────────────────── */
+
+bool imu_data_ready(void) {
+#if POWER_IMU_USE_INTERRUPT
+    return _data_ready;
+#else
+    return true;
+#endif
 }
 
 /* ── Read accelerometer and classify activity ────────────────────── */
 
 imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
+    _data_ready = false;
+
     Wire.beginTransmission(MPU_ADDR);
     Wire.write(MPU_ACCEL_REG);
     if (Wire.endTransmission(false) != 0) {
@@ -65,7 +114,6 @@ imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
 
     float raw_force = sqrtf(fx * fx + fy * fy + fz * fz);
 
-    /* Exponential moving average to track gravity baseline */
     state->gravity_avg = state->gravity_avg * (1.0f - GRAVITY_EMA_ALPHA)
                        + raw_force * GRAVITY_EMA_ALPHA;
 
