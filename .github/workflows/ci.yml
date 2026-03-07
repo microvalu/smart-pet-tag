@@ -140,6 +140,34 @@ jobs:
           retention-days: 7
 
   # ──────────────────────────────────────────────
+  # Synergy: protocol contract between firmware & app
+  # ──────────────────────────────────────────────
+  protocol-contract:
+    name: Protocol Contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "[Firmware] Compile & run protocol tests"
+        working-directory: hardware/NRF52_Tracker-main/NRF_NATIVE_CODE/nrf_sen_senter2
+        run: |
+          gcc -Wall -Wextra -Werror -o test_native test_native.c -lm
+          ./test_native 2>&1 | grep -E '(protocol|PASS|FAIL)'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: "[App] Run protocol contract tests"
+        run: flutter test test/protocol/ --reporter expanded
+
+  # ──────────────────────────────────────────────
   # Firmware: native logic tests (no hardware)
   # ──────────────────────────────────────────────
   firmware-test:
