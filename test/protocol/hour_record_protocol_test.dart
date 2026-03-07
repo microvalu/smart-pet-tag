@@ -10,13 +10,19 @@ import 'package:smart_pet_tag/services/hour_record_parser.dart';
 /// The C firmware tests (test_native.c) validate the same vectors from the
 /// struct→bytes direction. If either side drifts, CI catches it.
 void main() {
-  late List<dynamic> vectors;
+  late Map<String, dynamic> json;
+  late List<dynamic> v0Vectors;
+  late List<dynamic> v1Vectors;
 
   setUpAll(() {
     final file = File('test/protocol/hour_record_vectors.json');
-    final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-    vectors = json['vectors'] as List<dynamic>;
-    expect(vectors, isNotEmpty, reason: 'Test vectors file is empty');
+    json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+    v0Vectors =
+        (json['v0'] as Map<String, dynamic>)['vectors'] as List<dynamic>;
+    v1Vectors =
+        (json['v1'] as Map<String, dynamic>)['vectors'] as List<dynamic>;
+    expect(v0Vectors, isNotEmpty, reason: 'v0 vectors file is empty');
+    expect(v1Vectors, isNotEmpty, reason: 'v1 vectors file is empty');
   });
 
   group('HourRecord v0 protocol contract', () {
@@ -25,7 +31,7 @@ void main() {
     });
 
     test('all vectors parse correctly (bytes → fields)', () {
-      for (final v in vectors) {
+      for (final v in v0Vectors) {
         final vector = v as Map<String, dynamic>;
         final name = vector['name'] as String;
         final fields = vector['fields'] as Map<String, dynamic>;
@@ -44,7 +50,6 @@ void main() {
         expect(parsed.sleepPct, fields['sleep_pct'], reason: '$name: sleep');
         expect(parsed.walkPct, fields['walk_pct'], reason: '$name: walk');
         expect(parsed.runPct, fields['run_pct'], reason: '$name: run');
-        expect(parsed.turns, fields['turns'], reason: '$name: turns');
       }
     });
 
@@ -55,25 +60,125 @@ void main() {
       expect(parsed!.isEndMarker, isTrue);
     });
 
-    test('non-zero record is not end marker', () {
-      final hex =
-          (vectors.firstWhere((v) => v['name'] == 'typical_hour')
-                  as Map<String, dynamic>)['bytes_hex']
-              as String;
-      final parsed = HourRecordParser.parseV0(_hexToBytes(hex));
-      expect(parsed!.isEndMarker, isFalse);
-    });
-
     test('wrong length returns null', () {
       expect(HourRecordParser.parseV0([1, 2, 3]), isNull);
       expect(HourRecordParser.parseV0([1, 2, 3, 4, 5, 6, 7, 8]), isNull);
     });
+  });
 
-    test('parse() auto-detects v0 by length', () {
+  group('HourRecord v1 protocol contract', () {
+    test('record size matches', () {
+      expect(HourRecordParser.recordSizeV1, 14);
+    });
+
+    test('all vectors parse correctly (bytes → fields)', () {
+      for (final v in v1Vectors) {
+        final vector = v as Map<String, dynamic>;
+        final name = vector['name'] as String;
+        final fields = vector['fields'] as Map<String, dynamic>;
+        final hex = vector['bytes_hex'] as String;
+
+        final bytes = _hexToBytes(hex);
+        expect(bytes.length, 14, reason: '$name: expected 14 bytes');
+
+        if (name == 'end_marker') {
+          expect(
+            HourRecordParser.isEndMarkerBytes(bytes),
+            isTrue,
+            reason: '$name: should be detected as end marker',
+          );
+          continue;
+        }
+
+        final parsed = HourRecordParser.parseV1(bytes);
+        expect(parsed, isNotNull, reason: '$name: failed to parse');
+
+        expect(parsed!.version, fields['version'], reason: '$name: version');
+        expect(parsed.year, fields['year'], reason: '$name: year');
+        expect(parsed.month, fields['month'], reason: '$name: month');
+        expect(parsed.day, fields['day'], reason: '$name: day');
+        expect(parsed.hour, fields['hour'], reason: '$name: hour');
+        expect(parsed.sleepPct, fields['sleep_pct'], reason: '$name: sleep');
+        expect(parsed.walkPct, fields['walk_pct'], reason: '$name: walk');
+        expect(parsed.runPct, fields['run_pct'], reason: '$name: run');
+        expect(parsed.steps, fields['steps'], reason: '$name: steps');
+        expect(
+          parsed.posChanges,
+          fields['pos_changes'],
+          reason: '$name: pos_changes',
+        );
+        expect(
+          parsed.temperature,
+          fields['temperature'],
+          reason: '$name: temperature',
+        );
+        expect(
+          parsed.batteryEncoded,
+          fields['battery'],
+          reason: '$name: battery',
+        );
+      }
+    });
+
+    test('end marker is all zeros', () {
+      final endBytes = List<int>.filled(14, 0);
+      expect(HourRecordParser.isEndMarkerBytes(endBytes), isTrue);
+    });
+
+    test('non-zero record is not end marker', () {
       final hex =
-          (vectors.first as Map<String, dynamic>)['bytes_hex'] as String;
+          (v1Vectors.firstWhere((v) => v['name'] == 'typical_hour')
+                  as Map<String, dynamic>)['bytes_hex']
+              as String;
+      expect(HourRecordParser.isEndMarkerBytes(_hexToBytes(hex)), isFalse);
+    });
+
+    test('battery millivolt decoding', () {
+      final hex =
+          (v1Vectors.firstWhere((v) => v['name'] == 'typical_hour')
+                  as Map<String, dynamic>)['bytes_hex']
+              as String;
+      final parsed = HourRecordParser.parseV1(_hexToBytes(hex));
+      expect(parsed!.batteryEncoded, 100);
+      expect(parsed.batteryMv, 3000);
+    });
+
+    test('negative temperature', () {
+      final hex =
+          (v1Vectors.firstWhere((v) => v['name'] == 'cold_sleeping')
+                  as Map<String, dynamic>)['bytes_hex']
+              as String;
+      final parsed = HourRecordParser.parseV1(_hexToBytes(hex));
+      expect(parsed!.temperature, -5);
+    });
+
+    test('wrong length returns null', () {
+      expect(HourRecordParser.parseV1([1, 2, 3, 4, 5, 6, 7]), isNull);
+      expect(HourRecordParser.parseV1(List.filled(15, 0)), isNull);
+    });
+  });
+
+  group('parse() auto-detection', () {
+    test('detects v0 by length', () {
+      final hex =
+          (v0Vectors.first as Map<String, dynamic>)['bytes_hex'] as String;
       final parsed = HourRecordParser.parse(_hexToBytes(hex));
       expect(parsed, isNotNull);
+      expect(parsed!.version, 0);
+    });
+
+    test('detects v1 by length', () {
+      final hex =
+          (v1Vectors.firstWhere((v) => v['name'] == 'typical_hour')
+                  as Map<String, dynamic>)['bytes_hex']
+              as String;
+      final parsed = HourRecordParser.parse(_hexToBytes(hex));
+      expect(parsed, isNotNull);
+      expect(parsed!.version, 1);
+    });
+
+    test('unknown length returns null', () {
+      expect(HourRecordParser.parse([1, 2, 3, 4, 5]), isNull);
     });
   });
 }

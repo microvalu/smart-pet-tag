@@ -7,9 +7,9 @@
 
 /* ── Firmware version ─────────────────────────────────────────────── */
 #define FW_VERSION_MAJOR  2
-#define FW_VERSION_MINOR  1
+#define FW_VERSION_MINOR  2
 #define FW_VERSION_PATCH  0
-#define FW_VERSION_STR    "2.1.0"
+#define FW_VERSION_STR    "2.2.0"
 
 /* ── BLE ──────────────────────────────────────────────────────────── */
 #define DEVICE_NAME       "PET-TRACKER-ROM"
@@ -45,6 +45,7 @@
 #define MPU_FIFO_COUNT_H  0x72
 #define MPU_FIFO_R_W      0x74
 #define MPU_USER_CTRL     0x6A
+#define MPU_TEMP_REG      0x41             /* TEMP_OUT_H (followed by TEMP_OUT_L) */
 
 #define ACCEL_SCALE       8192.0f          /* ±4 g range (default) */
 #define GRAVITY_EMA_ALPHA 0.08f            /* smoother baseline tracking */
@@ -59,7 +60,16 @@
 #define TH_RUN            1.2f
 #define TH_ROLL           0.8f
 #define SLEEP_SAMPLE_CNT  50
-#define MAX_TURNOVER_VAL  3
+
+/* ── Step detection (windowed peak, dynamic threshold) ────────────── */
+#define STEP_WINDOW_SAMPLES   IMU_SAMPLE_RATE_HZ          /* 1-second sliding window (25 samples @ 25 Hz) */
+#define STEP_MAX_RATE_HZ      12                           /* biomechanical ceiling (fast quadruped gallop) */
+#define STEP_MIN_SAMPLES      (IMU_SAMPLE_RATE_HZ / STEP_MAX_RATE_HZ)  /* debounce: 2 samples @ 25 Hz */
+
+/* ── Battery monitoring ──────────────────────────────────────────── */
+#define BATTERY_MV_OFFSET     2000         /* encoding baseline: 0 = 2.0V */
+#define BATTERY_MV_SCALE      10           /* 10mV per step */
+#define BATTERY_CRITICAL_MV   2400         /* below this: reduce activity to preserve sync */
 
 /* ── Test / production mode ───────────────────────────────────────── */
 #ifndef TEST_MODE

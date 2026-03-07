@@ -1,64 +1,144 @@
 {
-  "format_version": 0,
-  "record_size": 7,
   "description": "Protocol contract test vectors for HourRecord. Both C firmware tests (test_native.c) and Dart app tests (hour_record_protocol_test.dart) must validate against these. If either side fails, the firmware-app protocol is broken.",
-  "vectors": [
-    {
-      "name": "typical_hour",
-      "fields": {
-        "year": 2026,
-        "month": 3,
-        "day": 15,
-        "hour": 14,
-        "sleep_pct": 60,
-        "walk_pct": 25,
-        "run_pct": 15,
-        "turns": 2
+  "v0": {
+    "format_version": 0,
+    "record_size": 7,
+    "vectors": [
+      {
+        "name": "typical_hour",
+        "fields": {
+          "year": 2026,
+          "month": 3,
+          "day": 15,
+          "hour": 14,
+          "sleep_pct": 60,
+          "walk_pct": 25,
+          "run_pct": 15,
+          "turns": 2
+        },
+        "bytes_hex": "ea07030f0e6678"
       },
-      "bytes_hex": "ea07030f0e6678"
-    },
-    {
-      "name": "end_marker",
-      "fields": {
-        "year": 0,
-        "month": 0,
-        "day": 0,
-        "hour": 0,
-        "sleep_pct": 0,
-        "walk_pct": 0,
-        "run_pct": 100,
-        "turns": 0
+      {
+        "name": "end_marker",
+        "fields": {
+          "year": 0,
+          "month": 0,
+          "day": 0,
+          "hour": 0,
+          "sleep_pct": 0,
+          "walk_pct": 0,
+          "run_pct": 100,
+          "turns": 0
+        },
+        "note": "run_pct derives as 100-0-0=100; consumers use isEndMarker to skip this record",
+        "bytes_hex": "00000000000000"
       },
-      "note": "run_pct derives as 100-0-0=100; consumers use isEndMarker to skip this record",
-      "bytes_hex": "00000000000000"
-    },
-    {
-      "name": "max_sleep",
-      "fields": {
-        "year": 2026,
-        "month": 12,
-        "day": 31,
-        "hour": 23,
-        "sleep_pct": 100,
-        "walk_pct": 0,
-        "run_pct": 0,
-        "turns": 0
+      {
+        "name": "max_sleep",
+        "fields": {
+          "year": 2026,
+          "month": 12,
+          "day": 31,
+          "hour": 23,
+          "sleep_pct": 100,
+          "walk_pct": 0,
+          "run_pct": 0,
+          "turns": 0
+        },
+        "bytes_hex": "ea070c1f1700c8"
       },
-      "bytes_hex": "ea070c1f1700c8"
-    },
-    {
-      "name": "active_with_turns",
-      "fields": {
-        "year": 2026,
-        "month": 6,
-        "day": 1,
-        "hour": 8,
-        "sleep_pct": 10,
-        "walk_pct": 30,
-        "run_pct": 60,
-        "turns": 3
+      {
+        "name": "active_with_turns",
+        "fields": {
+          "year": 2026,
+          "month": 6,
+          "day": 1,
+          "hour": 8,
+          "sleep_pct": 10,
+          "walk_pct": 30,
+          "run_pct": 60,
+          "turns": 3
+        },
+        "bytes_hex": "ea070601087b14"
+      }
+    ]
+  },
+  "v1": {
+    "format_version": 1,
+    "record_size": 14,
+    "vectors": [
+      {
+        "name": "typical_hour",
+        "fields": {
+          "version": 1,
+          "year": 2026,
+          "month": 3,
+          "day": 15,
+          "hour": 14,
+          "sleep_pct": 60,
+          "walk_pct": 25,
+          "run_pct": 15,
+          "steps": 1234,
+          "pos_changes": 42,
+          "temperature": 25,
+          "battery": 100
+        },
+        "bytes_hex": "01ea07030f0e3c190fd2042a1964"
       },
-      "bytes_hex": "ea070601087b14"
-    }
-  ]
+      {
+        "name": "end_marker",
+        "fields": {
+          "version": 0,
+          "year": 0,
+          "month": 0,
+          "day": 0,
+          "hour": 0,
+          "sleep_pct": 0,
+          "walk_pct": 0,
+          "run_pct": 0,
+          "steps": 0,
+          "pos_changes": 0,
+          "temperature": 0,
+          "battery": 0
+        },
+        "bytes_hex": "0000000000000000000000000000"
+      },
+      {
+        "name": "max_activity",
+        "fields": {
+          "version": 1,
+          "year": 2026,
+          "month": 12,
+          "day": 31,
+          "hour": 23,
+          "sleep_pct": 0,
+          "walk_pct": 10,
+          "run_pct": 90,
+          "steps": 12000,
+          "pos_changes": 0,
+          "temperature": 35,
+          "battery": 80
+        },
+        "bytes_hex": "01ea070c1f17000a5ae02e002350"
+      },
+      {
+        "name": "cold_sleeping",
+        "fields": {
+          "version": 1,
+          "year": 2026,
+          "month": 1,
+          "day": 5,
+          "hour": 3,
+          "sleep_pct": 100,
+          "walk_pct": 0,
+          "run_pct": 0,
+          "steps": 0,
+          "pos_changes": 180,
+          "temperature": -5,
+          "battery": 40
+        },
+        "bytes_hex": "01ea070105036400000000b4fb28"
+      }
+    ]
+  }
 }

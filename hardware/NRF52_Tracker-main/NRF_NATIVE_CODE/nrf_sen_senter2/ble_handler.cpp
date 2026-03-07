@@ -7,7 +7,14 @@
 #include "rtc.h"
 #include "storage.h"
 #include "imu.h"
+#include "power.h"
 #include "debug.h"
+
+/* ── Standard BLE services ───────────────────────────────────────── */
+
+BLEDfu  bledfu;
+BLEDis  bledis;
+BLEBas  blebas;
 
 /* ── Connection callbacks ────────────────────────────────────────── */
 
@@ -22,7 +29,15 @@ static void on_connect(uint16_t conn_hdl) {
         conn->requestMtuExchange(247);
         conn->requestDataLengthUpdate();
     }
-    DBG_INFO("BLE: connected (hdl=%u)\n", conn_hdl);
+
+    /* Report battery level to phone OS on each connection */
+    uint16_t mv = battery_read_mv();
+    uint8_t pct = 0;
+    if (mv >= 3000) pct = 100;
+    else if (mv >= 2000) pct = (uint8_t)(((mv - 2000) * 100UL) / 1000);
+    blebas.write(pct);
+
+    DBG_INFO("BLE: connected (hdl=%u), battery=%umV (%u%%)\n", conn_hdl, mv, pct);
 }
 
 static void on_disconnect(uint16_t conn_hdl, uint8_t reason) {
@@ -80,6 +95,20 @@ void ble_init(void) {
     Bluefruit.Periph.setConnectCallback(on_connect);
     Bluefruit.Periph.setDisconnectCallback(on_disconnect);
 
+    /* OTA DFU must be started first */
+    bledfu.begin();
+
+    /* Device Information Service */
+    bledis.setManufacturer("SmartPetTag");
+    bledis.setModel("PET-TRACKER-ROM");
+    bledis.setSoftwareRev(FW_VERSION_STR);
+    bledis.begin();
+
+    /* Battery Service */
+    blebas.begin();
+    blebas.write(100);
+
+    /* Pet data service */
     petService.begin();
 
     dataChar.setProperties(CHR_PROPS_NOTIFY | CHR_PROPS_READ);
@@ -98,7 +127,7 @@ void ble_init(void) {
     Bluefruit.Advertising.setFastTimeout(30);        /* 30 s fast window */
     Bluefruit.Advertising.start(0);
 
-    DBG_INFO("BLE: advertising \"%s\" v%s, TX=%d dBm\n",
+    DBG_INFO("BLE: advertising \"%s\" v%s, TX=%d dBm (DFU+DIS+BAS enabled)\n",
              DEVICE_NAME, FW_VERSION_STR, BLE_TX_POWER);
 }
 
@@ -116,13 +145,15 @@ void ble_execute_sync(void) {
 
     HourRecord partial;
     rtc_pack_current_hour(&partial);
-    if (Bluefruit.connected() && partial.packed != 0) {
+    if (Bluefruit.connected() && partial.steps != 0) {
         dataChar.notify(&partial, sizeof(partial));
         sent++;
         delay(SYNC_NOTIFY_DELAY_MS);
     }
 
-    HourRecord end = { 0, 0, 0, 0, 0 };
+    /* End marker: 15 zero bytes */
+    HourRecord end;
+    memset(&end, 0, sizeof(end));
     if (Bluefruit.connected()) {
         dataChar.notify(&end, sizeof(end));
     }

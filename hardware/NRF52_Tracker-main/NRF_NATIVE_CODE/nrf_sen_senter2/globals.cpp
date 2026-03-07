@@ -5,15 +5,23 @@ unsigned long lastTick      = 0;
 unsigned long lastHourCheck = 0;
 
 ActivityState activity = {
-    .gravity_avg   = 1.0f,
-    .last_static_x = 0,
-    .is_sleeping   = false,
-    .sleep_timer   = 0,
-    .cnt_sleep     = 0,
-    .cnt_walk      = 0,
-    .cnt_run       = 0,
-    .cnt_total     = 0,
-    .cnt_turns     = 0
+    .gravity_avg         = 1.0f,
+    .last_static_x       = 0,
+    .is_sleeping         = false,
+    .sleep_timer         = 0,
+    .cnt_sleep           = 0,
+    .cnt_walk            = 0,
+    .cnt_run             = 0,
+    .cnt_total           = 0,
+    .cnt_turns           = 0,
+    .cnt_steps           = 0,
+    .step_buf            = {0},
+    .step_buf_idx        = 0,
+    .step_buf_full       = false,
+    .step_dyn_min        = 0.0f,
+    .step_dyn_max        = 0.0f,
+    .step_above_threshold = false,
+    .step_debounce       = 0
 };
 
 volatile bool         syncRequested  = false;

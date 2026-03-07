@@ -88,6 +88,50 @@ bool imu_data_ready(void) {
 #endif
 }
 
+/* ── Step counter: windowed peak with dynamic threshold ──────────── */
+
+static void step_detect(ActivityState *state, float motion) {
+    state->step_buf[state->step_buf_idx] = motion;
+    state->step_buf_idx++;
+    if (state->step_buf_idx >= STEP_WINDOW_SAMPLES) {
+        state->step_buf_idx = 0;
+        state->step_buf_full = true;
+    }
+
+    if (!state->step_buf_full) return;
+
+    /* Recompute window min/max */
+    float wmin = state->step_buf[0];
+    float wmax = state->step_buf[0];
+    for (int i = 1; i < STEP_WINDOW_SAMPLES; i++) {
+        if (state->step_buf[i] < wmin) wmin = state->step_buf[i];
+        if (state->step_buf[i] > wmax) wmax = state->step_buf[i];
+    }
+    state->step_dyn_min = wmin;
+    state->step_dyn_max = wmax;
+
+    float threshold = (wmax + wmin) * 0.5f;
+
+    /* Skip step counting during sleep (amplitude too low to be steps) */
+    if ((wmax - wmin) < TH_WALK) {
+        state->step_debounce++;
+        return;
+    }
+
+    bool above = (motion > threshold);
+
+    /* Positive crossing: was below, now above */
+    if (above && !state->step_above_threshold) {
+        if (state->step_debounce >= STEP_MIN_SAMPLES) {
+            state->cnt_steps++;
+            state->step_debounce = 0;
+        }
+    }
+
+    state->step_above_threshold = above;
+    state->step_debounce++;
+}
+
 /* ── Read accelerometer and classify activity ────────────────────── */
 
 imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
@@ -146,7 +190,25 @@ imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
         }
     }
 
+    /* ── Step detection ────────────────────────────────────────── */
+    step_detect(state, motion);
+
     return IMU_OK;
+}
+
+/* ── Read MPU6050 die temperature ────────────────────────────────── */
+
+int8_t imu_read_temperature(void) {
+    Wire.beginTransmission(MPU_ADDR);
+    Wire.write(MPU_TEMP_REG);
+    if (Wire.endTransmission(false) != 0) return 0;
+
+    if (Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)2, (uint8_t)true) != 2)
+        return 0;
+
+    int16_t raw = (Wire.read() << 8) | Wire.read();
+    float temp_c = (raw / 340.0f) + 36.53f;
+    return (int8_t)temp_c;
 }
 
 /* ── Human-readable label ────────────────────────────────────────── */

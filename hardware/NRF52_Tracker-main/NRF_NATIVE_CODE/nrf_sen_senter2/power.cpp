@@ -42,3 +42,21 @@ void power_idle_until_event(void) {
     delay(LOOP_DELAY_MS);
 #endif
 }
+
+/* ── Battery voltage via nRF52840 SAADC ──────────────────────────── */
+
+uint16_t battery_read_mv(void) {
+    /*
+     * Adafruit BSP provides analogReadVDD() which returns millivolts.
+     * Uses the internal 0.6V reference with 1/6 gain to measure
+     * the supply rail. One ADC read per hour — negligible power.
+     */
+    return analogReadVDD();
+}
+
+uint8_t battery_read_encoded(void) {
+    uint16_t mv = battery_read_mv();
+    if (mv <= BATTERY_MV_OFFSET) return 0;
+    uint16_t offset = (mv - BATTERY_MV_OFFSET) / BATTERY_MV_SCALE;
+    return (offset > 255) ? 255 : (uint8_t)offset;
+}

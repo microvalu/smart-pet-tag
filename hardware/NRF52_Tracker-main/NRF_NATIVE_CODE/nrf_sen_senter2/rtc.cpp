@@ -3,6 +3,8 @@
 #include "config.h"
 #include "globals.h"
 #include "storage.h"
+#include "imu.h"
+#include "power.h"
 #include "debug.h"
 
 /* ── Calendar ────────────────────────────────────────────────────── */
@@ -35,15 +37,29 @@ static void advance_clock_hour(void) {
     }
 }
 
-/* ── Pack helper ─────────────────────────────────────────────────── */
+/* ── Pack helper (v1: direct field assignment) ────────────────────── */
 
-static uint16_t pack_counters(void) {
-    if (activity.cnt_total <= 0) return 0;
-    uint8_t sp = (uint8_t)((activity.cnt_sleep * 100L) / activity.cnt_total);
-    uint8_t wp = (uint8_t)((activity.cnt_walk  * 100L) / activity.cnt_total);
-    uint8_t t  = (activity.cnt_turns > MAX_TURNOVER_VAL)
-                 ? MAX_TURNOVER_VAL : (uint8_t)activity.cnt_turns;
-    return PACK_HOUR(sp, wp, t);
+static void pack_hour_record(HourRecord *rec) {
+    rec->version = HOUR_RECORD_VERSION;
+    rec->year    = rtc.year;
+    rec->month   = rtc.month;
+    rec->day     = rtc.day;
+    rec->hour    = rtc.hour;
+
+    if (activity.cnt_total > 0) {
+        rec->sleep_pct = (uint8_t)((activity.cnt_sleep * 100L) / activity.cnt_total);
+        rec->walk_pct  = (uint8_t)((activity.cnt_walk  * 100L) / activity.cnt_total);
+        rec->run_pct   = (uint8_t)((activity.cnt_run   * 100L) / activity.cnt_total);
+    } else {
+        rec->sleep_pct = 0;
+        rec->walk_pct  = 0;
+        rec->run_pct   = 0;
+    }
+
+    rec->steps       = (activity.cnt_steps > 65535) ? 65535 : (uint16_t)activity.cnt_steps;
+    rec->pos_changes = (activity.cnt_turns > 255) ? 255 : (uint8_t)activity.cnt_turns;
+    rec->temperature = imu_read_temperature();
+    rec->battery     = battery_read_encoded();
 }
 
 static void clear_counters(void) {
@@ -52,6 +68,7 @@ static void clear_counters(void) {
     activity.cnt_run   = 0;
     activity.cnt_turns = 0;
     activity.cnt_total = 0;
+    activity.cnt_steps = 0;
 }
 
 /* ── Public API ──────────────────────────────────────────────────── */
@@ -71,29 +88,20 @@ void rtc_set_time(uint16_t year, uint8_t month, uint8_t day,
 
 void rtc_trigger_hour(void) {
     HourRecord rec;
-    rec.year   = rtc.year;
-    rec.month  = rtc.month;
-    rec.day    = rtc.day;
-    rec.hour   = rtc.hour;
-    rec.packed = pack_counters();
-
+    pack_hour_record(&rec);
     storage_append_hour(&rec);
 
-    DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%d%% W=%d%% T=%d\n",
+    DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%d%% W=%d%% R=%d%% steps=%u pos=%u T=%d°C bat=%u\n",
              rec.year, rec.month, rec.day, rec.hour,
-             UNPACK_SLEEP(rec.packed), UNPACK_WALK(rec.packed),
-             UNPACK_TURNOVER(rec.packed));
+             rec.sleep_pct, rec.walk_pct, rec.run_pct,
+             rec.steps, rec.pos_changes, rec.temperature, rec.battery);
 
     clear_counters();
     advance_clock_hour();
 }
 
 void rtc_pack_current_hour(HourRecord *out) {
-    out->year   = rtc.year;
-    out->month  = rtc.month;
-    out->day    = rtc.day;
-    out->hour   = rtc.hour;
-    out->packed = pack_counters();
+    pack_hour_record(out);
 }
 
 void rtc_reset_counters(void) {
