@@ -192,7 +192,6 @@ jobs:
     name: Build iOS
     runs-on: macos-latest
     needs: quality
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
 
