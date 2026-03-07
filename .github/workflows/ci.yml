@@ -173,8 +173,9 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
           echo "$PWD/bin" >> $GITHUB_PATH
 
-      - name: Install nRF52 board package
+      - name: Install nRF52 board package and tools
         run: |
+          pip3 install --user adafruit-nrfutil
           arduino-cli config init
           arduino-cli config add board_manager.additional_urls \
             https://adafruit.github.io/arduino-board-index/package_adafruit_index.json
