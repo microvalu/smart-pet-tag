@@ -58,7 +58,8 @@ void main() {
     test('non-zero record is not end marker', () {
       final hex =
           (vectors.firstWhere((v) => v['name'] == 'typical_hour')
-              as Map<String, dynamic>)['bytes_hex'] as String;
+                  as Map<String, dynamic>)['bytes_hex']
+              as String;
       final parsed = HourRecordParser.parseV0(_hexToBytes(hex));
       expect(parsed!.isEndMarker, isFalse);
     });
