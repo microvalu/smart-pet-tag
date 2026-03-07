@@ -203,6 +203,65 @@ TEST(test_end_marker) {
     ASSERT_EQ(end.packed, 0, "end marker packed=0");
 }
 
+/* ── Protocol contract tests ─────────────────────────────────────
+ *
+ * These vectors MUST match test/protocol/hour_record_vectors.json.
+ * The Dart app tests validate the same bytes from the parse direction.
+ * If the struct layout or packing changes, BOTH sides must be updated.
+ * ─────────────────────────────────────────────────────────────────── */
+
+static void assert_bytes_eq(const uint8_t *actual, const uint8_t *expected,
+                            size_t len, const char *name) {
+    for (size_t i = 0; i < len; i++) {
+        if (actual[i] != expected[i]) {
+            printf("  FAIL: %s byte[%zu] = 0x%02X, expected 0x%02X\n",
+                   name, i, actual[i], expected[i]);
+            tests_run++;
+            tests_failed++;
+            return;
+        }
+    }
+    tests_run++;
+    tests_passed++;
+}
+
+TEST(test_protocol_typical_hour) {
+    struct HourRecord rec = {
+        .year = 2026, .month = 3, .day = 15, .hour = 14,
+        .packed = PACK_HOUR(60, 25, 2)
+    };
+    uint8_t expected[] = { 0xea, 0x07, 0x03, 0x0f, 0x0e, 0x66, 0x78 };
+    assert_bytes_eq((uint8_t *)&rec, expected, HOUR_RECORD_SIZE,
+                    "typical_hour bytes");
+}
+
+TEST(test_protocol_end_marker) {
+    struct HourRecord rec = { 0, 0, 0, 0, 0 };
+    uint8_t expected[] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    assert_bytes_eq((uint8_t *)&rec, expected, HOUR_RECORD_SIZE,
+                    "end_marker bytes");
+}
+
+TEST(test_protocol_max_sleep) {
+    struct HourRecord rec = {
+        .year = 2026, .month = 12, .day = 31, .hour = 23,
+        .packed = PACK_HOUR(100, 0, 0)
+    };
+    uint8_t expected[] = { 0xea, 0x07, 0x0c, 0x1f, 0x17, 0x00, 0xc8 };
+    assert_bytes_eq((uint8_t *)&rec, expected, HOUR_RECORD_SIZE,
+                    "max_sleep bytes");
+}
+
+TEST(test_protocol_active_with_turns) {
+    struct HourRecord rec = {
+        .year = 2026, .month = 6, .day = 1, .hour = 8,
+        .packed = PACK_HOUR(10, 30, 3)
+    };
+    uint8_t expected[] = { 0xea, 0x07, 0x06, 0x01, 0x08, 0x7b, 0x14 };
+    assert_bytes_eq((uint8_t *)&rec, expected, HOUR_RECORD_SIZE,
+                    "active_with_turns bytes");
+}
+
 /* ── Tests: EMA gravity filter ───────────────────────────────────── */
 
 TEST(test_ema_convergence) {
@@ -250,6 +309,12 @@ int main(void) {
 
     printf("\n[Sync protocol]\n");
     RUN(test_end_marker);
+
+    printf("\n[Protocol contract — must match hour_record_vectors.json]\n");
+    RUN(test_protocol_typical_hour);
+    RUN(test_protocol_end_marker);
+    RUN(test_protocol_max_sleep);
+    RUN(test_protocol_active_with_turns);
 
     printf("\n[Signal processing]\n");
     RUN(test_ema_convergence);

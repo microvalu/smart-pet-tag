@@ -1,0 +1,64 @@
+{
+  "format_version": 0,
+  "record_size": 7,
+  "description": "Protocol contract test vectors for HourRecord. Both C firmware tests (test_native.c) and Dart app tests (hour_record_protocol_test.dart) must validate against these. If either side fails, the firmware-app protocol is broken.",
+  "vectors": [
+    {
+      "name": "typical_hour",
+      "fields": {
+        "year": 2026,
+        "month": 3,
+        "day": 15,
+        "hour": 14,
+        "sleep_pct": 60,
+        "walk_pct": 25,
+        "run_pct": 15,
+        "turns": 2
+      },
+      "bytes_hex": "ea07030f0e6678"
+    },
+    {
+      "name": "end_marker",
+      "fields": {
+        "year": 0,
+        "month": 0,
+        "day": 0,
+        "hour": 0,
+        "sleep_pct": 0,
+        "walk_pct": 0,
+        "run_pct": 100,
+        "turns": 0
+      },
+      "note": "run_pct derives as 100-0-0=100; consumers use isEndMarker to skip this record",
+      "bytes_hex": "00000000000000"
+    },
+    {
+      "name": "max_sleep",
+      "fields": {
+        "year": 2026,
+        "month": 12,
+        "day": 31,
+        "hour": 23,
+        "sleep_pct": 100,
+        "walk_pct": 0,
+        "run_pct": 0,
+        "turns": 0
+      },
+      "bytes_hex": "ea070c1f1700c8"
+    },
+    {
+      "name": "active_with_turns",
+      "fields": {
+        "year": 2026,
+        "month": 6,
+        "day": 1,
+        "hour": 8,
+        "sleep_pct": 10,
+        "walk_pct": 30,
+        "run_pct": 60,
+        "turns": 3
+      },
+      "bytes_hex": "ea070601087b14"
+    }
+  ]
+}
