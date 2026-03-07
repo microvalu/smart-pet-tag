@@ -9,6 +9,33 @@
 #include "imu.h"
 #include "debug.h"
 
+/* ── Connection callbacks ────────────────────────────────────────── */
+
+static void on_connect(uint16_t conn_hdl) {
+    BLEConnection *conn = Bluefruit.Connection(conn_hdl);
+    if (conn) {
+        conn->requestConnectionParameter(
+            BLE_CONN_MIN_INTERVAL,
+            BLE_CONN_SLAVE_LATENCY,
+            BLE_CONN_SUP_TIMEOUT
+        );
+        conn->requestMtuExchange(247);
+        conn->requestDataLengthUpdate();
+    }
+    DBG_INFO("BLE: connected (hdl=%u)\n", conn_hdl);
+}
+
+static void on_disconnect(uint16_t conn_hdl, uint8_t reason) {
+    (void)conn_hdl;
+    realtimeActive = false;
+    if (syncState == SYNC_WAIT_ACK) {
+        syncState = SYNC_IDLE;
+        DBG_WARN("BLE: disconnected during sync (reason=0x%02X), reset to idle\n", reason);
+    } else {
+        DBG_INFO("BLE: disconnected (reason=0x%02X)\n", reason);
+    }
+}
+
 /* ── Time-characteristic write callback ──────────────────────────── */
 
 static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
@@ -20,7 +47,6 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
     DBG_VERBOSE("BLE RX (%u B): ", len);
     if (DEBUG_LEVEL >= DEBUG_LEVEL_VERBOSE) debug_hex_dump(data, len);
 
-    /* 7-byte timestamp — also serves as sync ACK */
     if (len >= BLE_TIME_SYNC_LEN) {
         uint16_t year = (uint16_t)((data[1] << 8) | data[0]);
         rtc_set_time(year, data[2], data[3], data[4], data[5], data[6]);
@@ -49,7 +75,10 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
 
 void ble_init(void) {
     Bluefruit.begin();
+    Bluefruit.setTxPower(BLE_TX_POWER);
     Bluefruit.setName(DEVICE_NAME);
+    Bluefruit.Periph.setConnectCallback(on_connect);
+    Bluefruit.Periph.setDisconnectCallback(on_disconnect);
 
     petService.begin();
 
@@ -61,11 +90,16 @@ void ble_init(void) {
     timeChar.setWriteCallback(on_time_write);
     timeChar.begin();
 
+    Bluefruit.Advertising.addFlags(BLE_GAP_ADV_FLAGS_LE_ONLY_GENERAL_DISC_MODE);
     Bluefruit.Advertising.addService(petService);
     Bluefruit.Advertising.addName();
+    Bluefruit.Advertising.restartOnDisconnect(true);
+    Bluefruit.Advertising.setInterval(160, 1600);   /* 100 ms fast, 1 s slow */
+    Bluefruit.Advertising.setFastTimeout(30);        /* 30 s fast window */
     Bluefruit.Advertising.start(0);
 
-    DBG_INFO("BLE: advertising \"%s\" v%s\n", DEVICE_NAME, FW_VERSION_STR);
+    DBG_INFO("BLE: advertising \"%s\" v%s, TX=%d dBm\n",
+             DEVICE_NAME, FW_VERSION_STR, BLE_TX_POWER);
 }
 
 /* ── Sync: send every hour the tag has ───────────────────────────── */
@@ -78,10 +112,8 @@ void ble_execute_sync(void) {
 
     DBG_INFO("Sync: sending...\n");
 
-    /* 1. All completed hours from flash */
     int sent = storage_send_all();
 
-    /* 2. The in-progress partial hour */
     HourRecord partial;
     rtc_pack_current_hour(&partial);
     if (Bluefruit.connected() && partial.packed != 0) {
@@ -90,7 +122,6 @@ void ble_execute_sync(void) {
         delay(SYNC_NOTIFY_DELAY_MS);
     }
 
-    /* 3. End marker (year=0) */
     HourRecord end = { 0, 0, 0, 0, 0 };
     if (Bluefruit.connected()) {
         dataChar.notify(&end, sizeof(end));

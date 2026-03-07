@@ -7,9 +7,9 @@
 
 /* ── Firmware version ─────────────────────────────────────────────── */
 #define FW_VERSION_MAJOR  2
-#define FW_VERSION_MINOR  0
+#define FW_VERSION_MINOR  1
 #define FW_VERSION_PATCH  0
-#define FW_VERSION_STR    "2.0.0"
+#define FW_VERSION_STR    "2.1.0"
 
 /* ── BLE ──────────────────────────────────────────────────────────── */
 #define DEVICE_NAME       "PET-TRACKER-ROM"
@@ -17,16 +17,42 @@
 #define DATA_UUID_STR     "A9261B36-07EA-F5B7-8846-E1363E48B5BE"
 #define TIME_UUID_STR     "E2A895F0-C1B1-4A2E-8A5E-2B6E6B6B7B8B"
 
+#define BLE_TX_POWER      0                /* dBm: -40,-20,-16,-12,-8,-4,0,+4 */
+
+/* Connection parameter ranges (units of 1.25 ms) */
+#define BLE_CONN_MIN_INTERVAL   24         /* 30 ms  */
+#define BLE_CONN_MAX_INTERVAL   40         /* 50 ms  */
+#define BLE_CONN_SLAVE_LATENCY  4          /* skip up to 4 events when idle */
+#define BLE_CONN_SUP_TIMEOUT    400        /* 4 s supervision timeout */
+
 /* ── MPU6050 hardware ─────────────────────────────────────────────── */
 #define MPU_ADDR          0x68
 #define SDA_PIN           20
 #define SCL_PIN           17
+#define MPU_INT_PIN       15               /* data-ready interrupt (wire to INT pin) */
+
 #define MPU_PWR_REG       0x6B
 #define MPU_ACCEL_REG     0x3B
 #define MPU_WHO_AM_I_REG  0x75
 #define MPU_WHO_AM_I_VAL  0x68
-#define ACCEL_SCALE       8192.0f
-#define GRAVITY_EMA_ALPHA 0.1f
+#define MPU_SMPLRT_DIV    0x19
+#define MPU_INT_ENABLE    0x38
+#define MPU_INT_STATUS    0x3A
+#define MPU_CONFIG_REG    0x1A
+#define MPU_ACCEL_CFG     0x1C
+#define MPU_PWR_MGMT_2    0x6C
+#define MPU_FIFO_EN       0x23
+#define MPU_FIFO_COUNT_H  0x72
+#define MPU_FIFO_R_W      0x74
+#define MPU_USER_CTRL     0x6A
+
+#define ACCEL_SCALE       8192.0f          /* ±4 g range (default) */
+#define GRAVITY_EMA_ALPHA 0.08f            /* smoother baseline tracking */
+
+/* ── Sampling ────────────────────────────────────────────────────── */
+#define IMU_SAMPLE_RATE_HZ   25            /* 25 Hz is plenty for pet activity */
+#define IMU_SAMPLE_DIV       (uint8_t)((1000 / IMU_SAMPLE_RATE_HZ) - 1)
+#define IMU_DLPF_MODE        3             /* ~44 Hz bandwidth, 4.9 ms delay */
 
 /* ── Activity classification thresholds (in g) ────────────────────── */
 #define TH_WALK           0.3f
@@ -36,7 +62,9 @@
 #define MAX_TURNOVER_VAL  3
 
 /* ── Test / production mode ───────────────────────────────────────── */
-#define TEST_MODE         true
+#ifndef TEST_MODE
+#define TEST_MODE         false
+#endif
 #define TEST_HOUR_MS      1000UL
 #define REAL_HOUR_MS      3600000UL
 
@@ -50,8 +78,13 @@
 /* ── Timing intervals ─────────────────────────────────────────────── */
 #define LOOP_DELAY_MS            10
 #define REALTIME_INTERVAL_MS     200UL
-#define SENSOR_PRINT_INTERVAL_MS 1000UL
-#define SYNC_NOTIFY_DELAY_MS     100
+#define SENSOR_PRINT_INTERVAL_MS 2000UL
+#define SYNC_NOTIFY_DELAY_MS     50
+
+/* ── Power management ─────────────────────────────────────────────── */
+#define POWER_USE_SLEEP          true       /* use sd_app_evt_wait() in idle */
+#define POWER_IMU_USE_INTERRUPT  true       /* wake MCU on MPU data-ready */
+#define POWER_DC_DC_ENABLE       true       /* enable nRF52 DC-DC converter */
 
 /* ── Debug ────────────────────────────────────────────────────────── */
 #define DEBUG_LEVEL_NONE    0
@@ -73,6 +106,7 @@
 #define BLE_TIME_SYNC_LEN             7
 
 /* ── Storage ─────────────────────────────────────────────────────── */
-#define HOUR_LOG_PATH     "/hours.bin"
+#define HOUR_LOG_PATH        "/hours.bin"
+#define STORAGE_BATCH_SIZE   8             /* records per flash read during sync */
 
 #endif /* CONFIG_H */

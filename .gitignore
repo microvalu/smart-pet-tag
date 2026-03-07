@@ -132,3 +132,7 @@ test/.test_coverage.dart
 
 # Logs
 logs/
+
+# Firmware test binary
+**/test_native
+!**/test_native.c

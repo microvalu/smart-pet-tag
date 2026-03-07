@@ -1,90 +1,141 @@
+"""
+PET-TRACKER-ROM BLE Gateway — receives 7-byte HourRecords
+and sends a timestamp ACK to clear the tag's flash.
+
+Protocol:
+  Tag sends N x 7-byte HourRecords via notify on DATA_UUID,
+  followed by an end marker (year == 0).
+  Gateway replies with 7-byte timestamp on TIME_UUID to ACK.
+"""
+
 import asyncio
 import struct
 import datetime
 from bleak import BleakClient, BleakScanner
 
 # ==========================================
-# ⚙️ CONFIGURATION
+# CONFIGURATION
 # ==========================================
-TARGET_ADDRESS = "DF:EA:77:0D:2E:12"
-DAILY_UUID = "a9261b36-07ea-f5b7-8846-e1363e48b5be"
-ADAPTER = "hci1"
-EXPECTED_SIZE = 52  # ขนาดข้อมูลต่อ 1 วัน (บีบอัดแล้ว)
+TARGET_NAME    = "PET-TRACKER-ROM"
+DATA_UUID      = "a9261b36-07ea-f5b7-8846-e1363e48b5be"
+TIME_UUID      = "e2a895f0-c1b1-4a2e-8a5e-2b6e6b6b7b8b"
+SYNC_CMD       = bytes([0x01])
+RECORD_SIZE    = 7
 
-# บัฟเฟอร์รวมสำหรับการรับข้อมูล
-data_buffer = bytearray()
+records = []
+sync_done = asyncio.Event()
 
-def process_package(package):
-    """ฟังก์ชันถอดรหัสข้อมูล 52 Bytes"""
-    try:
-        y, m, d = struct.unpack('<HBB', package[:4])
-        print(f"\n{'-'*20} 🗓️ ข้อมูลวันที่: {d:02d}/{m:02d}/{y} {'-'*20}")
-        print(f"{'เวลา':<8} | {'นอน %':<8} | {'เดิน %':<8} | {'วิ่ง %':<8} | {'พลิกตัว'}")
-        
-        offset = 4
-        for h in range(24):
-            packed, = struct.unpack('<H', package[offset:offset+2])
-            
-            # Unpacking bits
-            sleep_pct = (packed >> 9) & 0x7F
-            walk_pct  = (packed >> 2) & 0x7F
-            turn_over = packed & 0x03
-            run_pct   = 100 - (sleep_pct + walk_pct)
-            if run_pct < 0: run_pct = 0
 
-            if (sleep_pct + walk_pct + run_pct) > 0:
-                print(f"{h:02d}:00    | {sleep_pct:>5}%   | {walk_pct:>5}%   | {run_pct:>5}%   | {turn_over:>5}")
-            offset += 2
-        print(f"{'='*60}")
-        
-        # บันทึกลงไฟล์เพื่อกันลืม
-        with open("pet_history_log.csv", "a") as f:
-            f.write(f"{y}-{m}-{d}, Received at {datetime.datetime.now()}\n")
-            
-    except Exception as e:
-        print(f"⚠️ ผิดพลาดในการถอดรหัสชุดข้อมูล: {e}")
+def unpack_record(data: bytes):
+    """Decode a 7-byte HourRecord."""
+    year, month, day, hour, packed = struct.unpack('<HBBBH', data)
+    sleep_pct = (packed >> 9) & 0x7F
+    walk_pct  = (packed >> 2) & 0x7F
+    turns     = packed & 0x03
+    run_pct   = max(0, 100 - sleep_pct - walk_pct)
+    return {
+        'year': year, 'month': month, 'day': day, 'hour': hour,
+        'sleep': sleep_pct, 'walk': walk_pct, 'run': run_pct, 'turns': turns
+    }
 
-def handle_daily_report(sender, data):
-    global data_buffer
-    # นำข้อมูลที่ได้รับมาต่อท้ายบัฟเฟอร์
-    data_buffer.extend(data)
-    
-    # วนลูปตรวจสอบว่าในบัฟเฟอร์มีข้อมูลครบ 52 bytes หรือยัง (เผื่อส่งมาพร้อมกันหลายชุด)
-    while len(data_buffer) >= EXPECTED_SIZE:
-        # ดึง 52 bytes แรกออกมาประมวลผล
-        current_package = data_buffer[:EXPECTED_SIZE]
-        process_package(current_package)
-        
-        # ตัดข้อมูลที่ประมวลผลแล้วออกจากบัฟเฟอร์
-        data_buffer = data_buffer[EXPECTED_SIZE:]
-        print(f"✅ ประมวลผลสำเร็จ 1 ชุด, เหลือข้อมูลในบัฟเฟอร์ {len(data_buffer)} bytes")
+
+def on_data_notify(sender, data: bytearray):
+    """Handle incoming HourRecord notifications."""
+    if len(data) < RECORD_SIZE:
+        return
+
+    offset = 0
+    while offset + RECORD_SIZE <= len(data):
+        chunk = data[offset:offset + RECORD_SIZE]
+        rec = unpack_record(chunk)
+
+        if rec['year'] == 0:
+            sync_done.set()
+            return
+
+        records.append(rec)
+        print(f"  {rec['year']:04d}-{rec['month']:02d}-{rec['day']:02d} "
+              f"{rec['hour']:02d}:00  "
+              f"S={rec['sleep']:>3d}%  W={rec['walk']:>3d}%  "
+              f"R={rec['run']:>3d}%  T={rec['turns']}")
+        offset += RECORD_SIZE
+
+
+def build_time_ack() -> bytes:
+    """Pack current local time into 7-byte timestamp for the tag."""
+    now = datetime.datetime.now()
+    return struct.pack('<HBBBBB',
+                       now.year, now.month, now.day,
+                       now.hour, now.minute, now.second)
+
+
+async def find_device():
+    """Scan for the pet tracker by name."""
+    print(f"Scanning for '{TARGET_NAME}'...")
+    devices = await BleakScanner.discover(timeout=10.0)
+    for d in devices:
+        if d.name and TARGET_NAME in d.name:
+            print(f"Found: {d.name} [{d.address}]")
+            return d.address
+    return None
+
+
+async def sync_once(address: str):
+    """Connect, request sync, receive records, ACK."""
+    global records
+    records = []
+    sync_done.clear()
+
+    async with BleakClient(address) as client:
+        if not client.is_connected:
+            print("Connection failed")
+            return
+
+        print(f"Connected [{datetime.datetime.now().strftime('%H:%M:%S')}]")
+
+        await client.start_notify(DATA_UUID, on_data_notify)
+
+        print("Requesting sync...")
+        await client.write_gatt_char(TIME_UUID, SYNC_CMD)
+
+        try:
+            await asyncio.wait_for(sync_done.wait(), timeout=30.0)
+        except asyncio.TimeoutError:
+            print("Sync timed out after 30 s")
+            return
+
+        print(f"\nReceived {len(records)} record(s)")
+
+        if records:
+            ack = build_time_ack()
+            await client.write_gatt_char(TIME_UUID, ack)
+            print("ACK sent, tag memory cleared")
+
+            with open("pet_history_log.csv", "a") as f:
+                for r in records:
+                    f.write(f"{r['year']}-{r['month']:02d}-{r['day']:02d},"
+                            f"{r['hour']:02d}:00,"
+                            f"{r['sleep']},{r['walk']},{r['run']},{r['turns']}\n")
+            print(f"Saved to pet_history_log.csv")
+
 
 async def main():
-    print(f"🔍 กำลังเชื่อมต่อกับ: {TARGET_ADDRESS} ...")
-    
-    # เพิ่มการ Retry กรณีเชื่อมต่อหลุด
     while True:
-        try:
-            async with BleakClient(TARGET_ADDRESS, adapter=ADAPTER) as client:
-                if client.is_connected:
-                    print(f"✅ เชื่อมต่อสำเร็จ! [{datetime.datetime.now().strftime('%H:%M:%S')}]")
-                    
-                    # เริ่มรับ Notification
-                    await client.start_notify(DAILY_UUID, handle_daily_report)
-                    
-                    # ตรวจเช็คสถานะการเชื่อมต่อตลอดเวลา
-                    while client.is_connected:
-                        await asyncio.sleep(1)
-                else:
-                    print("❌ ไม่สามารถเชื่อมต่อได้, กำลังลองใหม่...")
-        
-        except Exception as e:
-            print(f"⚠️ การเชื่อมต่อขัดข้อง: {e}")
-            print("🔄 กำลังพยายามเชื่อมต่อใหม่ใน 5 วินาที...")
-            await asyncio.sleep(5)
+        address = await find_device()
+        if address:
+            try:
+                await sync_once(address)
+            except Exception as e:
+                print(f"Error: {e}")
+        else:
+            print("Device not found")
+
+        print("Next scan in 60 s...\n")
+        await asyncio.sleep(60)
+
 
 if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        print("\n👋 ปิดโปรแกรม")
+        print("\nStopped")
