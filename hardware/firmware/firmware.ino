@@ -17,6 +17,8 @@
 #include "ble_handler.h"
 #include "power.h"
 
+static bool imuReady = false;
+
 void setup() {
     debug_init(115200);
     DBG_INFO("PET-TRACKER-ROM v%s\n", FW_VERSION_STR);
@@ -25,18 +27,19 @@ void setup() {
 
     imu_err_t err = imu_init();
     if (err != IMU_OK) {
-        DBG_ERROR("IMU init failed (%d)\n", err);
-        while (1) delay(1000);
+        DBG_ERROR("IMU init failed (%d) — running without sensor\n", err);
+    } else {
+        imuReady = true;
     }
 
     if (!storage_init()) {
         DBG_ERROR("Storage init failed\n");
-        while (1) delay(1000);
     }
 
     ble_init();
 
-    DBG_INFO("Ready. Test=%s, %d Hz, stored=%d hrs\n",
+    DBG_INFO("Ready. IMU=%s, Test=%s, %d Hz, stored=%d hrs\n",
+             imuReady ? "OK" : "FAIL",
              TEST_MODE ? "ON" : "OFF",
              IMU_SAMPLE_RATE_HZ,
              storage_count());
@@ -57,7 +60,7 @@ void loop() {
         ble_execute_sync();
     }
 
-    if (imu_data_ready()) {
+    if (imuReady && imu_data_ready()) {
         float motion = 0.0f;
         imu_read_and_classify(&activity, &motion);
 

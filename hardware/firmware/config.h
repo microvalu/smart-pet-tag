@@ -27,9 +27,14 @@
 
 /* ── MPU6050 hardware ─────────────────────────────────────────────── */
 #define MPU_ADDR          0x68
-#define SDA_PIN           20
-#define SCL_PIN           17
-#define MPU_INT_PIN       15               /* data-ready interrupt (wire to INT pin) */
+/*
+ * Pin mapping: Feather variant remaps Arduino pin numbers.
+ * PCB GPIO P0.20 = Feather D28, P0.17 = Feather D29, P0.15 = Feather D24.
+ * See variants/feather_nrf52840_express/variant.cpp g_ADigitalPinMap[].
+ */
+#define SDA_PIN           28               /* D28 → P0.20 → MPU6050 SDA */
+#define SCL_PIN           29               /* D29 → P0.17 → MPU6050 SCL */
+#define MPU_INT_PIN       24               /* D24 → P0.15 → MPU6050 INT */
 
 #define MPU_PWR_REG       0x6B
 #define MPU_ACCEL_REG     0x3B
