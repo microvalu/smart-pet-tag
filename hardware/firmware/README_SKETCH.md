@@ -1,18 +1,30 @@
-# PET-TRACKER-ROM v2.1.0
+# PET-TRACKER-ROM v2.2.0
 
 nRF52840 + MPU6050 pet activity tracker.
 
 ## How it works
 
 ```
-Every sample  →  measure  →  classify  →  count
-Every hour    →  compress  →  append 7 B to /hours.bin  →  clear  →  next
+Every sample  →  measure  →  classify  →  count steps
+Every hour    →  compress  →  append 14 B to /hours.bin  →  clear  →  next
 On sync       →  send all records  →  get timestamp ACK  →  delete file  →  continue
 Between reads →  CPU sleeps (~5 µA vs ~3 mA active)
 ```
 
 No daily grouping. No slot limit. Just a growing list of
 timestamped hourly records until the app syncs and clears them.
+
+## v2.2.0 changes (from v2.1.0)
+
+| Area | Before (v2.1) | After (v2.2) |
+|---|---|---|
+| HourRecord | 7 bytes, packed bitfields | 14 bytes, versioned, explicit fields |
+| Activity | sleep% + walk% (run derived) | sleep% + walk% + run% (stored) |
+| Steps | Not tracked | Windowed peak detection with dynamic threshold |
+| Position | 2-bit turn counter (0-3) | 8-bit position changes (0-255) |
+| Temperature | Not tracked | MPU6050 die temperature (signed °C) |
+| Battery | Not tracked | SAADC voltage, 10mV steps above 2.0V |
+| End marker | 7 zero bytes | 14 zero bytes (version=0) |
 
 ## v2.1.0 changes (from v2.0.0)
 
@@ -28,10 +40,30 @@ timestamped hourly records until the app syncs and clears them.
 | TEST_MODE | Hardcoded `true` | Default `false`, override via build flag |
 | Debug print | Every 1 s | Every 2 s |
 
-## HourRecord (7 bytes)
+## HourRecord v1 (14 bytes)
 
 ```
-[ year 2B ][ month 1B ][ day 1B ][ hour 1B ][ packed 2B ]
+Offset  Size  Field
+  0      1    version       (always 1)
+  1      2    year          (uint16 LE)
+  3      1    month         (1-12)
+  4      1    day           (1-31)
+  5      1    hour          (0-23)
+  6      1    sleep_pct     (0-100)
+  7      1    walk_pct      (0-100)
+  8      1    run_pct       (0-100)
+  9      2    steps         (uint16 LE, 0-65535)
+ 11      1    pos_changes   (0-255)
+ 12      1    temperature   (int8, signed °C)
+ 13      1    battery       (uint8, voltage in 10mV steps above 2.0V)
+```
+
+End marker: 14 zero bytes (version=0, detected by `isEndMarkerBytes`).
+
+### Legacy v0 (7 bytes, pre-2.2.0)
+
+```
+[ year 2B LE ][ month 1B ][ day 1B ][ hour 1B ][ packed 2B LE ]
 
 packed:  15──9  sleep%  │  8──2  walk%  │  1─0  turns
 ```
@@ -42,11 +74,11 @@ packed:  15──9  sleep%  │  8──2  walk%  │  1─0  turns
 App              Tag
  │                │
  │── 0x01 ──────▶│  send me data
- │◀── 7B ────────│  hour record
- │◀── 7B ────────│  hour record
+ │◀── 14B ───────│  hour record (v1)
+ │◀── 14B ───────│  hour record (v1)
  │◀── ...        │  ...
- │◀── 7B ────────│  partial hour
- │◀── (year=0) ──│  end marker
+ │◀── 14B ───────│  partial hour
+ │◀── (all 0) ──│  end marker (14 zero bytes)
  │── 7B time ───▶│  ACK + clock sync
  │                │  → delete /hours.bin, reset counters, keep going
 ```

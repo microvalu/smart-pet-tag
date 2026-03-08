@@ -7,11 +7,11 @@ abstract final class BleConfig {
   static const String syncCharacteristicUuid =
       'beb5483e-36e1-4688-b7f5-ea07361b26a8';
 
-  // --- ROM tag (PET-TRACKER-ROM firmware: 55-byte daily log) ---
-  /// Service UUID for ROM-style pet tags (daily log + time sync).
+  // --- ROM tag (PET-TRACKER-ROM firmware) ---
+  /// Service UUID for ROM-style pet tags (hourly data + time sync).
   static const String romServiceUuid = '4b9131c3-c9c5-cc8f-9e45-b51f01c2af4f';
 
-  /// Daily log characteristic: READ + NOTIFY, 55-byte CompactDailyLog.
+  /// Data characteristic: READ + NOTIFY, 14-byte HourRecord v1 (or legacy 55-byte daily log).
   static const String romDailyCharacteristicUuid =
       'a9261b36-07ea-f5b7-8846-e1363e48b5be';
 

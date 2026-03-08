@@ -1,8 +1,8 @@
 /*
- * PET-TRACKER-ROM  v2.1.0
+ * PET-TRACKER-ROM  v2.2.0
  *
  * Every sample  : measure → classify → count
- * Every hour    : compress → append 7-byte record to flash → clear → next
+ * Every hour    : compress → append 14-byte record to flash → clear → next
  * On sync       : send all hours → get timestamp ACK → delete file → continue
  * Between reads : sleep (MCU draws ~5 µA instead of ~3 mA)
  */

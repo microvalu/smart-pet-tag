@@ -79,6 +79,10 @@ void main() {
       expect(columnNames, contains('rest'));
       expect(columnNames, contains('walk'));
       expect(columnNames, contains('run'));
+      expect(columnNames, contains('steps'));
+      expect(columnNames, contains('posChanges'));
+      expect(columnNames, contains('temperature'));
+      expect(columnNames, contains('batteryMv'));
       expect(columnNames, contains('syncedAt'));
     });
 

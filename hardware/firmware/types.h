@@ -12,7 +12,7 @@
 #include <stdint.h>
 #include "config.h"
 
-/* ── HourRecord v1 (15 bytes, versioned) ─────────────────────────── */
+/* ── HourRecord v1 (14 bytes, versioned) ─────────────────────────── */
 
 #define HOUR_RECORD_VERSION 1
 #define HOUR_RECORD_SIZE   14

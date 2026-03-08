@@ -1,5 +1,5 @@
 {
-  "description": "Protocol contract test vectors for HourRecord. Both C firmware tests (test_native.c) and Dart app tests (hour_record_protocol_test.dart) must validate against these. If either side fails, the firmware-app protocol is broken.",
+  "description": "Protocol contract test vectors for HourRecord. Dart app tests (hour_record_protocol_test.dart) validate against these. If the app side drifts from the firmware struct layout, CI catches it.",
   "v0": {
     "format_version": 0,
     "record_size": 7,

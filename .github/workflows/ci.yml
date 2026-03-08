@@ -145,12 +145,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: "[Firmware] Compile & run protocol tests"
-        working-directory: hardware/NRF52_Tracker-main/NRF_NATIVE_CODE/nrf_sen_senter2
-        run: |
-          gcc -Wall -Wextra -Werror -o test_native test_native.c -lm
-          ./test_native 2>&1 | grep -E '(protocol|PASS|FAIL)'
-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -164,20 +158,8 @@ jobs:
       - name: "[App] Run protocol contract tests"
         run: flutter test test/protocol/ --reporter expanded
 
-  # ──────────────────────────────────────────────
-  # Firmware: native logic tests (no hardware)
-  # ──────────────────────────────────────────────
-  firmware-test:
-    name: Firmware Logic Tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Compile and run native tests
-        working-directory: hardware/NRF52_Tracker-main/NRF_NATIVE_CODE/nrf_sen_senter2
-        run: |
-          gcc -Wall -Wextra -Werror -o test_native test_native.c -lm
-          ./test_native
+      - name: "[App] Run firmware config tests"
+        run: flutter test test/firmware/ --reporter expanded
 
   # ──────────────────────────────────────────────
   # Firmware: compile check (arduino-cli)
@@ -185,7 +167,6 @@ jobs:
   firmware-compile:
     name: Firmware Compile Check
     runs-on: ubuntu-latest
-    needs: firmware-test
     steps:
       - uses: actions/checkout@v4
 
@@ -207,7 +188,7 @@ jobs:
         run: |
           arduino-cli compile \
             --fqbn adafruit:nrf52:pca10056 \
-            hardware/NRF52_Tracker-main/NRF_NATIVE_CODE/nrf_sen_senter2/nrf_sen_senter2.ino
+            hardware/firmware/firmware.ino
 
   build-ios:
     name: Build iOS

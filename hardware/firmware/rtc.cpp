@@ -69,6 +69,14 @@ static void clear_counters(void) {
     activity.cnt_turns = 0;
     activity.cnt_total = 0;
     activity.cnt_steps = 0;
+
+    memset(activity.step_buf, 0, sizeof(activity.step_buf));
+    activity.step_buf_idx        = 0;
+    activity.step_buf_full       = false;
+    activity.step_dyn_min        = 0.0f;
+    activity.step_dyn_max        = 0.0f;
+    activity.step_above_threshold = false;
+    activity.step_debounce       = 0;
 }
 
 /* ── Public API ──────────────────────────────────────────────────── */

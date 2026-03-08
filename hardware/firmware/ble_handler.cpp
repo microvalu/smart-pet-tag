@@ -151,7 +151,7 @@ void ble_execute_sync(void) {
         delay(SYNC_NOTIFY_DELAY_MS);
     }
 
-    /* End marker: 15 zero bytes */
+    /* End marker: 14 zero bytes */
     HourRecord end;
     memset(&end, 0, sizeof(end));
     if (Bluefruit.connected()) {

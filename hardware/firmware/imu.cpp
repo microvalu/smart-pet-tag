@@ -201,10 +201,10 @@ imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
 int8_t imu_read_temperature(void) {
     Wire.beginTransmission(MPU_ADDR);
     Wire.write(MPU_TEMP_REG);
-    if (Wire.endTransmission(false) != 0) return 0;
+    if (Wire.endTransmission(false) != 0) return IMU_TEMP_ERROR;
 
     if (Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)2, (uint8_t)true) != 2)
-        return 0;
+        return IMU_TEMP_ERROR;
 
     int16_t raw = (Wire.read() << 8) | Wire.read();
     float temp_c = (raw / 340.0f) + 36.53f;

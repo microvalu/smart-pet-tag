@@ -71,6 +71,9 @@
 #define STEP_MAX_RATE_HZ      12                           /* biomechanical ceiling (fast quadruped gallop) */
 #define STEP_MIN_SAMPLES      (IMU_SAMPLE_RATE_HZ / STEP_MAX_RATE_HZ)  /* debounce: 2 samples @ 25 Hz */
 
+/* ── Temperature sentinel ────────────────────────────────────────── */
+#define IMU_TEMP_ERROR        (-128)         /* returned on I2C read failure */
+
 /* ── Battery monitoring ──────────────────────────────────────────── */
 #define BATTERY_MV_OFFSET     2000         /* encoding baseline: 0 = 2.0V */
 #define BATTERY_MV_SCALE      10           /* 10mV per step */

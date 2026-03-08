@@ -57,8 +57,9 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
 
   Future<void> _readFromTag() async {
     if (!widget.bleService.isConnected ||
-        !widget.bleService.hasRomDailyCharacteristic)
+        !widget.bleService.hasRomDailyCharacteristic) {
       return;
+    }
     setState(() {
       _isReading = true;
       _readError = null;
@@ -68,8 +69,9 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
       if (mounted) {
         setState(() {
           _isReading = false;
-          if (log == null)
-            _readError = 'Read failed or invalid 55-byte payload';
+          if (log == null) {
+            _readError = 'Read failed or unexpected payload length';
+          }
         });
       }
     } catch (e) {
@@ -167,8 +169,8 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                           children: [
                             Text(
                               canReadFromTag
-                                  ? 'Tap "Read from tag" to fetch the 55-byte daily log, or run a sync to see payloads.'
-                                  : 'No data yet. Connect to a tag and use "Read from tag" (ROM tags) or start a sync.',
+                                  ? 'Tap "Read from tag" or start a sync to see HourRecord payloads.'
+                                  : 'No data yet. Connect to a tag and use "Read from tag" or start a sync.',
                               style: const TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 14,
@@ -192,6 +194,14 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                             log: log,
                             time: e['time'] as String? ?? '',
                             raw: e['raw'] as String? ?? '',
+                          );
+                        }
+                        if (type == 'hour_record') {
+                          return _HourRecordCard(
+                            time: e['time'] as String? ?? '',
+                            raw: e['raw'] as String? ?? '',
+                            parsed: e['parsed'] as String?,
+                            isEndMarker: e['isEndMarker'] as bool? ?? false,
                           );
                         }
                         final time = e['time'] as String? ?? '';
@@ -352,6 +362,97 @@ class _DailyLogCard extends StatelessWidget {
               }),
             ),
             const SizedBox(height: 6),
+            SelectableText(
+              raw,
+              style: const TextStyle(
+                fontSize: 10,
+                fontFamily: 'monospace',
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HourRecordCard extends StatelessWidget {
+  const _HourRecordCard({
+    required this.time,
+    required this.raw,
+    required this.parsed,
+    required this.isEndMarker,
+  });
+
+  final String time;
+  final String raw;
+  final String? parsed;
+  final bool isEndMarker;
+
+  @override
+  Widget build(BuildContext context) {
+    final timeShort = time.length > 19 ? time.substring(11, 19) : time;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceColor,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isEndMarker ? AppColors.textMuted : AppColors.primaryColor,
+            width: 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  timeShort,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textMuted,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isEndMarker
+                        ? AppColors.textMuted
+                        : AppColors.primaryColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    isEndMarker ? 'END' : 'HourRecord',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (parsed != null && !isEndMarker) ...[
+              const SizedBox(height: 6),
+              Text(
+                parsed!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+            const SizedBox(height: 4),
             SelectableText(
               raw,
               style: const TextStyle(

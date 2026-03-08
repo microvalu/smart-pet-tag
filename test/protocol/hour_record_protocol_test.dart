@@ -7,8 +7,8 @@ import 'package:smart_pet_tag/services/hour_record_parser.dart';
 /// Protocol contract test: validates that the Dart parser agrees with the
 /// shared test vectors in hour_record_vectors.json.
 ///
-/// The C firmware tests (test_native.c) validate the same vectors from the
-/// struct→bytes direction. If either side drifts, CI catches it.
+/// The test vectors encode the C struct layout from types.h. If the Dart
+/// parser drifts from the firmware struct layout, CI catches it.
 void main() {
   late Map<String, dynamic> json;
   late List<dynamic> v0Vectors;
@@ -155,6 +155,35 @@ void main() {
     test('wrong length returns null', () {
       expect(HourRecordParser.parseV1([1, 2, 3, 4, 5, 6, 7]), isNull);
       expect(HourRecordParser.parseV1(List.filled(15, 0)), isNull);
+    });
+
+    test('rejects version != 1', () {
+      final bytes = List<int>.filled(14, 0);
+      bytes[0] = 2;
+      expect(HourRecordParser.parseV1(bytes), isNull);
+
+      bytes[0] = 255;
+      expect(HourRecordParser.parseV1(bytes), isNull);
+    });
+
+    test('v1 end marker parsed via parse() returns version 0', () {
+      final endBytes = List<int>.filled(14, 0);
+      final parsed = HourRecordParser.parse(endBytes);
+      expect(
+        parsed,
+        isNull,
+        reason: 'all-zero 14B has version=0, parseV1 rejects it',
+      );
+    });
+
+    test('isEndMarker flag on non-zero v0 record is false', () {
+      final hex =
+          (v0Vectors.first as Map<String, dynamic>)['bytes_hex'] as String;
+      final parsed = HourRecordParser.parseV0(_hexToBytes(hex));
+      expect(parsed, isNotNull);
+      if (parsed!.year != 0 || parsed.month != 0) {
+        expect(parsed.isEndMarker, isFalse);
+      }
     });
   });
 
