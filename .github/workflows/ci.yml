@@ -155,14 +155,11 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: "[App] Run protocol contract tests"
+      - name: Run protocol contract tests
         run: flutter test test/protocol/ --reporter expanded
 
-      - name: "[App] Run firmware config tests"
-        run: flutter test test/firmware/ --reporter expanded
-
   # ──────────────────────────────────────────────
-  # Firmware: logic tests (Dart-side, no hardware)
+  # Firmware: config & pin-mapping validation
   # ──────────────────────────────────────────────
   firmware-test:
     name: Firmware Logic Tests
@@ -180,11 +177,8 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Run firmware config tests
+      - name: Run firmware config & pin-mapping tests
         run: flutter test test/firmware/ --reporter expanded
-
-      - name: Run protocol contract tests
-        run: flutter test test/protocol/ --reporter expanded
 
   # ──────────────────────────────────────────────
   # Firmware: compile check (arduino-cli)
