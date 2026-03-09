@@ -162,6 +162,31 @@ jobs:
         run: flutter test test/firmware/ --reporter expanded
 
   # ──────────────────────────────────────────────
+  # Firmware: logic tests (Dart-side, no hardware)
+  # ──────────────────────────────────────────────
+  firmware-test:
+    name: Firmware Logic Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run firmware config tests
+        run: flutter test test/firmware/ --reporter expanded
+
+      - name: Run protocol contract tests
+        run: flutter test test/protocol/ --reporter expanded
+
+  # ──────────────────────────────────────────────
   # Firmware: compile check (arduino-cli)
   # ──────────────────────────────────────────────
   firmware-compile:
