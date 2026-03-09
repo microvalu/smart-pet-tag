@@ -16,6 +16,22 @@ BLEDfu  bledfu;
 BLEDis  bledis;
 BLEBas  blebas;
 
+/* ── Device unique ID from nRF52 factory registers ───────────────── */
+
+static char deviceName[DEVICE_NAME_LEN];
+static char serialStr[17]; /* "XXXXXXXXXXXXXXXX" + NUL (64-bit hex) */
+
+static void build_device_identity(void) {
+    uint32_t id0 = NRF_FICR->DEVICEID[0];
+    uint32_t id1 = NRF_FICR->DEVICEID[1];
+
+    snprintf(serialStr, sizeof(serialStr), "%08lX%08lX",
+             (unsigned long)id1, (unsigned long)id0);
+
+    uint16_t shortId = (uint16_t)(id0 & 0xFFFF);
+    snprintf(deviceName, sizeof(deviceName), "%s%04X",
+             DEVICE_NAME_PREFIX, shortId);
+}
 /* ── Connection callbacks ────────────────────────────────────────── */
 
 static void on_connect(uint16_t conn_hdl) {
@@ -89,19 +105,22 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
 /* ── Init ────────────────────────────────────────────────────────── */
 
 void ble_init(void) {
+    build_device_identity();
+
     Bluefruit.begin();
     Bluefruit.setTxPower(BLE_TX_POWER);
-    Bluefruit.setName(DEVICE_NAME);
+    Bluefruit.setName(deviceName);
     Bluefruit.Periph.setConnectCallback(on_connect);
     Bluefruit.Periph.setDisconnectCallback(on_disconnect);
 
     /* OTA DFU must be started first */
     bledfu.begin();
 
-    /* Device Information Service */
+    /* Device Information Service — serial number is the unique chip ID */
     bledis.setManufacturer("SmartPetTag");
     bledis.setModel("PET-TRACKER-ROM");
     bledis.setSoftwareRev(FW_VERSION_STR);
+    bledis.setSerialNum(serialStr);
     bledis.begin();
 
     /* Battery Service */
@@ -127,8 +146,8 @@ void ble_init(void) {
     Bluefruit.Advertising.setFastTimeout(30);        /* 30 s fast window */
     Bluefruit.Advertising.start(0);
 
-    DBG_INFO("BLE: advertising \"%s\" v%s, TX=%d dBm (DFU+DIS+BAS enabled)\n",
-             DEVICE_NAME, FW_VERSION_STR, BLE_TX_POWER);
+    DBG_INFO("BLE: advertising \"%s\" v%s, TX=%d dBm (serial=%s)\n",
+             deviceName, FW_VERSION_STR, BLE_TX_POWER, serialStr);
 }
 
 /* ── Sync: send every hour the tag has ───────────────────────────── */
@@ -177,3 +196,8 @@ void ble_send_realtime(float motion) {
     if (n > 0)
         timeChar.notify((uint8_t *)buf, (uint16_t)n);
 }
+
+/* ── Identity accessors ──────────────────────────────────────────── */
+
+const char* ble_get_device_name(void) { return deviceName; }
+const char* ble_get_serial(void)      { return serialStr;  }

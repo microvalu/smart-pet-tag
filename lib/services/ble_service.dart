@@ -295,14 +295,7 @@ class BleService {
             ) {
               if (value.length == HourRecordParser.recordSizeV1 ||
                   value.length == HourRecordParser.recordSizeV0) {
-                if (!HourRecordParser.isEndMarkerBytes(value)) {
-                  final parsed = HourRecordParser.parse(value);
-                  if (parsed != null && !parsed.isEndMarker) {
-                    _pushHourRecordDebug(value);
-                  }
-                } else {
-                  _pushHourRecordDebug(value);
-                }
+                _pushHourRecordDebug(value);
               } else if (value.length == 55) {
                 final log = TagDailyLog.fromBytes(value);
                 if (log != null) _pushDailyLogDebug(log, value);
@@ -404,6 +397,64 @@ class BleService {
       } catch (_) {}
     }
     _syncProgressController.add({'type': 'batch', 'count': batch.length});
+  }
+
+  /// Runs the ROM tag sync protocol: send 0x01, collect HourRecords via
+  /// notifications, send timestamp ACK, return parsed records.
+  ///
+  /// Used by AutoSyncService for hands-free syncing. Returns the list of
+  /// [ActivityHour] records received, or empty on failure/timeout.
+  Future<List<ActivityHour>> performRomSync(int petId) async {
+    if (_timeCharacteristic == null || _dailyCharacteristic == null) return [];
+
+    final records = <ActivityHour>[];
+    final completer = Completer<List<ActivityHour>>();
+
+    StreamSubscription<List<int>>? sub;
+    Timer? timeout;
+
+    sub = _dailyCharacteristic!.lastValueStream.listen((value) {
+      if (value.length == HourRecordParser.recordSizeV1 ||
+          value.length == HourRecordParser.recordSizeV0) {
+        _pushHourRecordDebug(value);
+
+        if (HourRecordParser.isEndMarkerBytes(value)) {
+          sub?.cancel();
+          timeout?.cancel();
+          if (!completer.isCompleted) completer.complete(records);
+          return;
+        }
+
+        final parsed = HourRecordParser.parse(value);
+        if (parsed != null && !parsed.isEndMarker) {
+          records.add(ActivityHour.fromHourRecord(parsed, petId));
+        }
+      }
+    });
+
+    timeout = Timer(BleConfig.syncTimeout, () {
+      sub?.cancel();
+      if (!completer.isCompleted) completer.complete(records);
+    });
+
+    try {
+      await _timeCharacteristic!.write(
+        BleConfig.romSyncCommand,
+        withoutResponse: false,
+      );
+    } catch (_) {
+      sub.cancel();
+      timeout.cancel();
+      return [];
+    }
+
+    final result = await completer.future;
+
+    if (result.isNotEmpty) {
+      await syncTimeToTag();
+    }
+
+    return result;
   }
 
   /// Disconnects from the current device.

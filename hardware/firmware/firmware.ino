@@ -36,7 +36,8 @@ void setup() {
 
     ble_init();
 
-    DBG_INFO("Ready. Test=%s, %d Hz, stored=%d hrs\n",
+    DBG_INFO("Ready [%s]. Test=%s, %d Hz, stored=%d hrs\n",
+             ble_get_device_name(),
              TEST_MODE ? "ON" : "OFF",
              IMU_SAMPLE_RATE_HZ,
              storage_count());
