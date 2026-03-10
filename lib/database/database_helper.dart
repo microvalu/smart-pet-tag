@@ -94,16 +94,14 @@ class DatabaseHelper {
     int newVersion,
   ) async {
     if (oldVersion < 2) {
-      await db.execute('ALTER TABLE activity_data ADD COLUMN steps INTEGER');
-      await db.execute(
-        'ALTER TABLE activity_data ADD COLUMN posChanges INTEGER',
-      );
-      await db.execute(
-        'ALTER TABLE activity_data ADD COLUMN temperature INTEGER',
-      );
-      await db.execute(
-        'ALTER TABLE activity_data ADD COLUMN batteryMv INTEGER',
-      );
+      final columns = await db.rawQuery('PRAGMA table_info(activity_data)');
+      final existing = columns.map((c) => c['name'] as String).toSet();
+
+      for (final col in ['steps', 'posChanges', 'temperature', 'batteryMv']) {
+        if (!existing.contains(col)) {
+          await db.execute('ALTER TABLE activity_data ADD COLUMN $col INTEGER');
+        }
+      }
     }
   }
 
