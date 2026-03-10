@@ -2,8 +2,9 @@
  * imu.h - MPU6050 accelerometer driver and activity classifier
  *
  * Configures sample rate, DLPF, and data-ready interrupt.
- * Provides accelerometer reading with I2C error checking, and
- * rule-based activity classification (sleep / walk / run / turnover).
+ * Provides accelerometer reading with I2C error checking,
+ * rule-based activity classification, windowed step counting,
+ * and die temperature reading.
  */
 
 #ifndef IMU_H
@@ -15,5 +16,6 @@ imu_err_t   imu_init(void);
 imu_err_t   imu_read_and_classify(ActivityState *state, float *out_motion);
 const char *imu_activity_label(float motion, bool is_sleeping);
 bool        imu_data_ready(void);
+int8_t      imu_read_temperature(void);
 
 #endif /* IMU_H */

@@ -1,4 +1,5 @@
 import 'package:smart_pet_tag/config/app_config.dart';
+import 'package:smart_pet_tag/services/hour_record_parser.dart';
 
 /// Hourly activity data model for a pet.
 ///
@@ -26,6 +27,18 @@ class ActivityHour {
   /// Percentage of hour spent running (0.0-1.0).
   final double run;
 
+  /// Step count for this hour (v1 HourRecord only).
+  final int? steps;
+
+  /// Position changes during this hour (v1 HourRecord only).
+  final int? posChanges;
+
+  /// Die temperature in °C (v1 HourRecord only).
+  final int? temperature;
+
+  /// Battery voltage in millivolts (v1 HourRecord only).
+  final int? batteryMv;
+
   /// Timestamp when this record was synced from the tag.
   final DateTime? syncedAt;
 
@@ -40,6 +53,10 @@ class ActivityHour {
     required this.walk,
     required this.run,
     this.id,
+    this.steps,
+    this.posChanges,
+    this.temperature,
+    this.batteryMv,
     this.syncedAt,
   });
 
@@ -71,6 +88,10 @@ class ActivityHour {
     'rest': rest,
     'walk': walk,
     'run': run,
+    'steps': steps,
+    'posChanges': posChanges,
+    'temperature': temperature,
+    'batteryMv': batteryMv,
     'syncedAt': syncedAt?.toIso8601String(),
   };
 
@@ -83,10 +104,41 @@ class ActivityHour {
     rest: (map['rest'] as num).toDouble(),
     walk: (map['walk'] as num).toDouble(),
     run: (map['run'] as num).toDouble(),
+    steps: map['steps'] as int?,
+    posChanges: map['posChanges'] as int?,
+    temperature: map['temperature'] as int?,
+    batteryMv: map['batteryMv'] as int?,
     syncedAt: map['syncedAt'] != null
         ? DateTime.parse(map['syncedAt'] as String)
         : null,
   );
+
+  /// Creates an [ActivityHour] from a parsed firmware [HourRecordParsed].
+  ///
+  /// Maps firmware integer percentages (0-100) to 0.0-1.0 doubles.
+  /// The firmware has no "rest" category, so rest is derived as
+  /// `1.0 - sleep - walk - run` (clamped to 0).
+  factory ActivityHour.fromHourRecord(HourRecordParsed rec, int petId) {
+    final s = rec.sleepPct / 100.0;
+    final w = rec.walkPct / 100.0;
+    final r = rec.runPct / 100.0;
+    final rest = (1.0 - s - w - r).clamp(0.0, 1.0);
+
+    final dt = DateTime(rec.year, rec.month, rec.day, rec.hour);
+    return ActivityHour(
+      petId: petId,
+      timestamp: dt.millisecondsSinceEpoch ~/ 1000,
+      sleep: s,
+      rest: rest,
+      walk: w,
+      run: r,
+      steps: rec.steps,
+      posChanges: rec.posChanges,
+      temperature: rec.temperature,
+      batteryMv: rec.batteryMv,
+      syncedAt: DateTime.now(),
+    );
+  }
 
   /// Serializes to BLE sync JSON format.
   Map<String, dynamic> toJson() => {
@@ -111,12 +163,18 @@ class ActivityHour {
   }
 
   @override
-  String toString() =>
-      'ActivityHour('
-      'petId: $petId, '
-      'timestamp: $timestamp, '
-      'sleep: ${(sleep * 100).toStringAsFixed(1)}%, '
-      'rest: ${(rest * 100).toStringAsFixed(1)}%, '
-      'walk: ${(walk * 100).toStringAsFixed(1)}%, '
-      'run: ${(run * 100).toStringAsFixed(1)}%)';
+  String toString() {
+    final buf = StringBuffer('ActivityHour(')
+      ..write('petId: $petId, ')
+      ..write('timestamp: $timestamp, ')
+      ..write('sleep: ${(sleep * 100).toStringAsFixed(1)}%, ')
+      ..write('rest: ${(rest * 100).toStringAsFixed(1)}%, ')
+      ..write('walk: ${(walk * 100).toStringAsFixed(1)}%, ')
+      ..write('run: ${(run * 100).toStringAsFixed(1)}%');
+    if (steps != null) buf.write(', steps: $steps');
+    if (temperature != null) buf.write(', temp: $temperature°C');
+    if (batteryMv != null) buf.write(', bat: ${batteryMv}mV');
+    buf.write(')');
+    return buf.toString();
+  }
 }

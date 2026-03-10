@@ -4,6 +4,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/models/tag_daily_log.dart';
+import 'package:smart_pet_tag/services/hour_record_parser.dart';
 
 /// Manages Bluetooth Low Energy communication with pet activity tags.
 ///
@@ -12,7 +13,8 @@ import 'package:smart_pet_tag/models/tag_daily_log.dart';
 class BleService {
   BluetoothDevice? _connectedDevice;
   BluetoothCharacteristic? _syncCharacteristic;
-  BluetoothCharacteristic? _dailyCharacteristic; // ROM tag: 55-byte daily log
+  BluetoothCharacteristic?
+  _dailyCharacteristic; // ROM tag: HourRecord (14B) or legacy daily log (55B)
   BluetoothCharacteristic?
   _timeCharacteristic; // ROM tag: time sync / real-time
   StreamSubscription<List<int>>? _dailyNotifySubscription;
@@ -45,7 +47,7 @@ class BleService {
     _lastTagDataDebug.clear();
   }
 
-  /// True if the connected device exposes the ROM daily log characteristic (55-byte).
+  /// True if the connected device exposes the ROM data characteristic.
   bool get hasRomDailyCharacteristic => _dailyCharacteristic != null;
 
   /// True if the connected device exposes the ROM time/real-time characteristic.
@@ -75,16 +77,22 @@ class BleService {
     }
   }
 
-  /// Reads the current 55-byte daily log from the tag (ROM tag only).
-  /// Pushes parsed result to [tagDataDebugStream] and returns it, or null on error.
+  /// Reads from the ROM tag data characteristic.
+  /// Handles both 14-byte v1 HourRecords and legacy 55-byte TagDailyLogs.
   Future<TagDailyLog?> readDailyFromTag() async {
     if (_dailyCharacteristic == null) return null;
     try {
       final value = await _dailyCharacteristic!.read();
-      if (value.length != 55) return null;
-      final log = TagDailyLog.fromBytes(value);
-      if (log != null) _pushDailyLogDebug(log, value);
-      return log;
+      if (value.length == 55) {
+        final log = TagDailyLog.fromBytes(value);
+        if (log != null) _pushDailyLogDebug(log, value);
+        return log;
+      }
+      if (value.length == HourRecordParser.recordSizeV1 ||
+          value.length == HourRecordParser.recordSizeV0) {
+        _pushHourRecordDebug(value);
+      }
+      return null;
     } catch (_) {
       return null;
     }
@@ -99,6 +107,25 @@ class BleService {
       'raw': rawHex,
       'type': 'daily_log',
       'dailyLog': log,
+    };
+    _lastTagDataDebug.add(debugEntry);
+    if (_lastTagDataDebug.length > _maxTagDataDebugEntries) {
+      _lastTagDataDebug.removeAt(0);
+    }
+    _tagDataDebugController.add(debugEntry);
+  }
+
+  void _pushHourRecordDebug(List<int> rawBytes) {
+    final rawHex = rawBytes
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join(' ');
+    final parsed = HourRecordParser.parse(rawBytes);
+    final debugEntry = {
+      'time': DateTime.now().toIso8601String(),
+      'raw': rawHex,
+      'type': 'hour_record',
+      'parsed': parsed?.toString(),
+      'isEndMarker': HourRecordParser.isEndMarkerBytes(rawBytes),
     };
     _lastTagDataDebug.add(debugEntry);
     if (_lastTagDataDebug.length > _maxTagDataDebugEntries) {
@@ -266,7 +293,17 @@ class BleService {
             _dailyNotifySubscription = characteristic.lastValueStream.listen((
               value,
             ) {
-              if (value.length == 55) {
+              if (value.length == HourRecordParser.recordSizeV1 ||
+                  value.length == HourRecordParser.recordSizeV0) {
+                if (!HourRecordParser.isEndMarkerBytes(value)) {
+                  final parsed = HourRecordParser.parse(value);
+                  if (parsed != null && !parsed.isEndMarker) {
+                    _pushHourRecordDebug(value);
+                  }
+                } else {
+                  _pushHourRecordDebug(value);
+                }
+              } else if (value.length == 55) {
                 final log = TagDailyLog.fromBytes(value);
                 if (log != null) _pushDailyLogDebug(log, value);
               } else if (value.isNotEmpty) {

@@ -26,6 +26,7 @@ class DatabaseHelper {
         path,
         version: DatabaseConfig.version,
         onCreate: _createTables,
+        onUpgrade: _upgradeTables,
       );
     } catch (e) {
       throw Exception('Failed to initialize database: $e');
@@ -55,6 +56,10 @@ class DatabaseHelper {
           rest REAL NOT NULL,
           walk REAL NOT NULL,
           run REAL NOT NULL,
+          steps INTEGER,
+          posChanges INTEGER,
+          temperature INTEGER,
+          batteryMv INTEGER,
           syncedAt TEXT,
           FOREIGN KEY (petId) REFERENCES pets (id) ON DELETE CASCADE,
           UNIQUE(petId, timestamp)
@@ -80,6 +85,23 @@ class DatabaseHelper {
       await db.execute('CREATE INDEX idx_pets_tagId ON pets(tagId)');
     } catch (e) {
       throw Exception('Failed to create database tables: $e');
+    }
+  }
+
+  Future<void> _upgradeTables(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      final columns = await db.rawQuery('PRAGMA table_info(activity_data)');
+      final existing = columns.map((c) => c['name'] as String).toSet();
+
+      for (final col in ['steps', 'posChanges', 'temperature', 'batteryMv']) {
+        if (!existing.contains(col)) {
+          await db.execute('ALTER TABLE activity_data ADD COLUMN $col INTEGER');
+        }
+      }
     }
   }
 

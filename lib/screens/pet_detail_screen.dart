@@ -89,6 +89,8 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         _latestActivities = activities;
       }
 
+      _batteryPercentage = _deriveBatteryPercentage(activities);
+
       setState(() {
         _todayActivities = activities;
         _isLoading = false;
@@ -96,6 +98,22 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     } catch (e) {
       setState(() => _isLoading = false);
     }
+  }
+
+  /// Derives battery percentage from the most recent activity with batteryMv.
+  /// CR2032: ~3000mV fresh, ~2400mV dead → maps to 0-100%.
+  int? _deriveBatteryPercentage(List<ActivityHour> activities) {
+    for (final a in activities.reversed) {
+      if (a.batteryMv != null) {
+        const deadMv = 2400;
+        const freshMv = 3000;
+        final pct = ((a.batteryMv! - deadMv) / (freshMv - deadMv) * 100)
+            .clamp(0, 100)
+            .round();
+        return pct;
+      }
+    }
+    return null;
   }
 
   int _calculateGoalPercentage() {
