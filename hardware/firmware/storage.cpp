@@ -77,3 +77,50 @@ void storage_clear(void) {
     InternalFS.remove(HOUR_LOG_PATH);
     DBG_INFO("Storage: cleared\n");
 }
+
+bool storage_save_last_sync(uint16_t year, uint8_t month, uint8_t day,
+                            uint8_t hour, uint8_t minute, uint8_t second) {
+    File file(LAST_SYNC_PATH, FILE_O_WRITE, InternalFS);
+    if (!file) return false;
+
+    uint8_t buf[7];
+    buf[0] = (uint8_t)(year & 0xFF);
+    buf[1] = (uint8_t)(year >> 8);
+    buf[2] = month;
+    buf[3] = day;
+    buf[4] = hour;
+    buf[5] = minute;
+    buf[6] = second;
+
+    size_t written = file.write(buf, sizeof(buf));
+    file.close();
+    return (written == sizeof(buf));
+}
+
+bool storage_load_last_sync(uint16_t *year, uint8_t *month, uint8_t *day,
+                            uint8_t *hour, uint8_t *minute, uint8_t *second) {
+    File file(LAST_SYNC_PATH, FILE_O_READ, InternalFS);
+    if (!file || file.size() < 7) return false;
+
+    uint8_t buf[7];
+    if (file.read(buf, sizeof(buf)) != sizeof(buf)) {
+        file.close();
+        return false;
+    }
+    file.close();
+
+    *year   = (uint16_t)(buf[0] | (buf[1] << 8));
+    *month  = buf[2];
+    *day    = buf[3];
+    *hour   = buf[4];
+    *minute = buf[5];
+    *second = buf[6];
+
+    /* Sanity: year 2020–2100, month 1–12, day 1–31 */
+    if (*year < 2020 || *year > 2100) return false;
+    if (*month < 1 || *month > 12) return false;
+    if (*day < 1 || *day > 31) return false;
+    if (*hour > 23 || *minute > 59 || *second > 59) return false;
+
+    return true;
+}

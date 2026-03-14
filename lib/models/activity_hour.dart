@@ -118,13 +118,26 @@ class ActivityHour {
   /// Maps firmware integer percentages (0-100) to 0.0-1.0 doubles.
   /// The firmware has no "rest" category, so rest is derived as
   /// `1.0 - sleep - walk - run` (clamped to 0).
-  factory ActivityHour.fromHourRecord(HourRecordParsed rec, int petId) {
+  ///
+  /// If the tag's RTC was wrong (year < 2020), uses [referenceDate] for the
+  /// date and keeps the record's hour so data appears under the correct day.
+  factory ActivityHour.fromHourRecord(
+    HourRecordParsed rec,
+    int petId, {
+    DateTime? referenceDate,
+  }) {
     final s = rec.sleepPct / 100.0;
     final w = rec.walkPct / 100.0;
     final r = rec.runPct / 100.0;
     final rest = (1.0 - s - w - r).clamp(0.0, 1.0);
 
-    final dt = DateTime(rec.year, rec.month, rec.day, rec.hour);
+    final DateTime dt;
+    if (rec.year < 2020) {
+      final ref = referenceDate ?? DateTime.now();
+      dt = DateTime(ref.year, ref.month, ref.day, rec.hour);
+    } else {
+      dt = DateTime(rec.year, rec.month, rec.day, rec.hour);
+    }
     return ActivityHour(
       petId: petId,
       timestamp: dt.millisecondsSinceEpoch ~/ 1000,

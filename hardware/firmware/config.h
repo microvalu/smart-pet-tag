@@ -82,7 +82,7 @@
 
 /* ── Test / production mode ───────────────────────────────────────── */
 #ifndef TEST_MODE
-#define TEST_MODE         false
+#define TEST_MODE         true
 #endif
 #define TEST_HOUR_MS      1000UL
 #define REAL_HOUR_MS      3600000UL
@@ -126,6 +126,7 @@
 
 /* ── Storage ─────────────────────────────────────────────────────── */
 #define HOUR_LOG_PATH        "/hours.bin"
+#define LAST_SYNC_PATH       "/last_sync.bin"   /* 7 bytes: year(2) month day hour min sec */
 #define STORAGE_BATCH_SIZE   8             /* records per flash read during sync */
 
 #endif /* CONFIG_H */

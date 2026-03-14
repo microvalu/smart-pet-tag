@@ -65,14 +65,14 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
       _readError = null;
     });
     try {
-      final log = await widget.bleService.readDailyFromTag();
+      // ROM tags send data via notifications only; one-shot read() returns
+      // cached value (often the end marker). Trigger sync so tag pushes real data.
+      final triggered = await widget.bleService.triggerRomDataRequest();
       if (mounted) {
-        setState(() {
-          _isReading = false;
-          if (log == null) {
-            _readError = 'Read failed or unexpected payload length';
-          }
-        });
+        setState(() => _isReading = false);
+        if (!triggered) {
+          _readError = 'Could not send sync request';
+        }
       }
     } catch (e) {
       if (mounted) {

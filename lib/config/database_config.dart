@@ -4,7 +4,7 @@ abstract final class DatabaseConfig {
   static const String fileName = 'pet_tracker.db';
 
   /// Current database schema version for migrations.
-  static const int version = 2;
+  static const int version = 3;
 
   /// Maximum sync history records to retain per pet.
   static const int maxSyncHistoryRecords = 50;

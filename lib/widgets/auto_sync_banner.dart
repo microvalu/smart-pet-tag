@@ -47,7 +47,7 @@ class _AutoSyncBannerState extends State<AutoSyncBanner>
     if (!mounted) return;
     setState(() => _event = event);
 
-    if (event.status == AutoSyncStatus.idle) {
+    if (event.status == AutoSyncStatus.idle || event.silent) {
       _slideController.reverse();
     } else {
       _slideController.forward();
@@ -63,8 +63,12 @@ class _AutoSyncBannerState extends State<AutoSyncBanner>
 
   @override
   Widget build(BuildContext context) {
-    return SlideTransition(
-      position: _slideAnimation,
+    return AnimatedBuilder(
+      animation: _slideController,
+      builder: (context, child) {
+        if (_slideController.isDismissed) return const SizedBox.shrink();
+        return SlideTransition(position: _slideAnimation, child: child);
+      },
       child: SafeArea(
         bottom: false,
         child: Padding(

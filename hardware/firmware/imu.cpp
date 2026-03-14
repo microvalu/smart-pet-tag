@@ -82,7 +82,13 @@ imu_err_t imu_init(void) {
 
 bool imu_data_ready(void) {
 #if POWER_IMU_USE_INTERRUPT
-    return _data_ready;
+    if (_data_ready) return true;
+    /* Fallback: poll INT_STATUS via I2C when INT pin may not be wired */
+    uint8_t status;
+    if (mpu_read_reg(MPU_INT_STATUS, &status) && (status & 0x01)) {
+        return true;
+    }
+    return false;
 #else
     return true;
 #endif
@@ -114,7 +120,8 @@ static void step_detect(ActivityState *state, float motion) {
 
     /* Skip step counting during sleep (amplitude too low to be steps) */
     if ((wmax - wmin) < TH_WALK) {
-        state->step_debounce++;
+        state->step_debounce   = 0;
+        state->step_above_threshold = false;
         return;
     }
 

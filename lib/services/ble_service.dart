@@ -77,8 +77,25 @@ class BleService {
     }
   }
 
+  /// Triggers the ROM tag to send HourRecords via notifications.
+  /// Use this for debug "Read from tag" — ROM tags don't support read(), only notify.
+  /// Returns true if the sync command was sent. Data arrives via [tagDataDebugStream].
+  Future<bool> triggerRomDataRequest() async {
+    if (_timeCharacteristic == null) return false;
+    try {
+      await _timeCharacteristic!.write(
+        BleConfig.romSyncCommand,
+        withoutResponse: false,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Reads from the ROM tag data characteristic.
   /// Handles both 14-byte v1 HourRecords and legacy 55-byte TagDailyLogs.
+  /// Note: ROM tags send data only via notifications; use [triggerRomDataRequest] instead.
   Future<TagDailyLog?> readDailyFromTag() async {
     if (_dailyCharacteristic == null) return null;
     try {
@@ -135,7 +152,10 @@ class BleService {
   }
 
   /// Stream of connection state changes.
-  Stream<bool> get connectionStateStream => _connectionStateController.stream;
+  /// Emits current state immediately when listened, then any future changes.
+  Stream<bool> get connectionStateStream => Stream<bool>.fromFuture(
+    Future.value(isConnected),
+  ).asyncExpand((_) => _connectionStateController.stream);
 
   /// Stream of scan results filtered to pet tags only.
   Stream<List<ScanResult>> get scanResultsStream =>
@@ -413,7 +433,7 @@ class BleService {
     StreamSubscription<List<int>>? sub;
     Timer? timeout;
 
-    sub = _dailyCharacteristic!.lastValueStream.listen((value) {
+    sub = _dailyCharacteristic!.onValueReceived.listen((value) {
       if (value.length == HourRecordParser.recordSizeV1 ||
           value.length == HourRecordParser.recordSizeV0) {
         _pushHourRecordDebug(value);
@@ -427,7 +447,13 @@ class BleService {
 
         final parsed = HourRecordParser.parse(value);
         if (parsed != null && !parsed.isEndMarker) {
-          records.add(ActivityHour.fromHourRecord(parsed, petId));
+          records.add(
+            ActivityHour.fromHourRecord(
+              parsed,
+              petId,
+              referenceDate: DateTime.now(),
+            ),
+          );
         }
       }
     });

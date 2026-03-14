@@ -16,4 +16,10 @@ int  storage_send_all(void);
 int  storage_count(void);
 void storage_clear(void);
 
+/* Last sync timestamp: persisted so RTC starts correctly after power cycle */
+bool storage_save_last_sync(uint16_t year, uint8_t month, uint8_t day,
+                            uint8_t hour, uint8_t minute, uint8_t second);
+bool storage_load_last_sync(uint16_t *year, uint8_t *month, uint8_t *day,
+                            uint8_t *hour, uint8_t *minute, uint8_t *second);
+
 #endif /* STORAGE_H */

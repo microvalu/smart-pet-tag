@@ -5,7 +5,7 @@ import 'package:smart_pet_tag/models/activity_hour.dart';
 
 /// Area chart showing activity rhythm throughout the day.
 ///
-/// Displays stacked area chart with Rest, Pottering, and Play activities.
+/// Displays active % (walk+run) over 24h. Tooltip shows steps when available.
 class ActivityRhythmChart extends StatelessWidget {
   final List<ActivityHour> hourlyData;
   final double height;
@@ -107,9 +107,15 @@ class ActivityRhythmChart extends StatelessWidget {
               tooltipBorder: const BorderSide(color: AppColors.divider),
               tooltipRoundedRadius: 8,
               getTooltipItems: (spots) {
-                return spots.map((spot) {
+                return spots.asMap().entries.map((entry) {
+                  final spot = entry.value;
+                  final hour = spot.x.toInt();
+                  final stepsStr = _stepsForHour(hour);
+                  final text = stepsStr != null
+                      ? '${spot.y.toInt()}% active, $stepsStr steps'
+                      : '${spot.y.toInt()}% active';
                   return LineTooltipItem(
-                    '${spot.y.toInt()}% active',
+                    text,
                     const TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 12,
@@ -133,19 +139,26 @@ class ActivityRhythmChart extends StatelessWidget {
     return short ? '${hour - 12}p' : '${hour - 12}pm';
   }
 
+  String? _stepsForHour(int hour) {
+    for (final activity in hourlyData) {
+      if (activity.dateTime.hour == hour &&
+          activity.steps != null &&
+          activity.steps! > 0) {
+        return '${activity.steps}';
+      }
+    }
+    return null;
+  }
+
   List<FlSpot> _buildActivitySpots() {
-    // Create spots for each hour
     final Map<int, double> hourlyActivity = {};
 
     for (final activity in hourlyData) {
       final hour = activity.dateTime.hour;
-      // Calculate total active time (walk + run as play, rest as pottering)
-      final activePercent =
-          ((activity.walk + activity.run) * 100 + activity.rest * 50);
+      final activePercent = (activity.walk + activity.run) * 100;
       hourlyActivity[hour] = activePercent.clamp(0, 100);
     }
 
-    // Fill in missing hours with 0
     final spots = <FlSpot>[];
     for (int i = 0; i < 24; i++) {
       spots.add(FlSpot(i.toDouble(), hourlyActivity[i] ?? 0));
@@ -282,12 +295,8 @@ class StackedActivityChart extends StatelessWidget {
           minY: 0,
           maxY: 100,
           lineBarsData: [
-            // Rest (sleep + rest combined)
-            _buildLineBar(_buildRestSpots(), AppColors.restColor),
-            // Pottering
-            _buildLineBar(_buildPotteringSpots(), AppColors.potteringColor),
-            // Play (walk + run)
-            _buildLineBar(_buildPlaySpots(), AppColors.playColor),
+            _buildLineBar(_buildSleepSpots(), AppColors.restColor),
+            _buildLineBar(_buildActiveSpots(), AppColors.playColor),
           ],
         ),
       ),
@@ -307,31 +316,22 @@ class StackedActivityChart extends StatelessWidget {
     );
   }
 
-  List<FlSpot> _buildRestSpots() {
-    final Map<int, double> hourlyData = {};
+  List<FlSpot> _buildSleepSpots() {
+    final Map<int, double> data = {};
     for (final activity in this.hourlyData) {
       final hour = activity.dateTime.hour;
-      hourlyData[hour] = (activity.sleep + activity.rest) * 100;
+      data[hour] = (activity.sleep + activity.rest) * 100;
     }
-    return _buildSpots(hourlyData);
+    return _buildSpots(data);
   }
 
-  List<FlSpot> _buildPotteringSpots() {
-    final Map<int, double> hourlyData = {};
+  List<FlSpot> _buildActiveSpots() {
+    final Map<int, double> data = {};
     for (final activity in this.hourlyData) {
       final hour = activity.dateTime.hour;
-      hourlyData[hour] = activity.rest * 100;
+      data[hour] = (activity.walk + activity.run) * 100;
     }
-    return _buildSpots(hourlyData);
-  }
-
-  List<FlSpot> _buildPlaySpots() {
-    final Map<int, double> hourlyData = {};
-    for (final activity in this.hourlyData) {
-      final hour = activity.dateTime.hour;
-      hourlyData[hour] = (activity.walk + activity.run) * 100;
-    }
-    return _buildSpots(hourlyData);
+    return _buildSpots(data);
   }
 
   List<FlSpot> _buildSpots(Map<int, double> data) {

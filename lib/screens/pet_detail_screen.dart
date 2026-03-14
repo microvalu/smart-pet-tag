@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -8,19 +9,20 @@ import 'package:path/path.dart' as p;
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
+import 'package:smart_pet_tag/services/auto_sync_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/widgets/profile_photo_ring.dart';
 import 'package:smart_pet_tag/widgets/daily_goal_card.dart';
 import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
 import 'package:smart_pet_tag/screens/sync_screen.dart';
-import 'package:smart_pet_tag/screens/activity_dashboard.dart';
 
 class PetDetailScreen extends StatefulWidget {
   final Pet pet;
   final BluetoothDevice? device;
   final BleService bleService;
   final StorageService storageService;
+  final AutoSyncService? autoSyncService;
 
   const PetDetailScreen({
     required this.pet,
@@ -28,6 +30,7 @@ class PetDetailScreen extends StatefulWidget {
     required this.storageService,
     super.key,
     this.device,
+    this.autoSyncService,
   });
 
   @override
@@ -42,12 +45,42 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   DateTime _displayDate = DateTime.now();
   int? _batteryPercentage;
   bool _isLoading = true;
+  bool _isLoadingDate = false;
+  double _swipeDelta = 0;
+  StreamSubscription<AutoSyncEvent>? _autoSyncSub;
 
   @override
   void initState() {
     super.initState();
     _pet = widget.pet;
     _loadData();
+    _autoSyncSub = widget.autoSyncService?.events.listen(_onAutoSyncEvent);
+    // Auto-sync when opening pet profile (silent = no banner)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      widget.autoSyncService?.syncPetNow(_pet, silent: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoSyncSub?.cancel();
+    super.dispose();
+  }
+
+  void _onAutoSyncEvent(AutoSyncEvent event) {
+    if (event.status == AutoSyncStatus.done &&
+        (event.tagId == _pet.tagId || event.petName == _pet.petName) &&
+        mounted) {
+      _refreshAfterSync();
+    }
+  }
+
+  Future<void> _refreshAfterSync() async {
+    if (!mounted) return;
+    try {
+      _lastSyncTime = await widget.storageService.getLastSyncTime(_pet.id!);
+      await _loadActivitiesForDate(_displayDate);
+    } catch (_) {}
   }
 
   Future<void> _loadData() async {
@@ -100,14 +133,71 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     }
   }
 
+  Future<void> _loadActivitiesForDate(DateTime date) async {
+    if (_isLoadingDate) return;
+    setState(() => _isLoadingDate = true);
+    try {
+      final activities = await widget.storageService.getActivitiesForDate(
+        _pet.id!,
+        date,
+      );
+      if (!mounted) return;
+      _batteryPercentage = _deriveBatteryPercentage(activities);
+      setState(() {
+        _todayActivities = activities;
+        _latestActivities = activities;
+        _isLoadingDate = false;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _isLoadingDate = false);
+    }
+  }
+
+  void _goToPreviousDay() {
+    if (_isLoadingDate) return;
+    final prev = DateTime(
+      _displayDate.year,
+      _displayDate.month,
+      _displayDate.day - 1,
+    );
+    if (prev.isBefore(DateTime(2020, 1, 1))) return;
+    setState(() => _displayDate = prev);
+    _loadActivitiesForDate(_displayDate);
+  }
+
+  void _goToNextDay() {
+    if (_isLoadingDate) return;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final next = DateTime(
+      _displayDate.year,
+      _displayDate.month,
+      _displayDate.day + 1,
+    );
+    if (next.isAfter(today)) return;
+    setState(() => _displayDate = next);
+    _loadActivitiesForDate(_displayDate);
+  }
+
+  bool get _isTodaySelected {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final current = DateTime(
+      _displayDate.year,
+      _displayDate.month,
+      _displayDate.day,
+    );
+    return current.isAtSameMomentAs(today);
+  }
+
   /// Derives battery percentage from the most recent activity with batteryMv.
-  /// CR2032: ~3000mV fresh, ~2400mV dead → maps to 0-100%.
+  /// 2000mV = 100% (nominal full). Linear scale down to 1600mV = 0%.
   int? _deriveBatteryPercentage(List<ActivityHour> activities) {
     for (final a in activities.reversed) {
       if (a.batteryMv != null) {
-        const deadMv = 2400;
-        const freshMv = 3000;
-        final pct = ((a.batteryMv! - deadMv) / (freshMv - deadMv) * 100)
+        const deadMv = 1600;
+        const fullMv = 2000;
+        final pct = ((a.batteryMv! - deadMv) / (fullMv - deadMv) * 100)
             .clamp(0, 100)
             .round();
         return pct;
@@ -144,6 +234,14 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     return (total * 60).round();
   }
 
+  int get _totalSteps {
+    int sum = 0;
+    for (final a in _todayActivities) {
+      sum += a.steps ?? 0;
+    }
+    return sum;
+  }
+
   String _formatLastSync() {
     if (_lastSyncTime == null) return 'Never synced';
 
@@ -176,9 +274,9 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     );
 
     if (displayDay == today) {
-      return "Today's Balance";
+      return 'Today, ${DateFormat('MMM d').format(_displayDate)}';
     } else {
-      return "${DateFormat('MMM d').format(_displayDate)} Balance";
+      return DateFormat('EEE, MMM d').format(_displayDate);
     }
   }
 
@@ -196,7 +294,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     );
 
     if (result == true && mounted) {
-      _loadData();
+      await _loadData();
     }
   }
 
@@ -225,16 +323,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         });
       }
     }
-  }
-
-  void _navigateToHistory() {
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute<void>(
-        builder: (context) =>
-            ActivityDashboard(pet: _pet, storageService: widget.storageService),
-      ),
-    );
   }
 
   @override
@@ -271,129 +359,138 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.primaryColor),
             )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Profile Photo Section - NOW AT TOP
-                  const SizedBox(height: 16),
-                  Center(
-                    child: ProfilePhotoRing(
-                      imagePath: _pet.imagePath,
-                      fallbackText: _pet.petName,
-                      size: 120,
-                      batteryPercentage: _batteryPercentage,
-                      onEditTap: _editPetProfile,
-                    ),
-                  ),
-
-                  // Sync Button - Prominent below photo
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: _syncPet,
-                      icon: const Icon(Icons.sync, size: 20),
-                      label: const Text('Sync Activity Data'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryColor,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+          : GestureDetector(
+              onHorizontalDragUpdate: (details) {
+                if (!_isLoadingDate) {
+                  setState(() => _swipeDelta += details.delta.dx);
+                }
+              },
+              onHorizontalDragEnd: (_) {
+                if (_isLoadingDate) return;
+                const threshold = 80.0;
+                if (_swipeDelta < -threshold) {
+                  _goToNextDay();
+                } else if (_swipeDelta > threshold) {
+                  _goToPreviousDay();
+                }
+                setState(() => _swipeDelta = 0);
+              },
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Profile Photo Section
+                    const SizedBox(height: 16),
+                    Center(
+                      child: ProfilePhotoRing(
+                        imagePath: _pet.imagePath,
+                        fallbackText: _pet.petName,
+                        size: 120,
+                        batteryPercentage: _batteryPercentage,
+                        onEditTap: _editPetProfile,
                       ),
                     ),
-                  ),
 
-                  // Balance Header
-                  const SizedBox(height: 32),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _getDisplayDateTitle(),
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
+                    // Date header with swipe hint
+                    const SizedBox(height: 32),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        IconButton(
+                          icon: Icon(
+                            Icons.chevron_left,
+                            color:
+                                (_isLoadingDate ||
+                                    _displayDate.isBefore(DateTime(2020, 1, 2)))
+                                ? AppColors.textMuted
+                                : AppColors.primaryColor,
+                          ),
+                          onPressed:
+                              (_isLoadingDate ||
+                                  _displayDate.isBefore(DateTime(2020, 1, 2)))
+                              ? null
+                              : _goToPreviousDay,
+                          tooltip: 'Previous day',
+                        ),
+                        Expanded(
+                          child: Text(
+                            _getDisplayDateTitle(),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
+                        IconButton(
+                          icon: Icon(
+                            Icons.chevron_right,
+                            color: (_isLoadingDate || _isTodaySelected)
+                                ? AppColors.textMuted
+                                : AppColors.primaryColor,
+                          ),
+                          onPressed: (_isLoadingDate || _isTodaySelected)
+                              ? null
+                              : _goToNextDay,
+                          tooltip: 'Next day',
+                        ),
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Center(
                         child: Text(
                           _formatLastSync(),
                           style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textMuted,
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
 
-                  // Daily Goal Card
-                  const SizedBox(height: 16),
-                  DailyGoalCard(
-                    goalPercentage: _calculateGoalPercentage(),
-                    restMinutes: _calculateMinutes((a) => a.sleep + a.rest),
-                    potteringMinutes: _calculateMinutes((a) => a.rest),
-                    playMinutes: _calculateMinutes((a) => a.walk + a.run),
-                  ),
+                    // Daily Goal Card
+                    const SizedBox(height: 16),
+                    DailyGoalCard(
+                      goalPercentage: _calculateGoalPercentage(),
+                      sleepMinutes: _calculateMinutes((a) => a.sleep + a.rest),
+                      activeMinutes: _calculateMinutes((a) => a.walk + a.run),
+                      totalSteps: _totalSteps,
+                    ),
 
-                  // Activity Rhythm Section
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Activity Rhythm',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
+                    // Activity Rhythm Section
+                    const SizedBox(height: 24),
+                    const Text(
+                      'Activity Rhythm',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
                       ),
-                      GestureDetector(
-                        onTap: _navigateToHistory,
-                        child: const Row(
-                          children: [
-                            Text(
-                              'History',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: AppColors.primaryColor,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            SizedBox(width: 4),
-                            Icon(
-                              Icons.chevron_right,
-                              size: 18,
-                              color: AppColors.primaryColor,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ActivityRhythmChart(
-                    hourlyData: _latestActivities.isNotEmpty
-                        ? _latestActivities
-                        : _todayActivities,
-                    height: 180,
-                    onHistoryTap: _navigateToHistory,
-                  ),
+                    ),
+                    const SizedBox(height: 12),
+                    ActivityRhythmChart(
+                      hourlyData: _latestActivities.isNotEmpty
+                          ? _latestActivities
+                          : _todayActivities,
+                      height: 180,
+                    ),
 
-                  const SizedBox(height: 32),
-                ],
+                    const SizedBox(height: 80),
+                  ],
+                ),
               ),
             ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _syncPet,
+        icon: const Icon(Icons.sync, size: 22),
+        label: const Text('Sync Activity Data'),
+        backgroundColor: AppColors.primaryColor,
+        foregroundColor: Colors.white,
+      ),
     );
   }
 }
@@ -427,6 +524,8 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     super.initState();
     _nameController = TextEditingController(text: widget.pet.petName);
     _breedController = TextEditingController();
+    _petType = widget.pet.petType ?? 'dog';
+    _sex = widget.pet.sex ?? 'male';
   }
 
   @override
@@ -529,25 +628,24 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     }
   }
 
-  /// Copies image from temp location to permanent app documents directory
+  /// Saves image to permanent app documents directory.
+  /// Uses readAsBytes/writeAsBytes for reliable persistence across platforms.
   Future<String?> _saveImagePermanently(XFile image) async {
     final appDir = await getApplicationDocumentsDirectory();
-    final imagesDir = Directory('${appDir.path}/pet_images');
+    final imagesDir = Directory(p.join(appDir.path, 'pet_images'));
 
-    // Create images directory if it doesn't exist
     if (!await imagesDir.exists()) {
       await imagesDir.create(recursive: true);
     }
 
-    // Generate unique filename using pet id and timestamp
-    final extension = p.extension(image.path);
+    final ext = p.extension(image.name);
+    final extension = ext.isNotEmpty ? ext : p.extension(image.path);
     final fileName =
-        'pet_${widget.pet.id}_${DateTime.now().millisecondsSinceEpoch}$extension';
-    final permanentPath = '${imagesDir.path}/$fileName';
+        'pet_${widget.pet.id}_${DateTime.now().millisecondsSinceEpoch}${extension.isEmpty ? '.jpg' : extension}';
+    final permanentPath = p.join(imagesDir.path, fileName);
 
-    // Copy file to permanent location
-    final tempFile = File(image.path);
-    await tempFile.copy(permanentPath);
+    final bytes = await image.readAsBytes();
+    await File(permanentPath).writeAsBytes(bytes);
 
     return permanentPath;
   }
@@ -588,6 +686,8 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
       final updatedPet = widget.pet.copyWith(
         petName: _nameController.text.trim(),
         imagePath: newImagePath,
+        petType: _petType,
+        sex: _sex,
       );
 
       await widget.storageService.updatePet(updatedPet);

@@ -46,11 +46,11 @@ static void on_connect(uint16_t conn_hdl) {
         conn->requestDataLengthUpdate();
     }
 
-    /* Report battery level to phone OS on each connection */
+    /* Report battery level to phone OS: 2000mV = 100%, 1600mV = 0% */
     uint16_t mv = battery_read_mv();
     uint8_t pct = 0;
-    if (mv >= 3000) pct = 100;
-    else if (mv >= 2000) pct = (uint8_t)(((mv - 2000) * 100UL) / 1000);
+    if (mv >= 2000) pct = 100;
+    else if (mv > 1600) pct = (uint8_t)(((mv - 1600) * 100UL) / 400);
     blebas.write(pct);
 
     DBG_INFO("BLE: connected (hdl=%u), battery=%umV (%u%%)\n", conn_hdl, mv, pct);
@@ -80,7 +80,13 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
 
     if (len >= BLE_TIME_SYNC_LEN) {
         uint16_t year = (uint16_t)((data[1] << 8) | data[0]);
-        rtc_set_time(year, data[2], data[3], data[4], data[5], data[6]);
+        uint8_t month = data[2], day = data[3], hour = data[4];
+        uint8_t minute = data[5], second = data[6];
+
+        rtc_set_time(year, month, day, hour, minute, second);
+
+        /* Persist so RTC starts correctly after power cycle */
+        storage_save_last_sync(year, month, day, hour, minute, second);
 
         if (syncState == SYNC_WAIT_ACK) {
             storage_clear();

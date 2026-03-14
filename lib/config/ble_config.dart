@@ -51,7 +51,8 @@ abstract final class BleConfig {
   // --- Auto-sync ---
 
   /// How often to scan for known tags when auto-sync is enabled.
-  static const Duration autoSyncScanInterval = Duration(minutes: 3);
+  /// Kept short so the phone is always looking for pet tags.
+  static const Duration autoSyncScanInterval = Duration(minutes: 1);
 
   /// BLE scan window during auto-sync (shorter than manual scan).
   static const Duration autoSyncScanDuration = Duration(seconds: 6);

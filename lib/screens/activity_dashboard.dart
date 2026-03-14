@@ -24,11 +24,14 @@ class ActivityDashboard extends StatefulWidget {
 class _ActivityDashboardState extends State<ActivityDashboard> {
   DateTime _selectedDate = DateTime.now();
   List<ActivityHour> _activities = [];
-  Map<String, double> _dayStats = {
+  Map<String, dynamic> _dayStats = {
     'sleep': 0.0,
     'rest': 0.0,
     'walk': 0.0,
     'run': 0.0,
+    'totalSteps': 0,
+    'avgTemperature': null,
+    'latestBatteryMv': null,
   };
   bool _isLoading = true;
 
@@ -137,12 +140,13 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
     return current.isAtSameMomentAs(today);
   }
 
-  // Convert old activity names to new display names
-  double get _restValue =>
-      (_dayStats['sleep'] ?? 0.0) + (_dayStats['rest'] ?? 0.0);
-  double get _potteringValue => _dayStats['rest'] ?? 0.0;
-  double get _playValue =>
-      (_dayStats['walk'] ?? 0.0) + (_dayStats['run'] ?? 0.0);
+  double get _sleepValue =>
+      ((_dayStats['sleep'] ?? 0.0) as num).toDouble() +
+      ((_dayStats['rest'] ?? 0.0) as num).toDouble();
+  double get _activeValue =>
+      ((_dayStats['walk'] ?? 0.0) as num).toDouble() +
+      ((_dayStats['run'] ?? 0.0) as num).toDouble();
+  int get _totalSteps => (_dayStats['totalSteps'] as int?) ?? 0;
 
   @override
   Widget build(BuildContext context) {
@@ -274,35 +278,32 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                     ),
                                   )
                                 : ActivityPieChart(
-                                    sleep: _restValue,
-                                    rest: _potteringValue,
-                                    walk: _playValue / 2,
-                                    run: _playValue / 2,
+                                    sleep: _sleepValue,
+                                    active: _activeValue,
                                   ),
                           ),
                           const SizedBox(height: 24),
-                          // Legend with new names
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceAround,
                             children: [
                               _LegendItem(
                                 color: AppColors.restColor,
-                                label: 'Rest',
+                                label: 'Sleep',
                                 value:
-                                    '${(_restValue * 100).toStringAsFixed(1)}%',
-                              ),
-                              _LegendItem(
-                                color: AppColors.potteringColor,
-                                label: 'Pottering',
-                                value:
-                                    '${(_potteringValue * 100).toStringAsFixed(1)}%',
+                                    '${(_sleepValue * 100).toStringAsFixed(1)}%',
                               ),
                               _LegendItem(
                                 color: AppColors.playColor,
-                                label: 'Play',
+                                label: 'Active',
                                 value:
-                                    '${(_playValue * 100).toStringAsFixed(1)}%',
+                                    '${(_activeValue * 100).toStringAsFixed(1)}%',
                               ),
+                              if (_totalSteps > 0)
+                                _LegendItem(
+                                  color: AppColors.ringColor,
+                                  label: 'Steps',
+                                  value: '$_totalSteps',
+                                ),
                             ],
                           ),
                         ],
