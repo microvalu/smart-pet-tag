@@ -82,7 +82,7 @@
 
 /* ── Test / production mode ───────────────────────────────────────── */
 #ifndef TEST_MODE
-#define TEST_MODE         true
+#define TEST_MODE         false
 #endif
 #define TEST_HOUR_MS      1000UL
 #define REAL_HOUR_MS      3600000UL
