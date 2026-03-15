@@ -32,10 +32,13 @@ abstract final class AppColors {
   static const Color ring = Color(0xFF6366F1);
   static const Color divider = Color(0xFFE5E7EB);
 
-  // Activity category colors
+  // Activity category colors (3-category model: Sleep, Active, Steps)
   static const Color activityRest = Color(0xFF6366F1);
   static const Color activityPottering = Color(0xFF10B981);
   static const Color activityPlay = Color(0xFFF59E0B);
+
+  /// Active = walk + run (replaces Pottering in data foundation UI).
+  static const Color activityActive = Color(0xFFF59E0B);
 
   // Chart colors
   static const Color chartLine = Color(0xFF6366F1);
@@ -53,6 +56,7 @@ abstract final class AppColors {
   static const Color restColor = activityRest;
   static const Color potteringColor = activityPottering;
   static const Color playColor = activityPlay;
+  static const Color activeColor = activityActive;
 }
 
 /// Typography styles for consistent text rendering.

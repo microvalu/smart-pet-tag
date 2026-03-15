@@ -16,6 +16,22 @@ BLEDfu  bledfu;
 BLEDis  bledis;
 BLEBas  blebas;
 
+/* ── Device unique ID from nRF52 factory registers ───────────────── */
+
+static char deviceName[DEVICE_NAME_LEN];
+static char serialStr[17]; /* "XXXXXXXXXXXXXXXX" + NUL (64-bit hex) */
+
+static void build_device_identity(void) {
+    uint32_t id0 = NRF_FICR->DEVICEID[0];
+    uint32_t id1 = NRF_FICR->DEVICEID[1];
+
+    snprintf(serialStr, sizeof(serialStr), "%08lX%08lX",
+             (unsigned long)id1, (unsigned long)id0);
+
+    uint16_t shortId = (uint16_t)(id0 & 0xFFFF);
+    snprintf(deviceName, sizeof(deviceName), "%s%04X",
+             DEVICE_NAME_PREFIX, shortId);
+}
 /* ── Connection callbacks ────────────────────────────────────────── */
 
 static void on_connect(uint16_t conn_hdl) {
@@ -30,11 +46,11 @@ static void on_connect(uint16_t conn_hdl) {
         conn->requestDataLengthUpdate();
     }
 
-    /* Report battery level to phone OS on each connection */
+    /* Report battery level to phone OS: 2000mV = 100%, 1600mV = 0% */
     uint16_t mv = battery_read_mv();
     uint8_t pct = 0;
-    if (mv >= 3000) pct = 100;
-    else if (mv >= 2000) pct = (uint8_t)(((mv - 2000) * 100UL) / 1000);
+    if (mv >= 2000) pct = 100;
+    else if (mv > 1600) pct = (uint8_t)(((mv - 1600) * 100UL) / 400);
     blebas.write(pct);
 
     DBG_INFO("BLE: connected (hdl=%u), battery=%umV (%u%%)\n", conn_hdl, mv, pct);
@@ -64,7 +80,13 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
 
     if (len >= BLE_TIME_SYNC_LEN) {
         uint16_t year = (uint16_t)((data[1] << 8) | data[0]);
-        rtc_set_time(year, data[2], data[3], data[4], data[5], data[6]);
+        uint8_t month = data[2], day = data[3], hour = data[4];
+        uint8_t minute = data[5], second = data[6];
+
+        rtc_set_time(year, month, day, hour, minute, second);
+
+        /* Persist so RTC starts correctly after power cycle */
+        storage_save_last_sync(year, month, day, hour, minute, second);
 
         if (syncState == SYNC_WAIT_ACK) {
             storage_clear();
@@ -89,19 +111,22 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
 /* ── Init ────────────────────────────────────────────────────────── */
 
 void ble_init(void) {
+    build_device_identity();
+
     Bluefruit.begin();
     Bluefruit.setTxPower(BLE_TX_POWER);
-    Bluefruit.setName(DEVICE_NAME);
+    Bluefruit.setName(deviceName);
     Bluefruit.Periph.setConnectCallback(on_connect);
     Bluefruit.Periph.setDisconnectCallback(on_disconnect);
 
     /* OTA DFU must be started first */
     bledfu.begin();
 
-    /* Device Information Service */
+    /* Device Information Service — serial number is the unique chip ID */
     bledis.setManufacturer("SmartPetTag");
     bledis.setModel("PET-TRACKER-ROM");
     bledis.setSoftwareRev(FW_VERSION_STR);
+    bledis.setSerialNum(serialStr);
     bledis.begin();
 
     /* Battery Service */
@@ -127,8 +152,8 @@ void ble_init(void) {
     Bluefruit.Advertising.setFastTimeout(30);        /* 30 s fast window */
     Bluefruit.Advertising.start(0);
 
-    DBG_INFO("BLE: advertising \"%s\" v%s, TX=%d dBm (DFU+DIS+BAS enabled)\n",
-             DEVICE_NAME, FW_VERSION_STR, BLE_TX_POWER);
+    DBG_INFO("BLE: advertising \"%s\" v%s, TX=%d dBm (serial=%s)\n",
+             deviceName, FW_VERSION_STR, BLE_TX_POWER, serialStr);
 }
 
 /* ── Sync: send every hour the tag has ───────────────────────────── */
@@ -177,3 +202,8 @@ void ble_send_realtime(float motion) {
     if (n > 0)
         timeChar.notify((uint8_t *)buf, (uint16_t)n);
 }
+
+/* ── Identity accessors ──────────────────────────────────────────── */
+
+const char* ble_get_device_name(void) { return deviceName; }
+const char* ble_get_serial(void)      { return serialStr;  }

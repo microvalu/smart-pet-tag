@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/auth_service.dart';
+import 'package:smart_pet_tag/services/auto_sync_service.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/screens/login_screen.dart';
@@ -43,8 +44,18 @@ class PetTrackerApp extends StatelessWidget {
   final StorageService? storageService;
   final BleService bleService = BleService();
   final AuthService authService = AuthService();
+  late final AutoSyncService? autoSyncService;
 
-  PetTrackerApp({this.storageService, super.key});
+  PetTrackerApp({this.storageService, super.key}) {
+    if (storageService != null) {
+      autoSyncService = AutoSyncService(
+        bleService: bleService,
+        storageService: storageService!,
+      );
+    } else {
+      autoSyncService = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -71,13 +82,16 @@ class PetTrackerApp extends StatelessWidget {
 
           final user = snapshot.data;
           if (user != null) {
+            autoSyncService?.start();
             return PetsListScreen(
               bleService: bleService,
               storageService: service,
               authService: authService,
+              autoSyncService: autoSyncService,
             );
           }
 
+          autoSyncService?.stop();
           return LoginScreen(authService: authService);
         },
       ),

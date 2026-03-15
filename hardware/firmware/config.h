@@ -12,7 +12,8 @@
 #define FW_VERSION_STR    "2.2.0"
 
 /* ── BLE ──────────────────────────────────────────────────────────── */
-#define DEVICE_NAME       "PET-TRACKER-ROM"
+#define DEVICE_NAME_PREFIX "PET-"
+#define DEVICE_NAME_LEN    9               /* "PET-XXXX" + NUL */
 #define SERVICE_UUID_STR  "4B9131C3-C9C5-CC8F-9E45-B51F01C2AF4F"
 #define DATA_UUID_STR     "A9261B36-07EA-F5B7-8846-E1363E48B5BE"
 #define TIME_UUID_STR     "E2A895F0-C1B1-4A2E-8A5E-2B6E6B6B7B8B"
@@ -125,6 +126,7 @@
 
 /* ── Storage ─────────────────────────────────────────────────────── */
 #define HOUR_LOG_PATH        "/hours.bin"
+#define LAST_SYNC_PATH       "/last_sync.bin"   /* 7 bytes: year(2) month day hour min sec */
 #define STORAGE_BATCH_SIZE   8             /* records per flash read during sync */
 
 #endif /* CONFIG_H */

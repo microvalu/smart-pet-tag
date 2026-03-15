@@ -47,4 +47,22 @@ abstract final class BleConfig {
 
   /// Delay after disconnecting to ensure clean state.
   static const Duration disconnectDelay = Duration(milliseconds: 500);
+
+  // --- Auto-sync ---
+
+  /// How often to scan for known tags when auto-sync is enabled.
+  /// Kept short so the phone is always looking for pet tags.
+  static const Duration autoSyncScanInterval = Duration(minutes: 1);
+
+  /// BLE scan window during auto-sync (shorter than manual scan).
+  static const Duration autoSyncScanDuration = Duration(seconds: 6);
+
+  /// Minimum time between syncs for the same tag.
+  static const Duration autoSyncCooldown = Duration(minutes: 30);
+
+  /// Minimum RSSI to trigger auto-sync (closer than general scan filter).
+  static const int autoSyncMinRssi = -75;
+
+  /// Sync command byte for ROM tag (0x01).
+  static const List<int> romSyncCommand = [0x01];
 }

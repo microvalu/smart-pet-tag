@@ -34,9 +34,21 @@ void setup() {
         while (1) delay(1000);
     }
 
+    /* Restore RTC from last sync so records use correct dates after power cycle */
+    {
+        uint16_t y;
+        uint8_t mo, d, h, mi, s;
+        if (storage_load_last_sync(&y, &mo, &d, &h, &mi, &s)) {
+            rtc_set_time(y, mo, d, h, mi, s);
+            DBG_INFO("RTC: restored from last sync %04d-%02d-%02d %02d:%02d:%02d\n",
+                     y, mo, d, h, mi, s);
+        }
+    }
+
     ble_init();
 
-    DBG_INFO("Ready. Test=%s, %d Hz, stored=%d hrs\n",
+    DBG_INFO("Ready [%s]. Test=%s, %d Hz, stored=%d hrs\n",
+             ble_get_device_name(),
              TEST_MODE ? "ON" : "OFF",
              IMU_SAMPLE_RATE_HZ,
              storage_count());
@@ -58,6 +70,7 @@ void loop() {
     }
 
     if (imu_data_ready()) {
+        lastImuMillis = millis();
         float motion = 0.0f;
         imu_read_and_classify(&activity, &motion);
 
@@ -71,5 +84,11 @@ void loop() {
         ble_send_realtime(motion);
     }
 
-    power_idle_until_event();
+    /* When pet is still (no IMU IRQ for 2+ s), poll instead of blocking so
+     * rtc_tick advances and hour aggregation still runs. */
+    if (millis() - lastImuMillis >= 2000UL) {
+        delay(100);
+    } else {
+        power_idle_until_event();
+    }
 }

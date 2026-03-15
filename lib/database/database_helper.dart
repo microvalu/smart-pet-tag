@@ -42,6 +42,8 @@ class DatabaseHelper {
           petName TEXT NOT NULL,
           tagName TEXT NOT NULL,
           imagePath TEXT,
+          petType TEXT,
+          sex TEXT,
           createdAt TEXT NOT NULL,
           updatedAt TEXT NOT NULL
         )
@@ -101,6 +103,16 @@ class DatabaseHelper {
         if (!existing.contains(col)) {
           await db.execute('ALTER TABLE activity_data ADD COLUMN $col INTEGER');
         }
+      }
+    }
+    if (oldVersion < 3) {
+      final petColumns = await db.rawQuery('PRAGMA table_info(pets)');
+      final petExisting = petColumns.map((c) => c['name'] as String).toSet();
+      if (!petExisting.contains('petType')) {
+        await db.execute('ALTER TABLE pets ADD COLUMN petType TEXT');
+      }
+      if (!petExisting.contains('sex')) {
+        await db.execute('ALTER TABLE pets ADD COLUMN sex TEXT');
       }
     }
   }

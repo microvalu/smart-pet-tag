@@ -18,6 +18,12 @@ class Pet {
   /// Local file path to pet profile image.
   final String? imagePath;
 
+  /// Pet type: 'dog' or 'cat'.
+  final String? petType;
+
+  /// Sex: 'male' or 'female'.
+  final String? sex;
+
   /// Record creation timestamp.
   final DateTime createdAt;
 
@@ -34,6 +40,8 @@ class Pet {
     required this.tagName,
     this.id,
     this.imagePath,
+    this.petType,
+    this.sex,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) : createdAt = createdAt ?? DateTime.now(),
@@ -46,6 +54,8 @@ class Pet {
     'petName': petName,
     'tagName': tagName,
     'imagePath': imagePath,
+    'petType': petType,
+    'sex': sex,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -57,6 +67,8 @@ class Pet {
     petName: map['petName'] as String,
     tagName: map['tagName'] as String,
     imagePath: map['imagePath'] as String?,
+    petType: map['petType'] as String?,
+    sex: map['sex'] as String?,
     createdAt: DateTime.parse(map['createdAt'] as String),
     updatedAt: DateTime.parse(map['updatedAt'] as String),
   );
@@ -68,6 +80,8 @@ class Pet {
     String? petName,
     String? tagName,
     String? imagePath,
+    String? petType,
+    String? sex,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Pet(
@@ -76,6 +90,8 @@ class Pet {
     petName: petName ?? this.petName,
     tagName: tagName ?? this.tagName,
     imagePath: imagePath ?? this.imagePath,
+    petType: petType ?? this.petType,
+    sex: sex ?? this.sex,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -90,6 +106,8 @@ class Pet {
     petName: json['petName'] as String,
     tagName: json['tagName'] as String,
     imagePath: json['imagePath'] as String?,
+    petType: json['petType'] as String?,
+    sex: json['sex'] as String?,
     createdAt: json['createdAt'] != null
         ? DateTime.parse(json['createdAt'] as String)
         : null,

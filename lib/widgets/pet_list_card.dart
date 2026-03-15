@@ -30,27 +30,7 @@ class PetListCard extends StatelessWidget {
         decoration: AppDecorations.card,
         child: Row(
           children: [
-            // Pet photo with green dot indicator
-            Stack(
-              children: [
-                _buildPetPhoto(),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: needsSync
-                          ? AppColors.warningColor
-                          : AppColors.successColor,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            _buildPetPhoto(),
             const SizedBox(width: 16),
 
             // Pet info
@@ -75,7 +55,6 @@ class PetListCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  // Status badges
                   Wrap(
                     spacing: 8,
                     runSpacing: 4,
@@ -134,22 +113,22 @@ class PetListCard extends StatelessWidget {
 
   String _formatLastSync() {
     if (lastSyncTime == null) {
-      return 'Never synced';
+      return 'Last synced: Never';
     }
 
     final now = DateTime.now();
     final diff = now.difference(lastSyncTime!);
 
     if (diff.inMinutes < 1) {
-      return 'Updated just now';
+      return 'Last synced: Just now';
     } else if (diff.inMinutes < 60) {
-      return 'Updated ${diff.inMinutes}m ago';
+      return 'Last synced: ${diff.inMinutes}m ago';
     } else if (diff.inHours < 24) {
-      return 'Updated ${diff.inHours}h ago';
+      return 'Last synced: ${diff.inHours}h ago';
     } else if (diff.inDays == 1) {
-      return 'Synced yesterday';
+      return 'Last synced: Yesterday';
     } else {
-      return 'Synced ${diff.inDays} days ago';
+      return 'Last synced: ${diff.inDays} days ago';
     }
   }
 }

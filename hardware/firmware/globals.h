@@ -12,6 +12,7 @@
 extern RtcTime        rtc;
 extern unsigned long  lastTick;
 extern unsigned long  lastHourCheck;
+extern unsigned long  lastImuMillis;
 extern ActivityState  activity;
 
 extern volatile bool         syncRequested;

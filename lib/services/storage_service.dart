@@ -226,8 +226,9 @@ class StorageService {
 
   /// Calculates average activity statistics for a date range.
   ///
-  /// Returns map with 'sleep', 'rest', 'walk', 'run' keys.
-  Future<Map<String, double>> getActivityStats(
+  /// Returns map with 'sleep', 'rest', 'walk', 'run', 'totalSteps',
+  /// 'avgTemperature', 'latestBatteryMv' keys.
+  Future<Map<String, dynamic>> getActivityStats(
     int petId,
     DateTime startDate,
     DateTime endDate,
@@ -239,16 +240,36 @@ class StorageService {
     );
 
     if (activities.isEmpty) {
-      return {'sleep': 0.0, 'rest': 0.0, 'walk': 0.0, 'run': 0.0};
+      return {
+        'sleep': 0.0,
+        'rest': 0.0,
+        'walk': 0.0,
+        'run': 0.0,
+        'totalSteps': 0,
+        'avgTemperature': null,
+        'latestBatteryMv': null,
+      };
     }
 
     double totalSleep = 0, totalRest = 0, totalWalk = 0, totalRun = 0;
+    int totalSteps = 0;
+    double tempSum = 0;
+    int tempCount = 0;
+    int? latestBatteryMv;
 
     for (final activity in activities) {
       totalSleep += activity.sleep;
       totalRest += activity.rest;
       totalWalk += activity.walk;
       totalRun += activity.run;
+      totalSteps += activity.steps ?? 0;
+      if (activity.temperature != null) {
+        tempSum += activity.temperature!.toDouble();
+        tempCount++;
+      }
+      if (activity.batteryMv != null) {
+        latestBatteryMv = activity.batteryMv;
+      }
     }
 
     final count = activities.length;
@@ -257,6 +278,9 @@ class StorageService {
       'rest': totalRest / count,
       'walk': totalWalk / count,
       'run': totalRun / count,
+      'totalSteps': totalSteps,
+      'avgTemperature': tempCount > 0 ? tempSum / tempCount : null,
+      'latestBatteryMv': latestBatteryMv,
     };
   }
 

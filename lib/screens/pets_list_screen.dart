@@ -1,12 +1,19 @@
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/auth_service.dart';
+import 'package:smart_pet_tag/services/auto_sync_service.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
+import 'package:smart_pet_tag/widgets/auto_sync_banner.dart';
 import 'package:smart_pet_tag/widgets/pet_list_card.dart';
 import 'package:smart_pet_tag/screens/pet_detail_screen.dart';
 
@@ -17,11 +24,13 @@ class PetsListScreen extends StatefulWidget {
   final BleService bleService;
   final StorageService storageService;
   final AuthService authService;
+  final AutoSyncService? autoSyncService;
 
   const PetsListScreen({
     required this.bleService,
     required this.storageService,
     required this.authService,
+    this.autoSyncService,
     super.key,
   });
 
@@ -29,18 +38,41 @@ class PetsListScreen extends StatefulWidget {
   State<PetsListScreen> createState() => _PetsListScreenState();
 }
 
-class _PetsListScreenState extends State<PetsListScreen> {
+class _PetsListScreenState extends State<PetsListScreen>
+    with WidgetsBindingObserver {
   List<Pet> _pets = [];
   List<ScanResult> _scanResults = [];
   Map<int, DateTime?> _lastSyncTimes = {};
   bool _isScanning = false;
   bool _isLoading = true;
+  StreamSubscription<AutoSyncEvent>? _autoSyncSub;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadPets();
     _setupScanListener();
+    _setupAutoSyncListener();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _autoSyncSub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final autoSync = widget.autoSyncService;
+    if (autoSync == null) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      autoSync.stop();
+    } else if (state == AppLifecycleState.resumed) {
+      autoSync.start();
+    }
   }
 
   void _setupScanListener() {
@@ -49,6 +81,14 @@ class _PetsListScreenState extends State<PetsListScreen> {
         setState(() {
           _scanResults = results;
         });
+      }
+    });
+  }
+
+  void _setupAutoSyncListener() {
+    _autoSyncSub = widget.autoSyncService?.events.listen((event) {
+      if (event.status == AutoSyncStatus.done && mounted) {
+        _loadPets();
       }
     });
   }
@@ -180,24 +220,21 @@ class _PetsListScreenState extends State<PetsListScreen> {
         ? device.platformName
         : '${BleConfig.deviceNamePrefix}${tagId.substring(0, 8)}';
 
-    final newPet = Pet(tagId: tagId, petName: 'New Pet', tagName: tagName);
+    if (!mounted) return;
+    final result = await showModalBottomSheet<Pet>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _AddPetSheet(
+        tagId: tagId,
+        tagName: tagName,
+        storageService: widget.storageService,
+      ),
+    );
 
-    try {
-      final savedPet = await widget.storageService.createPet(newPet);
-      if (mounted) {
-        _stopScan();
-        _navigateToPetDetail(savedPet, device);
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error creating pet: $e'),
-            backgroundColor: AppColors.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+    if (result != null && mounted) {
+      _stopScan();
+      _navigateToPetDetail(result, device);
     }
   }
 
@@ -210,6 +247,7 @@ class _PetsListScreenState extends State<PetsListScreen> {
           device: device,
           bleService: widget.bleService,
           storageService: widget.storageService,
+          autoSyncService: widget.autoSyncService,
         ),
       ),
     ).then((_) => _loadPets());
@@ -326,6 +364,16 @@ class _PetsListScreenState extends State<PetsListScreen> {
                   ),
                   // Scan card slides up from bottom (overlay)
                   if (_isScanning || _scanResults.isNotEmpty) _buildScanCard(),
+                  // Auto-sync banner slides down from top
+                  if (widget.autoSyncService != null)
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: AutoSyncBanner(
+                        autoSyncService: widget.autoSyncService!,
+                      ),
+                    ),
                 ],
               ),
       ),
@@ -669,5 +717,417 @@ class _PetsListScreenState extends State<PetsListScreen> {
     if (advName.isNotEmpty) return advName;
     if (platformName.isNotEmpty) return platformName;
     return '${BleConfig.deviceNamePrefix}${deviceId.substring(0, 6)}';
+  }
+}
+
+/// Bottom sheet for setting up a new pet when adding a tag.
+class _AddPetSheet extends StatefulWidget {
+  final String tagId;
+  final String tagName;
+  final StorageService storageService;
+
+  const _AddPetSheet({
+    required this.tagId,
+    required this.tagName,
+    required this.storageService,
+  });
+
+  @override
+  State<_AddPetSheet> createState() => _AddPetSheetState();
+}
+
+class _AddPetSheetState extends State<_AddPetSheet> {
+  late TextEditingController _nameController;
+  String _petType = 'dog';
+  String _sex = 'male';
+  XFile? _selectedImage;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickImage() async {
+    final ImagePicker picker = ImagePicker();
+    final XFile? image = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 800,
+      maxHeight: 800,
+      imageQuality: 85,
+    );
+    if (image != null) setState(() => _selectedImage = image);
+  }
+
+  Future<void> _takePhoto() async {
+    final ImagePicker picker = ImagePicker();
+    final XFile? image = await picker.pickImage(
+      source: ImageSource.camera,
+      maxWidth: 800,
+      maxHeight: 800,
+      imageQuality: 85,
+    );
+    if (image != null) setState(() => _selectedImage = image);
+  }
+
+  void _showImageOptions() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.photo_library,
+                color: AppColors.primary,
+              ),
+              title: const Text('Choose from Gallery'),
+              onTap: () {
+                Navigator.pop(context);
+                _pickImage();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: AppColors.primary),
+              title: const Text('Take Photo'),
+              onTap: () {
+                Navigator.pop(context);
+                _takePhoto();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _saveImagePermanently(XFile image, int petId) async {
+    final appDir = await getApplicationDocumentsDirectory();
+    final imagesDir = Directory(p.join(appDir.path, 'pet_images'));
+    if (!await imagesDir.exists()) {
+      await imagesDir.create(recursive: true);
+    }
+    final ext = p.extension(image.name);
+    final extension = ext.isNotEmpty ? ext : p.extension(image.path);
+    final fileName =
+        'pet_${petId}_${DateTime.now().millisecondsSinceEpoch}${extension.isEmpty ? '.jpg' : extension}';
+    final permanentPath = p.join(imagesDir.path, fileName);
+    final bytes = await image.readAsBytes();
+    await File(permanentPath).writeAsBytes(bytes);
+    return permanentPath;
+  }
+
+  Future<void> _save() async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a pet name'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      final newPet = Pet(
+        tagId: widget.tagId,
+        petName: name,
+        tagName: widget.tagName,
+        petType: _petType,
+        sex: _sex,
+      );
+      var savedPet = await widget.storageService.createPet(newPet);
+
+      if (_selectedImage != null && savedPet.id != null) {
+        final imagePath = await _saveImagePermanently(
+          _selectedImage!,
+          savedPet.id!,
+        );
+        savedPet = savedPet.copyWith(imagePath: imagePath);
+        await widget.storageService.updatePet(savedPet);
+      }
+
+      if (mounted) {
+        Navigator.pop(context, savedPet);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${savedPet.petName} added!'),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: $e'),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 48),
+      decoration: const BoxDecoration(
+        color: AppColors.cardColor,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.only(
+          left: 24,
+          right: 24,
+          top: 16,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.divider,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              'Set up your pet',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Tag: ${widget.tagName}',
+              style: const TextStyle(fontSize: 14, color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 24),
+            Center(
+              child: GestureDetector(
+                onTap: _showImageOptions,
+                child: Stack(
+                  children: [
+                    CircleAvatar(
+                      radius: 50,
+                      backgroundColor: AppColors.primaryLight,
+                      backgroundImage: _selectedImage != null
+                          ? FileImage(File(_selectedImage!.path))
+                          : null,
+                      child: _selectedImage == null
+                          ? const Icon(
+                              Icons.add_a_photo,
+                              size: 40,
+                              color: AppColors.primary,
+                            )
+                          : null,
+                    ),
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: const BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.camera_alt,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              'Name',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _nameController,
+              decoration: InputDecoration(
+                hintText: 'Enter pet name',
+                filled: true,
+                fillColor: AppColors.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Pet type',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _TypeChip(
+                    label: 'Dog',
+                    icon: Icons.pets,
+                    isSelected: _petType == 'dog',
+                    onTap: () => setState(() => _petType = 'dog'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _TypeChip(
+                    label: 'Cat',
+                    icon: Icons.pets,
+                    isSelected: _petType == 'cat',
+                    onTap: () => setState(() => _petType = 'cat'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Sex',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _TypeChip(
+                    label: 'Male',
+                    icon: Icons.male,
+                    isSelected: _sex == 'male',
+                    onTap: () => setState(() => _sex = 'male'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _TypeChip(
+                    label: 'Female',
+                    icon: Icons.female,
+                    isSelected: _sex == 'female',
+                    onTap: () => setState(() => _sex = 'female'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _isSaving ? null : _save,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: _isSaving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Add Pet'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TypeChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _TypeChip({
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primaryLight : AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? AppColors.primary : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 20,
+              color: isSelected ? AppColors.primary : AppColors.textMuted,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.w500,
+                color: isSelected ? AppColors.primary : AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -3,18 +3,19 @@ import 'package:smart_pet_tag/theme/app_theme.dart';
 
 /// Card showing daily activity goal and breakdown.
 ///
-/// Displays overall goal percentage and time spent in each activity category.
+/// Aligned with firmware v2.2 data foundation: Sleep, Active (walk+run),
+/// and Steps as headline metric.
 class DailyGoalCard extends StatelessWidget {
   final int goalPercentage;
-  final int restMinutes;
-  final int potteringMinutes;
-  final int playMinutes;
+  final int sleepMinutes;
+  final int activeMinutes;
+  final int? totalSteps;
 
   const DailyGoalCard({
     required this.goalPercentage,
-    required this.restMinutes,
-    required this.potteringMinutes,
-    required this.playMinutes,
+    required this.sleepMinutes,
+    required this.activeMinutes,
+    this.totalSteps,
     super.key,
   });
 
@@ -73,27 +74,31 @@ class DailyGoalCard extends StatelessWidget {
           const Divider(color: AppColors.divider),
           const SizedBox(height: 16),
 
-          // Activity breakdown
+          // Activity breakdown: Sleep, Active, Steps
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _ActivityItem(
                 icon: Icons.nightlight_round,
                 iconColor: AppColors.restColor,
-                label: 'Rest',
-                value: '${restMinutes}m',
-              ),
-              _ActivityItem(
-                icon: Icons.pets,
-                iconColor: AppColors.potteringColor,
-                label: 'Pottering',
-                value: '${potteringMinutes}m',
+                label: 'Sleep',
+                value: '${sleepMinutes}m',
               ),
               _ActivityItem(
                 icon: Icons.bolt,
+                iconColor: AppColors.activeColor,
+                label: 'Active',
+                value: '${activeMinutes}m',
+              ),
+              _ActivityItem(
+                icon: Icons.pets,
                 iconColor: AppColors.playColor,
-                label: 'Play',
-                value: '${playMinutes}m',
+                label: 'Steps',
+                value: totalSteps != null
+                    ? (totalSteps! >= 1000
+                          ? '${(totalSteps! / 1000).toStringAsFixed(1)}k'
+                          : '${totalSteps}')
+                    : '—',
               ),
             ],
           ),
