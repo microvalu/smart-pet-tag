@@ -124,9 +124,9 @@ class TagDailyActivityChart extends StatelessWidget {
             width: 8,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(2)),
             rodStackItems: [
-              BarChartRodStackItem(0, s, AppColors.restColor),
-              BarChartRodStackItem(s, s + w, AppColors.potteringColor),
-              BarChartRodStackItem(s + w, 100, AppColors.playColor),
+              BarChartRodStackItem(0, s, AppColors.activityRest),
+              BarChartRodStackItem(s, s + w, AppColors.activityPottering),
+              BarChartRodStackItem(s + w, 100, AppColors.activityPlay),
             ],
           ),
         ],

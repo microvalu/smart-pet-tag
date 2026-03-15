@@ -56,7 +56,7 @@ class ActivityPieChart extends StatelessWidget {
           PieChartSectionData(
             value: sleep * 100,
             title: sleep > 0.05 ? '${(sleep * 100).toStringAsFixed(0)}%' : '',
-            color: AppColors.restColor,
+            color: AppColors.activityRest,
             radius: 50,
             titleStyle: const TextStyle(
               fontSize: 12,
@@ -67,7 +67,7 @@ class ActivityPieChart extends StatelessWidget {
           PieChartSectionData(
             value: active * 100,
             title: active > 0.05 ? '${(active * 100).toStringAsFixed(0)}%' : '',
-            color: AppColors.playColor,
+            color: AppColors.activityPlay,
             radius: 50,
             titleStyle: const TextStyle(
               fontSize: 12,
@@ -78,7 +78,7 @@ class ActivityPieChart extends StatelessWidget {
         ],
         sectionsSpace: 2,
         centerSpaceRadius: 50,
-        centerSpaceColor: AppColors.cardColor,
+        centerSpaceColor: AppColors.card,
       ),
     );
   }
@@ -95,8 +95,8 @@ class ActivityLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _buildLegendItem('Sleep', sleep, AppColors.restColor),
-        _buildLegendItem('Active', active, AppColors.playColor),
+        _buildLegendItem('Sleep', sleep, AppColors.activityRest),
+        _buildLegendItem('Active', active, AppColors.activityPlay),
       ],
     );
   }
@@ -252,13 +252,13 @@ class HourlyBarChart extends StatelessWidget {
         barRods: [
           BarChartRodData(
             toY: sleepVal,
-            color: AppColors.restColor,
+            color: AppColors.activityRest,
             width: 8,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
           ),
           BarChartRodData(
             toY: activeVal,
-            color: AppColors.playColor,
+            color: AppColors.activityPlay,
             width: 8,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
           ),
@@ -307,15 +307,20 @@ class ActivitySummaryCard extends StatelessWidget {
               _buildStatItem(
                 'Sleep',
                 sleep,
-                AppColors.restColor,
+                AppColors.activityRest,
                 Icons.nightlight_round,
               ),
-              _buildStatItem('Active', active, AppColors.playColor, Icons.bolt),
+              _buildStatItem(
+                'Active',
+                active,
+                AppColors.activityPlay,
+                Icons.bolt,
+              ),
               if (totalSteps != null)
                 _buildStatItem(
                   'Steps',
                   totalSteps!.toDouble(),
-                  AppColors.ringColor,
+                  AppColors.ring,
                   Icons.pets,
                   isSteps: true,
                 ),

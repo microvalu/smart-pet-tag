@@ -57,13 +57,13 @@ class DailyGoalCard extends StatelessWidget {
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(
-                  color: AppColors.ringColor.withOpacity(0.1),
+                  color: AppColors.ring.withOpacity(0.1),
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.ringColor, width: 2),
+                  border: Border.all(color: AppColors.ring, width: 2),
                 ),
                 child: const Icon(
                   Icons.show_chart,
-                  color: AppColors.ringColor,
+                  color: AppColors.ring,
                   size: 28,
                 ),
               ),
@@ -80,19 +80,19 @@ class DailyGoalCard extends StatelessWidget {
             children: [
               _ActivityItem(
                 icon: Icons.nightlight_round,
-                iconColor: AppColors.restColor,
+                iconColor: AppColors.activityRest,
                 label: 'Sleep',
                 value: '${sleepMinutes}m',
               ),
               _ActivityItem(
                 icon: Icons.bolt,
-                iconColor: AppColors.activeColor,
+                iconColor: AppColors.activityActive,
                 label: 'Active',
                 value: '${activeMinutes}m',
               ),
               _ActivityItem(
                 icon: Icons.pets,
-                iconColor: AppColors.playColor,
+                iconColor: AppColors.activityPlay,
                 label: 'Steps',
                 value: totalSteps != null
                     ? (totalSteps! >= 1000

@@ -228,5 +228,76 @@ void main() {
       expect(str, contains('tagId: tag-001'));
       expect(str, contains('petName: Fluffy'));
     });
+
+    test(
+      'ageInYears returns null when neither birthDate nor ageInYearsStored',
+      () {
+        final pet = MockData.createPet();
+        expect(pet.birthDate, isNull);
+        expect(pet.ageInYearsStored, isNull);
+        expect(pet.ageInYears, isNull);
+      },
+    );
+
+    test('ageInYears uses ageInYearsStored when birthDate is null', () {
+      final pet = MockData.createPet(ageInYearsStored: 5);
+      expect(pet.ageInYears, 5);
+    });
+
+    test('ageInYears computes from birthDate when available', () {
+      final now = DateTime.now();
+      final birthDate = DateTime(now.year - 3, now.month, now.day);
+      final pet = MockData.createPet(birthDate: birthDate);
+
+      expect(pet.ageInYears, 3);
+    });
+
+    test('ageInYears prefers birthDate over ageInYearsStored', () {
+      final now = DateTime.now();
+      final birthDate = DateTime(now.year - 2, now.month, now.day);
+      final pet = MockData.createPet(
+        birthDate: birthDate,
+        ageInYearsStored: 10,
+      );
+
+      expect(pet.ageInYears, 2);
+    });
+
+    test('ageInYears returns 0 when birthDate is in future', () {
+      final now = DateTime.now();
+      final birthDate = DateTime(now.year + 1, now.month, now.day);
+      final pet = MockData.createPet(birthDate: birthDate);
+
+      expect(pet.ageInYears, 0);
+    });
+
+    test('toMap and fromMap round-trip breed', () {
+      final pet = MockData.createPet(breed: 'Golden Retriever');
+
+      final map = pet.toMap();
+      expect(map['breed'], 'Golden Retriever');
+
+      final restored = Pet.fromMap({
+        ...map,
+        'createdAt': pet.createdAt.toIso8601String(),
+        'updatedAt': pet.updatedAt.toIso8601String(),
+      });
+      expect(restored.breed, 'Golden Retriever');
+    });
+
+    test('toMap and fromMap round-trip ageInYearsStored', () {
+      final pet = MockData.createPet(ageInYearsStored: 4);
+
+      final map = pet.toMap();
+      expect(map['ageInYearsStored'], 4);
+
+      final restored = Pet.fromMap({
+        ...map,
+        'createdAt': pet.createdAt.toIso8601String(),
+        'updatedAt': pet.updatedAt.toIso8601String(),
+      });
+      expect(restored.ageInYearsStored, 4);
+      expect(restored.ageInYears, 4);
+    });
   });
 }

@@ -57,26 +57,26 @@ class StatusBadge extends StatelessWidget {
   Color get _borderColor {
     switch (type) {
       case StatusBadgeType.onTrack:
-        return AppColors.successColor.withOpacity(0.3);
+        return AppColors.success.withOpacity(0.3);
       case StatusBadgeType.syncNeeded:
-        return AppColors.warningColor.withOpacity(0.3);
+        return AppColors.warning.withOpacity(0.3);
       case StatusBadgeType.offline:
         return Colors.grey.shade300;
       case StatusBadgeType.connected:
-        return AppColors.successColor.withOpacity(0.3);
+        return AppColors.success.withOpacity(0.3);
     }
   }
 
   Color get _textColor {
     switch (type) {
       case StatusBadgeType.onTrack:
-        return AppColors.successColor;
+        return AppColors.success;
       case StatusBadgeType.syncNeeded:
-        return AppColors.warningColor;
+        return AppColors.warning;
       case StatusBadgeType.offline:
         return Colors.grey.shade600;
       case StatusBadgeType.connected:
-        return AppColors.successColor;
+        return AppColors.success;
     }
   }
 
@@ -116,7 +116,7 @@ class BatteryBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pct = percentage ?? 0;
-    final color = pct > 20 ? AppColors.successColor : AppColors.errorColor;
+    final color = pct > 20 ? AppColors.success : AppColors.error;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),

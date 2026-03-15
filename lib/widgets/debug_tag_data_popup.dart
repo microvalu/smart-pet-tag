@@ -91,7 +91,7 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
         widget.bleService.hasRomDailyCharacteristic;
 
     return Dialog(
-      backgroundColor: AppColors.backgroundColor,
+      backgroundColor: AppColors.background,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400, maxHeight: 560),
@@ -104,7 +104,7 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                 children: [
                   const Icon(
                     Icons.bug_report,
-                    color: AppColors.primaryColor,
+                    color: AppColors.primary,
                     size: 24,
                   ),
                   const SizedBox(width: 10),
@@ -152,10 +152,7 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
                   _readError!,
-                  style: const TextStyle(
-                    color: AppColors.errorColor,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: AppColors.error, fontSize: 12),
                 ),
               ),
             const Divider(height: 1),
@@ -218,7 +215,7 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                               vertical: 10,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceColor,
+                              color: AppColors.surface,
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
                                 color: AppColors.divider,
@@ -279,7 +276,7 @@ class _DailyLogCard extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: AppColors.surfaceColor,
+          color: AppColors.surface,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: AppColors.divider, width: 1),
         ),
@@ -302,7 +299,7 @@ class _DailyLogCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.primaryColor,
+                    color: AppColors.primary,
                   ),
                 ),
               ],
@@ -317,11 +314,11 @@ class _DailyLogCard extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _LegendDot(AppColors.restColor, 'Sleep'),
+                _LegendDot(AppColors.activityRest, 'Sleep'),
                 const SizedBox(width: 12),
-                _LegendDot(AppColors.potteringColor, 'Walk'),
+                _LegendDot(AppColors.activityPottering, 'Walk'),
                 const SizedBox(width: 12),
-                _LegendDot(AppColors.playColor, 'Run'),
+                _LegendDot(AppColors.activityPlay, 'Run'),
               ],
             ),
             const SizedBox(height: 6),
@@ -346,7 +343,7 @@ class _DailyLogCard extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.backgroundColor,
+                      color: AppColors.background,
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
@@ -399,10 +396,10 @@ class _HourRecordCard extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: AppColors.surfaceColor,
+          color: AppColors.surface,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isEndMarker ? AppColors.textMuted : AppColors.primaryColor,
+            color: isEndMarker ? AppColors.textMuted : AppColors.primary,
             width: 1,
           ),
         ),
@@ -428,7 +425,7 @@ class _HourRecordCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: isEndMarker
                         ? AppColors.textMuted
-                        : AppColors.primaryColor,
+                        : AppColors.primary,
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(

@@ -20,7 +20,7 @@ class ProfilePhotoRing extends StatelessWidget {
     super.key,
     this.imagePath,
     this.size = 140,
-    this.ringColor = AppColors.ringColor,
+    this.ringColor = AppColors.ring,
     this.ringWidth = 4,
     this.onEditTap,
     this.batteryPercentage,
@@ -56,7 +56,7 @@ class ProfilePhotoRing extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: AppColors.primaryColor,
+                  color: AppColors.primary,
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white, width: 2),
                   boxShadow: [
@@ -103,7 +103,7 @@ class ProfilePhotoRing extends StatelessWidget {
           style: TextStyle(
             fontSize: size * 0.4,
             fontWeight: FontWeight.bold,
-            color: AppColors.primaryColor,
+            color: AppColors.primary,
           ),
         ),
       ),
@@ -118,9 +118,7 @@ class _BatteryIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = percentage > 20
-        ? AppColors.successColor
-        : AppColors.errorColor;
+    final color = percentage > 20 ? AppColors.success : AppColors.error;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

@@ -12,6 +12,9 @@ class MockData {
     String? petName,
     String? tagName,
     String? imagePath,
+    String? breed,
+    DateTime? birthDate,
+    int? ageInYearsStored,
   }) {
     return Pet(
       id: id,
@@ -19,6 +22,9 @@ class MockData {
       petName: petName ?? 'Test Pet',
       tagName: tagName ?? 'Tag-001',
       imagePath: imagePath,
+      breed: breed,
+      birthDate: birthDate,
+      ageInYearsStored: ageInYearsStored,
     );
   }
 
