@@ -77,8 +77,8 @@ class ScanCard extends StatelessWidget {
                       isScanning
                           ? 'Scanning for tags...'
                           : scanResults.isEmpty
-                              ? 'No tags found'
-                              : '${scanResults.length} tag${scanResults.length > 1 ? 's' : ''} found',
+                          ? 'No tags found'
+                          : '${scanResults.length} tag${scanResults.length > 1 ? 's' : ''} found',
                       style: AppTextStyles.heading3,
                     ),
                   ),
@@ -140,13 +140,14 @@ class ScanCard extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: UiConfig.paddingLarge),
       itemCount: scanResults.length,
-      itemBuilder: (context, index) =>
-          _ScanResultCard(
-            result: scanResults[index],
-            isRegistered: pets.any((p) => p.tagId == scanResults[index].device.remoteId.str),
-            deviceName: getDeviceName(scanResults[index]),
-            onTap: () => onRegisterNewPet(scanResults[index].device),
-          ),
+      itemBuilder: (context, index) => _ScanResultCard(
+        result: scanResults[index],
+        isRegistered: pets.any(
+          (p) => p.tagId == scanResults[index].device.remoteId.str,
+        ),
+        deviceName: getDeviceName(scanResults[index]),
+        onTap: () => onRegisterNewPet(scanResults[index].device),
+      ),
     );
   }
 }
@@ -189,7 +190,9 @@ class _ScanResultCard extends StatelessWidget {
               ),
             ),
             child: Column(
-              mainAxisSize: hasBoundedHeight ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisSize: hasBoundedHeight
+                  ? MainAxisSize.max
+                  : MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(

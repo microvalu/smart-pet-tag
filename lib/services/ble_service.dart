@@ -277,9 +277,7 @@ class BleService {
     if (scanResults!.isEmpty) return null;
 
     try {
-      return scanResults.firstWhere(
-        (r) => r.device.remoteId.str == tagId,
-      );
+      return scanResults.firstWhere((r) => r.device.remoteId.str == tagId);
     } catch (_) {
       return scanResults.isNotEmpty ? scanResults.first : null;
     }

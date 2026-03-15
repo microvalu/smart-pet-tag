@@ -496,4 +496,3 @@ class _PetsListScreenState extends State<PetsListScreen>
     return '${BleConfig.deviceNamePrefix}${deviceId.substring(0, 6)}';
   }
 }
-

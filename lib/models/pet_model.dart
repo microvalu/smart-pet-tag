@@ -108,7 +108,7 @@ class Pet {
   );
 
   /// Creates a modified copy with specified field overrides.
-    Pet copyWith({
+  Pet copyWith({
     int? id,
     String? tagId,
     String? petName,

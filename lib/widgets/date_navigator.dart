@@ -24,14 +24,19 @@ class DateNavigator extends StatelessWidget {
 
   bool get _isAtFirstDate {
     final d = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
-    return d.isBefore(DateTime(_minDate.year, _minDate.month, _minDate.day + 1));
+    return d.isBefore(
+      DateTime(_minDate.year, _minDate.month, _minDate.day + 1),
+    );
   }
 
   bool get _isTodaySelected {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final current =
-        DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
+    final current = DateTime(
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+    );
     return current.isAtSameMomentAs(today);
   }
 

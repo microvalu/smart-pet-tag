@@ -152,10 +152,7 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
                   _readError!,
-                  style: const TextStyle(
-                    color: AppColors.error,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: AppColors.error, fontSize: 12),
                 ),
               ),
             const Divider(height: 1),

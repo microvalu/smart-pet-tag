@@ -310,7 +310,12 @@ class ActivitySummaryCard extends StatelessWidget {
                 AppColors.activityRest,
                 Icons.nightlight_round,
               ),
-              _buildStatItem('Active', active, AppColors.activityPlay, Icons.bolt),
+              _buildStatItem(
+                'Active',
+                active,
+                AppColors.activityPlay,
+                Icons.bolt,
+              ),
               if (totalSteps != null)
                 _buildStatItem(
                   'Steps',

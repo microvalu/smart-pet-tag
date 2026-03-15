@@ -55,7 +55,10 @@ void main() {
       LengthLimitingTextInputFormatter(2),
     ];
 
-    TextEditingValue applyFormatters(TextEditingValue oldValue, String newText) {
+    TextEditingValue applyFormatters(
+      TextEditingValue oldValue,
+      String newText,
+    ) {
       var result = TextEditingValue(
         text: newText,
         selection: TextSelection.collapsed(offset: newText.length),
@@ -68,7 +71,10 @@ void main() {
 
     test('allows digits only', () {
       final result = applyFormatters(
-        const TextEditingValue(text: '', selection: TextSelection.collapsed(offset: 0)),
+        const TextEditingValue(
+          text: '',
+          selection: TextSelection.collapsed(offset: 0),
+        ),
         '3',
       );
       expect(result.text, '3');
@@ -76,7 +82,10 @@ void main() {
 
     test('rejects non-digits', () {
       final result = applyFormatters(
-        const TextEditingValue(text: '', selection: TextSelection.collapsed(offset: 0)),
+        const TextEditingValue(
+          text: '',
+          selection: TextSelection.collapsed(offset: 0),
+        ),
         'a',
       );
       expect(result.text, '');
@@ -84,21 +93,36 @@ void main() {
 
     test('limits to 2 characters', () {
       final result = applyFormatters(
-        const TextEditingValue(text: '12', selection: TextSelection.collapsed(offset: 2)),
+        const TextEditingValue(
+          text: '12',
+          selection: TextSelection.collapsed(offset: 2),
+        ),
         '123',
       );
       expect(result.text, '12');
     });
 
     test('allows 0-25 range values', () {
-      expect(applyFormatters(
-        const TextEditingValue(text: '', selection: TextSelection.collapsed(offset: 0)),
+      expect(
+        applyFormatters(
+          const TextEditingValue(
+            text: '',
+            selection: TextSelection.collapsed(offset: 0),
+          ),
+          '0',
+        ).text,
         '0',
-      ).text, '0');
-      expect(applyFormatters(
-        const TextEditingValue(text: '2', selection: TextSelection.collapsed(offset: 1)),
+      );
+      expect(
+        applyFormatters(
+          const TextEditingValue(
+            text: '2',
+            selection: TextSelection.collapsed(offset: 1),
+          ),
+          '25',
+        ).text,
         '25',
-      ).text, '25');
+      );
     });
   });
 }

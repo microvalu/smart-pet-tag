@@ -229,12 +229,15 @@ void main() {
       expect(str, contains('petName: Fluffy'));
     });
 
-    test('ageInYears returns null when neither birthDate nor ageInYearsStored', () {
-      final pet = MockData.createPet();
-      expect(pet.birthDate, isNull);
-      expect(pet.ageInYearsStored, isNull);
-      expect(pet.ageInYears, isNull);
-    });
+    test(
+      'ageInYears returns null when neither birthDate nor ageInYearsStored',
+      () {
+        final pet = MockData.createPet();
+        expect(pet.birthDate, isNull);
+        expect(pet.ageInYearsStored, isNull);
+        expect(pet.ageInYears, isNull);
+      },
+    );
 
     test('ageInYears uses ageInYearsStored when birthDate is null', () {
       final pet = MockData.createPet(ageInYearsStored: 5);

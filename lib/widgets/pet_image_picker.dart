@@ -70,7 +70,8 @@ class PetImagePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasSelectedImage = selectedImage != null;
-    final hasExistingImage = initialImagePath != null &&
+    final hasExistingImage =
+        initialImagePath != null &&
         initialImagePath!.isNotEmpty &&
         File(initialImagePath!).existsSync();
 
@@ -84,23 +85,23 @@ class PetImagePicker extends StatelessWidget {
             backgroundImage: hasSelectedImage
                 ? FileImage(File(selectedImage!.path))
                 : (hasExistingImage
-                    ? FileImage(File(initialImagePath!))
-                    : null),
+                      ? FileImage(File(initialImagePath!))
+                      : null),
             child: !hasSelectedImage && !hasExistingImage
                 ? (fallbackLetter.isNotEmpty && fallbackLetter != '?'
-                    ? Text(
-                        fallbackLetter,
-                        style: const TextStyle(
-                          fontSize: 36,
-                          fontWeight: FontWeight.bold,
+                      ? Text(
+                          fallbackLetter,
+                          style: const TextStyle(
+                            fontSize: 36,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.add_a_photo,
+                          size: 40,
                           color: AppColors.primary,
-                        ),
-                      )
-                    : const Icon(
-                        Icons.add_a_photo,
-                        size: 40,
-                        color: AppColors.primary,
-                      ))
+                        ))
                 : null,
           ),
           Positioned(

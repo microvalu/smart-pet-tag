@@ -43,7 +43,6 @@ abstract final class AppColors {
   // Chart colors
   static const Color chartLine = Color(0xFF6366F1);
   static const Color chartFill = Color(0x336366F1);
-
 }
 
 /// Typography styles for consistent text rendering.

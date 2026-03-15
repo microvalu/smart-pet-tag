@@ -118,9 +118,7 @@ class _BatteryIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = percentage > 20
-        ? AppColors.success
-        : AppColors.error;
+    final color = percentage > 20 ? AppColors.success : AppColors.error;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

@@ -129,7 +129,9 @@ class DatabaseHelper {
       final petColumns = await db.rawQuery('PRAGMA table_info(pets)');
       final petExisting = petColumns.map((c) => c['name'] as String).toSet();
       if (!petExisting.contains('ageInYearsStored')) {
-        await db.execute('ALTER TABLE pets ADD COLUMN ageInYearsStored INTEGER');
+        await db.execute(
+          'ALTER TABLE pets ADD COLUMN ageInYearsStored INTEGER',
+        );
       }
     }
     if (oldVersion < 6) {

@@ -93,8 +93,9 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
       }
 
       if (device == null || needsConnection) {
-        final matchingResult =
-            await widget.bleService.scanForTag(widget.pet.tagId);
+        final matchingResult = await widget.bleService.scanForTag(
+          widget.pet.tagId,
+        );
 
         if (matchingResult == null) {
           throw Exception(
@@ -421,18 +422,14 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
         children: [
           Icon(
             _isConnected ? Icons.check_circle : Icons.bluetooth_searching,
-            color: _isConnected
-                ? AppColors.success
-                : AppColors.warning,
+            color: _isConnected ? AppColors.success : AppColors.warning,
             size: 16,
           ),
           const SizedBox(width: 8),
           Text(
             _isConnected ? 'Connected' : 'Connecting...',
             style: TextStyle(
-              color: _isConnected
-                  ? AppColors.success
-                  : AppColors.warning,
+              color: _isConnected ? AppColors.success : AppColors.warning,
               fontWeight: FontWeight.w600,
             ),
           ),

@@ -96,7 +96,7 @@ class ActivityHour {
   };
 
   static (double sleep, double rest, double walk, double run)
-      _parseActivityPercentages(Map<String, dynamic> map) {
+  _parseActivityPercentages(Map<String, dynamic> map) {
     return (
       (map['sleep'] as num).toDouble(),
       (map['rest'] as num).toDouble(),
