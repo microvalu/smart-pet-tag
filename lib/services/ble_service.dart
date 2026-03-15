@@ -274,12 +274,13 @@ class BleService {
 
     await stopScan();
 
-    if (scanResults!.isEmpty) return null;
+    if (scanResults.isEmpty) return null;
+    final results = scanResults;
 
     try {
-      return scanResults.firstWhere((r) => r.device.remoteId.str == tagId);
+      return results.firstWhere((r) => r.device.remoteId.str == tagId);
     } catch (_) {
-      return scanResults.isNotEmpty ? scanResults.first : null;
+      return results.isNotEmpty ? results.first : null;
     }
   }
 

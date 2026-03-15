@@ -9,11 +9,11 @@ class PetTypeChip extends StatelessWidget {
   final VoidCallback onTap;
 
   const PetTypeChip({
-    super.key,
     required this.label,
     required this.icon,
     required this.isSelected,
     required this.onTap,
+    super.key,
   });
 
   @override

@@ -19,10 +19,10 @@ class EditProfileSheet extends StatefulWidget {
   final void Function(Pet) onSaved;
 
   const EditProfileSheet({
-    super.key,
     required this.pet,
     required this.storageService,
     required this.onSaved,
+    super.key,
   });
 
   @override

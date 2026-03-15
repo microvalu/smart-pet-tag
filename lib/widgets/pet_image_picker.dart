@@ -60,11 +60,11 @@ class PetImagePicker extends StatelessWidget {
   final void Function(XFile) onImagePicked;
 
   const PetImagePicker({
-    super.key,
     required this.onImagePicked,
     this.initialImagePath,
     this.selectedImage,
     this.fallbackLetter = '?',
+    super.key,
   });
 
   @override

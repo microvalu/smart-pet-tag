@@ -14,10 +14,10 @@ class DateNavigator extends StatelessWidget {
   final bool enabled;
 
   const DateNavigator({
-    super.key,
     required this.selectedDate,
     required this.onDateChanged,
     this.enabled = true,
+    super.key,
   });
 
   static final _minDate = DateTime(2020, 1, 1);

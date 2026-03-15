@@ -17,10 +17,10 @@ class AddPetSheet extends StatefulWidget {
   final StorageService storageService;
 
   const AddPetSheet({
-    super.key,
     required this.tagId,
     required this.tagName,
     required this.storageService,
+    super.key,
   });
 
   @override

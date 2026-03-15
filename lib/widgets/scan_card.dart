@@ -14,13 +14,13 @@ class ScanCard extends StatelessWidget {
   final String Function(ScanResult) getDeviceName;
 
   const ScanCard({
-    super.key,
     required this.isScanning,
     required this.scanResults,
     required this.pets,
     required this.onStopScan,
     required this.onRegisterNewPet,
     required this.getDeviceName,
+    super.key,
   });
 
   @override
