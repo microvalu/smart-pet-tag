@@ -43,7 +43,10 @@ class DatabaseHelper {
           tagName TEXT NOT NULL,
           imagePath TEXT,
           petType TEXT,
+          breed TEXT,
           sex TEXT,
+          birthDate TEXT,
+          ageInYearsStored INTEGER,
           createdAt TEXT NOT NULL,
           updatedAt TEXT NOT NULL
         )
@@ -113,6 +116,27 @@ class DatabaseHelper {
       }
       if (!petExisting.contains('sex')) {
         await db.execute('ALTER TABLE pets ADD COLUMN sex TEXT');
+      }
+    }
+    if (oldVersion < 4) {
+      final petColumns = await db.rawQuery('PRAGMA table_info(pets)');
+      final petExisting = petColumns.map((c) => c['name'] as String).toSet();
+      if (!petExisting.contains('birthDate')) {
+        await db.execute('ALTER TABLE pets ADD COLUMN birthDate TEXT');
+      }
+    }
+    if (oldVersion < 5) {
+      final petColumns = await db.rawQuery('PRAGMA table_info(pets)');
+      final petExisting = petColumns.map((c) => c['name'] as String).toSet();
+      if (!petExisting.contains('ageInYearsStored')) {
+        await db.execute('ALTER TABLE pets ADD COLUMN ageInYearsStored INTEGER');
+      }
+    }
+    if (oldVersion < 6) {
+      final petColumns = await db.rawQuery('PRAGMA table_info(pets)');
+      final petExisting = petColumns.map((c) => c['name'] as String).toSet();
+      if (!petExisting.contains('breed')) {
+        await db.execute('ALTER TABLE pets ADD COLUMN breed TEXT');
       }
     }
   }

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/widgets/activity_charts.dart';
+import 'package:smart_pet_tag/widgets/date_navigator.dart';
 import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
 
 class ActivityDashboard extends StatefulWidget {
@@ -96,48 +96,9 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
     }
   }
 
-  void _goToPreviousDay() {
-    final prev = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day - 1,
-    );
-    if (prev.isBefore(DateTime(2020, 1, 1))) return;
-    setState(() => _selectedDate = prev);
+  void _onDateChanged(DateTime newDate) {
+    setState(() => _selectedDate = newDate);
     _loadActivityData();
-  }
-
-  void _goToNextDay() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final next = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day + 1,
-    );
-    if (next.isAfter(today)) return;
-    setState(() => _selectedDate = next);
-    _loadActivityData();
-  }
-
-  bool _isAtFirstDate() {
-    final d = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-    );
-    return d.isBefore(DateTime(2020, 1, 2));
-  }
-
-  bool _isTodaySelected() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final current = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-    );
-    return current.isAtSameMomentAs(today);
   }
 
   double get _sleepValue =>
@@ -179,69 +140,9 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Date selector – left/right move, no calendar
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.card,
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.04),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          IconButton(
-                            icon: const Icon(
-                              Icons.chevron_left,
-                              color: AppColors.primary,
-                            ),
-                            onPressed: _isAtFirstDate()
-                                ? null
-                                : _goToPreviousDay,
-                            tooltip: 'Previous day',
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 40,
-                              minHeight: 40,
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              DateFormat('EEE, MMM d').format(_selectedDate),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              Icons.chevron_right,
-                              color: _isTodaySelected()
-                                  ? AppColors.textMuted
-                                  : AppColors.primary,
-                            ),
-                            onPressed: _isTodaySelected() ? null : _goToNextDay,
-                            tooltip: 'Next day',
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 40,
-                              minHeight: 40,
-                            ),
-                          ),
-                        ],
-                      ),
+                    DateNavigator(
+                      selectedDate: _selectedDate,
+                      onDateChanged: _onDateChanged,
                     ),
 
                     const SizedBox(height: 32),

@@ -95,23 +95,36 @@ class ActivityHour {
     'syncedAt': syncedAt?.toIso8601String(),
   };
 
+  static (double sleep, double rest, double walk, double run)
+      _parseActivityPercentages(Map<String, dynamic> map) {
+    return (
+      (map['sleep'] as num).toDouble(),
+      (map['rest'] as num).toDouble(),
+      (map['walk'] as num).toDouble(),
+      (map['run'] as num).toDouble(),
+    );
+  }
+
   /// Deserializes from database map.
-  factory ActivityHour.fromMap(Map<String, dynamic> map) => ActivityHour(
-    id: map['id'] as int?,
-    petId: map['petId'] as int,
-    timestamp: map['timestamp'] as int,
-    sleep: (map['sleep'] as num).toDouble(),
-    rest: (map['rest'] as num).toDouble(),
-    walk: (map['walk'] as num).toDouble(),
-    run: (map['run'] as num).toDouble(),
-    steps: map['steps'] as int?,
-    posChanges: map['posChanges'] as int?,
-    temperature: map['temperature'] as int?,
-    batteryMv: map['batteryMv'] as int?,
-    syncedAt: map['syncedAt'] != null
-        ? DateTime.parse(map['syncedAt'] as String)
-        : null,
-  );
+  factory ActivityHour.fromMap(Map<String, dynamic> map) {
+    final pct = _parseActivityPercentages(map);
+    return ActivityHour(
+      id: map['id'] as int?,
+      petId: map['petId'] as int,
+      timestamp: map['timestamp'] as int,
+      sleep: pct.$1,
+      rest: pct.$2,
+      walk: pct.$3,
+      run: pct.$4,
+      steps: map['steps'] as int?,
+      posChanges: map['posChanges'] as int?,
+      temperature: map['temperature'] as int?,
+      batteryMv: map['batteryMv'] as int?,
+      syncedAt: map['syncedAt'] != null
+          ? DateTime.parse(map['syncedAt'] as String)
+          : null,
+    );
+  }
 
   /// Creates an [ActivityHour] from a parsed firmware [HourRecordParsed].
   ///
@@ -164,13 +177,14 @@ class ActivityHour {
   /// Parameter [petId] must be provided separately as it's not in the payload.
   factory ActivityHour.fromJson(Map<String, dynamic> json, int petId) {
     final activities = json['activities'] as Map<String, dynamic>;
+    final pct = _parseActivityPercentages(activities);
     return ActivityHour(
       petId: petId,
       timestamp: json['timestamp'] as int,
-      sleep: (activities['sleep'] as num).toDouble(),
-      rest: (activities['rest'] as num).toDouble(),
-      walk: (activities['walk'] as num).toDouble(),
-      run: (activities['run'] as num).toDouble(),
+      sleep: pct.$1,
+      rest: pct.$2,
+      walk: pct.$3,
+      run: pct.$4,
       syncedAt: DateTime.now(),
     );
   }

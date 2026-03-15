@@ -21,8 +21,17 @@ class Pet {
   /// Pet type: 'dog' or 'cat'.
   final String? petType;
 
+  /// Breed (e.g. Golden Retriever). Optional.
+  final String? breed;
+
   /// Sex: 'male' or 'female'.
   final String? sex;
+
+  /// Birth date for precise age calculation. Optional.
+  final DateTime? birthDate;
+
+  /// Age in years (user-provided, approximate). Used when birth date is unknown.
+  final int? ageInYearsStored;
 
   /// Record creation timestamp.
   final DateTime createdAt;
@@ -41,11 +50,28 @@ class Pet {
     this.id,
     this.imagePath,
     this.petType,
+    this.breed,
     this.sex,
+    this.birthDate,
+    this.ageInYearsStored,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) : createdAt = createdAt ?? DateTime.now(),
        updatedAt = updatedAt ?? DateTime.now();
+
+  /// Age in years. Uses [birthDate] when available (precise), else [ageInYearsStored].
+  int? get ageInYears {
+    if (birthDate != null) {
+      final now = DateTime.now();
+      var age = now.year - birthDate!.year;
+      if (now.month < birthDate!.month ||
+          (now.month == birthDate!.month && now.day < birthDate!.day)) {
+        age--;
+      }
+      return age < 0 ? 0 : age;
+    }
+    return ageInYearsStored;
+  }
 
   /// Serializes to database-compatible map.
   Map<String, dynamic> toMap() => {
@@ -55,7 +81,10 @@ class Pet {
     'tagName': tagName,
     'imagePath': imagePath,
     'petType': petType,
+    'breed': breed,
     'sex': sex,
+    'birthDate': birthDate?.toIso8601String(),
+    'ageInYearsStored': ageInYearsStored,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -68,20 +97,28 @@ class Pet {
     tagName: map['tagName'] as String,
     imagePath: map['imagePath'] as String?,
     petType: map['petType'] as String?,
+    breed: map['breed'] as String?,
     sex: map['sex'] as String?,
+    birthDate: map['birthDate'] != null
+        ? DateTime.parse(map['birthDate'] as String)
+        : null,
+    ageInYearsStored: map['ageInYearsStored'] as int?,
     createdAt: DateTime.parse(map['createdAt'] as String),
     updatedAt: DateTime.parse(map['updatedAt'] as String),
   );
 
   /// Creates a modified copy with specified field overrides.
-  Pet copyWith({
+    Pet copyWith({
     int? id,
     String? tagId,
     String? petName,
     String? tagName,
     String? imagePath,
     String? petType,
+    String? breed,
     String? sex,
+    DateTime? birthDate,
+    int? ageInYearsStored,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Pet(
@@ -91,7 +128,10 @@ class Pet {
     tagName: tagName ?? this.tagName,
     imagePath: imagePath ?? this.imagePath,
     petType: petType ?? this.petType,
+    breed: breed ?? this.breed,
     sex: sex ?? this.sex,
+    birthDate: birthDate ?? this.birthDate,
+    ageInYearsStored: ageInYearsStored ?? this.ageInYearsStored,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -107,7 +147,12 @@ class Pet {
     tagName: json['tagName'] as String,
     imagePath: json['imagePath'] as String?,
     petType: json['petType'] as String?,
+    breed: json['breed'] as String?,
     sex: json['sex'] as String?,
+    birthDate: json['birthDate'] != null
+        ? DateTime.parse(json['birthDate'] as String)
+        : null,
+    ageInYearsStored: json['ageInYearsStored'] as int?,
     createdAt: json['createdAt'] != null
         ? DateTime.parse(json['createdAt'] as String)
         : null,
