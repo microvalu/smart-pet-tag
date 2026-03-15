@@ -172,18 +172,20 @@ imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
     *out_motion = motion;
 
     /* ── Classify ──────────────────────────────────────────────── */
-    state->cnt_total++;
-
+    /* Non-motion (low motion): do not count. Counter stays 0 when nothing
+     * comes out of IMU → no recording of idle/sleep-only hours. */
     if (motion > TH_RUN) {
         state->cnt_run++;
+        state->cnt_total++;
         state->is_sleeping = false;
         state->sleep_timer = 0;
     } else if (motion > TH_WALK) {
         state->cnt_walk++;
+        state->cnt_total++;
         state->is_sleeping = false;
         state->sleep_timer = 0;
     } else {
-        state->cnt_sleep++;
+        /* Low motion: forget to count. Keeps cnt_total=0 for sleep-only hours. */
         state->sleep_timer++;
 
         if (state->sleep_timer >= SLEEP_SAMPLE_CNT) {
