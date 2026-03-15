@@ -40,6 +40,7 @@ void setup() {
         uint8_t mo, d, h, mi, s;
         if (storage_load_last_sync(&y, &mo, &d, &h, &mi, &s)) {
             rtc_set_time(y, mo, d, h, mi, s);
+            rtc_set_last_recorded_hour(y, mo, d, h);
             DBG_INFO("RTC: restored from last sync %04d-%02d-%02d %02d:%02d:%02d\n",
                      y, mo, d, h, mi, s);
         }
@@ -55,14 +56,7 @@ void setup() {
 }
 
 void loop() {
-    rtc_tick();
-
-    if (syncState == SYNC_IDLE && TEST_MODE) {
-        if (millis() - lastHourCheck >= TEST_HOUR_MS) {
-            lastHourCheck = millis();
-            rtc_trigger_hour();
-        }
-    }
+    rtc_check_and_write_hours();
 
     if (syncRequested && Bluefruit.connected()) {
         syncRequested = false;
@@ -70,7 +64,6 @@ void loop() {
     }
 
     if (imu_data_ready()) {
-        lastImuMillis = millis();
         float motion = 0.0f;
         imu_read_and_classify(&activity, &motion);
 
@@ -84,11 +77,5 @@ void loop() {
         ble_send_realtime(motion);
     }
 
-    /* When pet is still (no IMU IRQ for 2+ s), poll instead of blocking so
-     * rtc_tick advances and hour aggregation still runs. */
-    if (millis() - lastImuMillis >= 2000UL) {
-        delay(100);
-    } else {
-        power_idle_until_event();
-    }
+    power_idle_until_event();
 }

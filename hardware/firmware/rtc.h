@@ -13,7 +13,9 @@
 
 void rtc_set_time(uint16_t year, uint8_t month, uint8_t day,
                   uint8_t hour, uint8_t minute, uint8_t second);
-void rtc_tick(void);
+void rtc_set_last_recorded_hour(uint16_t year, uint8_t month, uint8_t day,
+                                uint8_t hour);
+void rtc_check_and_write_hours(void);
 void rtc_trigger_hour(void);
 void rtc_pack_current_hour(HourRecord *out);
 void rtc_reset_counters(void);

@@ -88,6 +88,9 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
         /* Persist so RTC starts correctly after power cycle */
         storage_save_last_sync(year, month, day, hour, minute, second);
 
+        millisAtSync = millis();
+        rtc_set_last_recorded_hour(year, month, day, hour);
+
         if (syncState == SYNC_WAIT_ACK) {
             storage_clear();
             rtc_reset_counters();
