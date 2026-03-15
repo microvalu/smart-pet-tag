@@ -44,19 +44,6 @@ abstract final class AppColors {
   static const Color chartLine = Color(0xFF6366F1);
   static const Color chartFill = Color(0x336366F1);
 
-  // Legacy aliases for backward compatibility
-  static const Color backgroundColor = background;
-  static const Color cardColor = card;
-  static const Color surfaceColor = surface;
-  static const Color primaryColor = primary;
-  static const Color successColor = success;
-  static const Color warningColor = warning;
-  static const Color errorColor = error;
-  static const Color ringColor = ring;
-  static const Color restColor = activityRest;
-  static const Color potteringColor = activityPottering;
-  static const Color playColor = activityPlay;
-  static const Color activeColor = activityActive;
 }
 
 /// Typography styles for consistent text rendering.
@@ -260,7 +247,4 @@ abstract final class AppTheme {
     ),
     iconTheme: const IconThemeData(color: AppColors.textSecondary),
   );
-
-  // Legacy alias
-  static ThemeData get lightTheme => light;
 }

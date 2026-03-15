@@ -93,41 +93,13 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
       }
 
       if (device == null || needsConnection) {
-        await widget.bleService.startScan();
+        final matchingResult =
+            await widget.bleService.scanForTag(widget.pet.tagId);
 
-        List<ScanResult>? scanResults;
-        try {
-          await Future<void>.delayed(const Duration(seconds: 2));
-          scanResults = await widget.bleService.scanResultsStream
-              .timeout(const Duration(seconds: 10))
-              .first;
-        } catch (_) {
-          try {
-            await widget.bleService.startScan();
-            await Future<void>.delayed(const Duration(seconds: 2));
-            scanResults = await widget.bleService.scanResultsStream
-                .timeout(const Duration(seconds: 8))
-                .first;
-          } catch (_) {}
-        }
-
-        if (scanResults == null || scanResults.isEmpty) {
+        if (matchingResult == null) {
           throw Exception(
             'Tag not found. Make sure it\'s powered on and nearby.',
           );
-        }
-
-        ScanResult? matchingResult;
-        try {
-          matchingResult = scanResults.firstWhere(
-            (r) => r.device.remoteId.str == widget.pet.tagId,
-          );
-        } catch (_) {
-          if (scanResults.isNotEmpty) matchingResult = scanResults.first;
-        }
-
-        if (matchingResult == null) {
-          throw Exception('Tag not found nearby. Please bring it closer.');
         }
         device = matchingResult.device;
       }
@@ -186,9 +158,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
 
     final records = await widget.bleService.performRomSync(widget.pet.id!);
 
-    for (final activity in records) {
-      await widget.storageService.saveActivityData(activity);
-    }
+    await widget.storageService.saveActivityDataBatch(records);
 
     if (mounted) {
       setState(() {
@@ -302,9 +272,9 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.backgroundColor,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.backgroundColor,
+        backgroundColor: AppColors.background,
         leading: IconButton(
           icon: const Icon(Icons.close, color: AppColors.textPrimary),
           onPressed: () => Navigator.pop(context, false),
@@ -390,7 +360,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
             child: const Icon(
               Icons.near_me,
               size: 56,
-              color: AppColors.primaryColor,
+              color: AppColors.primary,
             ),
           ),
           const SizedBox(height: 32),
@@ -423,7 +393,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
                 _startSync();
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryColor,
+                backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
@@ -452,8 +422,8 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
           Icon(
             _isConnected ? Icons.check_circle : Icons.bluetooth_searching,
             color: _isConnected
-                ? AppColors.successColor
-                : AppColors.warningColor,
+                ? AppColors.success
+                : AppColors.warning,
             size: 16,
           ),
           const SizedBox(width: 8),
@@ -461,8 +431,8 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
             _isConnected ? 'Connected' : 'Connecting...',
             style: TextStyle(
               color: _isConnected
-                  ? AppColors.successColor
-                  : AppColors.warningColor,
+                  ? AppColors.success
+                  : AppColors.warning,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -510,7 +480,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
             child: const Icon(
               Icons.bluetooth_searching,
               size: 44,
-              color: AppColors.primaryColor,
+              color: AppColors.primary,
             ),
           ),
         ),
@@ -528,7 +498,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
           return CustomPaint(
             painter: _WaveRingPainter(
               progress: _waveController.value,
-              color: AppColors.primaryColor,
+              color: AppColors.primary,
             ),
             child: child,
           );
@@ -583,7 +553,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
             child: Icon(
               count > 0 ? Icons.check_rounded : Icons.cloud_done_rounded,
               size: 56,
-              color: AppColors.successColor,
+              color: AppColors.success,
             ),
           ),
         ),
@@ -593,7 +563,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
           style: const TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
-            color: AppColors.successColor,
+            color: AppColors.success,
           ),
         ),
         if (count > 0) ...[
@@ -619,13 +589,13 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
           width: 100,
           height: 100,
           decoration: BoxDecoration(
-            color: AppColors.errorColor.withOpacity(0.1),
+            color: AppColors.error.withOpacity(0.1),
             shape: BoxShape.circle,
           ),
           child: const Icon(
             Icons.error_outline,
             size: 56,
-            color: AppColors.errorColor,
+            color: AppColors.error,
           ),
         ),
         const SizedBox(height: 20),
@@ -634,7 +604,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
-            color: AppColors.errorColor,
+            color: AppColors.error,
           ),
         ),
         const SizedBox(height: 8),
@@ -659,8 +629,8 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
       child: OutlinedButton(
         onPressed: _cancelSync,
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.errorColor,
-          side: const BorderSide(color: AppColors.errorColor),
+          foregroundColor: AppColors.error,
+          side: const BorderSide(color: AppColors.error),
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -677,7 +647,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
       child: ElevatedButton(
         onPressed: _startSync,
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primaryColor,
+          backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(

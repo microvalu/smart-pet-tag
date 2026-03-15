@@ -295,8 +295,8 @@ class StackedActivityChart extends StatelessWidget {
           minY: 0,
           maxY: 100,
           lineBarsData: [
-            _buildLineBar(_buildSleepSpots(), AppColors.restColor),
-            _buildLineBar(_buildActiveSpots(), AppColors.playColor),
+            _buildLineBar(_buildSleepSpots(), AppColors.activityRest),
+            _buildLineBar(_buildActiveSpots(), AppColors.activityPlay),
           ],
         ),
       ),

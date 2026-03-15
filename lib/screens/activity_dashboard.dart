@@ -151,9 +151,9 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.backgroundColor,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.backgroundColor,
+        backgroundColor: AppColors.background,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
           onPressed: () => Navigator.pop(context),
@@ -169,11 +169,11 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
       ),
       body: _isLoading
           ? const Center(
-              child: CircularProgressIndicator(color: AppColors.primaryColor),
+              child: CircularProgressIndicator(color: AppColors.primary),
             )
           : RefreshIndicator(
               onRefresh: _loadActivityData,
-              color: AppColors.primaryColor,
+              color: AppColors.primary,
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
                 child: Column(
@@ -186,7 +186,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.cardColor,
+                        color: AppColors.card,
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: [
                           BoxShadow(
@@ -202,7 +202,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                           IconButton(
                             icon: const Icon(
                               Icons.chevron_left,
-                              color: AppColors.primaryColor,
+                              color: AppColors.primary,
                             ),
                             onPressed: _isAtFirstDate()
                                 ? null
@@ -230,7 +230,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                               Icons.chevron_right,
                               color: _isTodaySelected()
                                   ? AppColors.textMuted
-                                  : AppColors.primaryColor,
+                                  : AppColors.primary,
                             ),
                             onPressed: _isTodaySelected() ? null : _goToNextDay,
                             tooltip: 'Next day',
@@ -287,20 +287,20 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                             mainAxisAlignment: MainAxisAlignment.spaceAround,
                             children: [
                               _LegendItem(
-                                color: AppColors.restColor,
+                                color: AppColors.activityRest,
                                 label: 'Sleep',
                                 value:
                                     '${(_sleepValue * 100).toStringAsFixed(1)}%',
                               ),
                               _LegendItem(
-                                color: AppColors.playColor,
+                                color: AppColors.activityPlay,
                                 label: 'Active',
                                 value:
                                     '${(_activeValue * 100).toStringAsFixed(1)}%',
                               ),
                               if (_totalSteps > 0)
                                 _LegendItem(
-                                  color: AppColors.ringColor,
+                                  color: AppColors.ring,
                                   label: 'Steps',
                                   value: '$_totalSteps',
                                 ),

@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:path/path.dart' as p;
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/services/auto_sync_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
+import 'package:smart_pet_tag/utils/pet_image_utils.dart';
+import 'package:smart_pet_tag/widgets/pet_image_picker.dart';
 import 'package:smart_pet_tag/widgets/profile_photo_ring.dart';
 import 'package:smart_pet_tag/widgets/daily_goal_card.dart';
 import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
@@ -328,9 +328,9 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.backgroundColor,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.backgroundColor,
+        backgroundColor: AppColors.background,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
           onPressed: () => Navigator.pop(context),
@@ -357,7 +357,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       ),
       body: _isLoading
           ? const Center(
-              child: CircularProgressIndicator(color: AppColors.primaryColor),
+              child: CircularProgressIndicator(color: AppColors.primary),
             )
           : GestureDetector(
               onHorizontalDragUpdate: (details) {
@@ -404,7 +404,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                                 (_isLoadingDate ||
                                     _displayDate.isBefore(DateTime(2020, 1, 2)))
                                 ? AppColors.textMuted
-                                : AppColors.primaryColor,
+                                : AppColors.primary,
                           ),
                           onPressed:
                               (_isLoadingDate ||
@@ -429,7 +429,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                             Icons.chevron_right,
                             color: (_isLoadingDate || _isTodaySelected)
                                 ? AppColors.textMuted
-                                : AppColors.primaryColor,
+                                : AppColors.primary,
                           ),
                           onPressed: (_isLoadingDate || _isTodaySelected)
                               ? null
@@ -488,7 +488,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         onPressed: _syncPet,
         icon: const Icon(Icons.sync, size: 22),
         label: const Text('Sync Activity Data'),
-        backgroundColor: AppColors.primaryColor,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
       ),
     );
@@ -535,73 +535,6 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     super.dispose();
   }
 
-  Future<void> _pickImage() async {
-    final ImagePicker picker = ImagePicker();
-    final XFile? image = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 800,
-      maxHeight: 800,
-      imageQuality: 85,
-    );
-
-    if (image != null) {
-      setState(() {
-        _selectedImage = image;
-      });
-    }
-  }
-
-  Future<void> _takePhoto() async {
-    final ImagePicker picker = ImagePicker();
-    final XFile? image = await picker.pickImage(
-      source: ImageSource.camera,
-      maxWidth: 800,
-      maxHeight: 800,
-      imageQuality: 85,
-    );
-
-    if (image != null) {
-      setState(() {
-        _selectedImage = image;
-      });
-    }
-  }
-
-  void _showImageOptions() {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(
-                Icons.photo_library,
-                color: AppColors.primaryColor,
-              ),
-              title: const Text('Choose from Gallery'),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage();
-              },
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.camera_alt,
-                color: AppColors.primaryColor,
-              ),
-              title: const Text('Take Photo'),
-              onTap: () {
-                Navigator.pop(context);
-                _takePhoto();
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Future<void> _selectBirthDate() async {
     final date = await showDatePicker(
       context: context,
@@ -613,7 +546,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.light(
-              primary: AppColors.primaryColor,
+              primary: AppColors.primary,
             ),
           ),
           child: child!,
@@ -628,34 +561,12 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     }
   }
 
-  /// Saves image to permanent app documents directory.
-  /// Uses readAsBytes/writeAsBytes for reliable persistence across platforms.
-  Future<String?> _saveImagePermanently(XFile image) async {
-    final appDir = await getApplicationDocumentsDirectory();
-    final imagesDir = Directory(p.join(appDir.path, 'pet_images'));
-
-    if (!await imagesDir.exists()) {
-      await imagesDir.create(recursive: true);
-    }
-
-    final ext = p.extension(image.name);
-    final extension = ext.isNotEmpty ? ext : p.extension(image.path);
-    final fileName =
-        'pet_${widget.pet.id}_${DateTime.now().millisecondsSinceEpoch}${extension.isEmpty ? '.jpg' : extension}';
-    final permanentPath = p.join(imagesDir.path, fileName);
-
-    final bytes = await image.readAsBytes();
-    await File(permanentPath).writeAsBytes(bytes);
-
-    return permanentPath;
-  }
-
   Future<void> _save() async {
     if (_nameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Pet name cannot be empty'),
-          backgroundColor: AppColors.errorColor,
+          backgroundColor: AppColors.error,
         ),
       );
       return;
@@ -665,8 +576,11 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
       String? newImagePath = widget.pet.imagePath;
 
       // If a new image was selected, save it permanently
-      if (_selectedImage != null) {
-        newImagePath = await _saveImagePermanently(_selectedImage!);
+      if (_selectedImage != null && widget.pet.id != null) {
+        newImagePath = await savePetImagePermanently(
+          _selectedImage!,
+          widget.pet.id!,
+        );
 
         // Delete old image if it exists and is different
         if (widget.pet.imagePath != null &&
@@ -698,7 +612,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Profile updated'),
-            backgroundColor: AppColors.successColor,
+            backgroundColor: AppColors.success,
           ),
         );
       }
@@ -707,7 +621,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error: $e'),
-            backgroundColor: AppColors.errorColor,
+            backgroundColor: AppColors.error,
           ),
         );
       }
@@ -729,7 +643,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.errorColor),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
             child: const Text('Delete'),
           ),
         ],
@@ -748,7 +662,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Error deleting pet: $e'),
-              backgroundColor: AppColors.errorColor,
+              backgroundColor: AppColors.error,
             ),
           );
         }
@@ -761,7 +675,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     return Container(
       margin: const EdgeInsets.only(top: 48),
       decoration: const BoxDecoration(
-        color: AppColors.cardColor,
+        color: AppColors.card,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: SingleChildScrollView(
@@ -801,53 +715,13 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
 
             // Photo
             Center(
-              child: GestureDetector(
-                onTap: _showImageOptions,
-                child: Stack(
-                  children: [
-                    CircleAvatar(
-                      radius: 50,
-                      backgroundColor: AppColors.primaryLight,
-                      backgroundImage: _selectedImage != null
-                          ? FileImage(File(_selectedImage!.path))
-                          : (widget.pet.imagePath != null &&
-                                    File(widget.pet.imagePath!).existsSync()
-                                ? FileImage(File(widget.pet.imagePath!))
-                                : null),
-                      child:
-                          _selectedImage == null &&
-                              (widget.pet.imagePath == null ||
-                                  !File(widget.pet.imagePath!).existsSync())
-                          ? Text(
-                              widget.pet.petName.isNotEmpty
-                                  ? widget.pet.petName[0].toUpperCase()
-                                  : '?',
-                              style: const TextStyle(
-                                fontSize: 36,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.primaryColor,
-                              ),
-                            )
-                          : null,
-                    ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: const BoxDecoration(
-                          color: AppColors.primaryColor,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.camera_alt,
-                          size: 16,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              child: PetImagePicker(
+                initialImagePath: widget.pet.imagePath,
+                selectedImage: _selectedImage,
+                fallbackLetter: widget.pet.petName.isNotEmpty
+                    ? widget.pet.petName[0].toUpperCase()
+                    : '?',
+                onImagePicked: (x) => setState(() => _selectedImage = x),
               ),
             ),
             const SizedBox(height: 24),
@@ -867,7 +741,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               decoration: InputDecoration(
                 hintText: 'Enter pet name',
                 filled: true,
-                fillColor: AppColors.surfaceColor,
+                fillColor: AppColors.surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
@@ -957,7 +831,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               decoration: InputDecoration(
                 hintText: 'e.g. Golden Retriever',
                 filled: true,
-                fillColor: AppColors.surfaceColor,
+                fillColor: AppColors.surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
@@ -984,7 +858,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                   vertical: 14,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceColor,
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -1025,7 +899,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                color: AppColors.surfaceColor.withOpacity(0.5),
+                color: AppColors.surface.withOpacity(0.5),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -1058,8 +932,8 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               child: OutlinedButton(
                 onPressed: _deletePet,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.errorColor,
-                  side: const BorderSide(color: AppColors.errorColor),
+                  foregroundColor: AppColors.error,
+                  side: const BorderSide(color: AppColors.error),
                 ),
                 child: const Text('Delete Pet'),
               ),
@@ -1091,10 +965,10 @@ class _TypeButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryLight : AppColors.surfaceColor,
+          color: isSelected ? AppColors.primaryLight : AppColors.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? AppColors.primaryColor : Colors.transparent,
+            color: isSelected ? AppColors.primary : Colors.transparent,
             width: 2,
           ),
         ),
@@ -1104,7 +978,7 @@ class _TypeButton extends StatelessWidget {
             Icon(
               icon,
               size: 20,
-              color: isSelected ? AppColors.primaryColor : AppColors.textMuted,
+              color: isSelected ? AppColors.primary : AppColors.textMuted,
             ),
             const SizedBox(width: 8),
             Text(
@@ -1112,7 +986,7 @@ class _TypeButton extends StatelessWidget {
               style: TextStyle(
                 fontWeight: FontWeight.w500,
                 color: isSelected
-                    ? AppColors.primaryColor
+                    ? AppColors.primary
                     : AppColors.textSecondary,
               ),
             ),

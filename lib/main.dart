@@ -147,7 +147,7 @@ class _ErrorScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.backgroundColor,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -158,7 +158,7 @@ class _ErrorScreen extends StatelessWidget {
                 const Icon(
                   Icons.error_outline,
                   size: 64,
-                  color: AppColors.errorColor,
+                  color: AppColors.error,
                 ),
                 const SizedBox(height: 24),
                 const Text(
@@ -182,7 +182,7 @@ class _ErrorScreen extends StatelessWidget {
                 ElevatedButton(
                   onPressed: () => exit(0),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryColor,
+                    backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 32,

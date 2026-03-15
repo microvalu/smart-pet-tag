@@ -1,10 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
@@ -13,7 +10,9 @@ import 'package:smart_pet_tag/services/auto_sync_service.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
+import 'package:smart_pet_tag/utils/pet_image_utils.dart';
 import 'package:smart_pet_tag/widgets/auto_sync_banner.dart';
+import 'package:smart_pet_tag/widgets/pet_image_picker.dart';
 import 'package:smart_pet_tag/widgets/pet_list_card.dart';
 import 'package:smart_pet_tag/screens/pet_detail_screen.dart';
 
@@ -755,76 +754,6 @@ class _AddPetSheetState extends State<_AddPetSheet> {
     super.dispose();
   }
 
-  Future<void> _pickImage() async {
-    final ImagePicker picker = ImagePicker();
-    final XFile? image = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 800,
-      maxHeight: 800,
-      imageQuality: 85,
-    );
-    if (image != null) setState(() => _selectedImage = image);
-  }
-
-  Future<void> _takePhoto() async {
-    final ImagePicker picker = ImagePicker();
-    final XFile? image = await picker.pickImage(
-      source: ImageSource.camera,
-      maxWidth: 800,
-      maxHeight: 800,
-      imageQuality: 85,
-    );
-    if (image != null) setState(() => _selectedImage = image);
-  }
-
-  void _showImageOptions() {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(
-                Icons.photo_library,
-                color: AppColors.primary,
-              ),
-              title: const Text('Choose from Gallery'),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.camera_alt, color: AppColors.primary),
-              title: const Text('Take Photo'),
-              onTap: () {
-                Navigator.pop(context);
-                _takePhoto();
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<String?> _saveImagePermanently(XFile image, int petId) async {
-    final appDir = await getApplicationDocumentsDirectory();
-    final imagesDir = Directory(p.join(appDir.path, 'pet_images'));
-    if (!await imagesDir.exists()) {
-      await imagesDir.create(recursive: true);
-    }
-    final ext = p.extension(image.name);
-    final extension = ext.isNotEmpty ? ext : p.extension(image.path);
-    final fileName =
-        'pet_${petId}_${DateTime.now().millisecondsSinceEpoch}${extension.isEmpty ? '.jpg' : extension}';
-    final permanentPath = p.join(imagesDir.path, fileName);
-    final bytes = await image.readAsBytes();
-    await File(permanentPath).writeAsBytes(bytes);
-    return permanentPath;
-  }
-
   Future<void> _save() async {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
@@ -850,7 +779,7 @@ class _AddPetSheetState extends State<_AddPetSheet> {
       var savedPet = await widget.storageService.createPet(newPet);
 
       if (_selectedImage != null && savedPet.id != null) {
-        final imagePath = await _saveImagePermanently(
+        final imagePath = await savePetImagePermanently(
           _selectedImage!,
           savedPet.id!,
         );
@@ -888,7 +817,7 @@ class _AddPetSheetState extends State<_AddPetSheet> {
     return Container(
       margin: const EdgeInsets.only(top: 48),
       decoration: const BoxDecoration(
-        color: AppColors.cardColor,
+        color: AppColors.card,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: SingleChildScrollView(
@@ -928,42 +857,9 @@ class _AddPetSheetState extends State<_AddPetSheet> {
             ),
             const SizedBox(height: 24),
             Center(
-              child: GestureDetector(
-                onTap: _showImageOptions,
-                child: Stack(
-                  children: [
-                    CircleAvatar(
-                      radius: 50,
-                      backgroundColor: AppColors.primaryLight,
-                      backgroundImage: _selectedImage != null
-                          ? FileImage(File(_selectedImage!.path))
-                          : null,
-                      child: _selectedImage == null
-                          ? const Icon(
-                              Icons.add_a_photo,
-                              size: 40,
-                              color: AppColors.primary,
-                            )
-                          : null,
-                    ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: const BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.camera_alt,
-                          size: 16,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              child: PetImagePicker(
+                selectedImage: _selectedImage,
+                onImagePicked: (x) => setState(() => _selectedImage = x),
               ),
             ),
             const SizedBox(height: 24),

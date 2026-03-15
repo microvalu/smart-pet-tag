@@ -209,8 +209,9 @@ class BleService {
     final connectedId = _connectedDevice?.remoteId.str;
     return results.where((result) {
       // Hide the currently connected device from scanner
-      if (connectedId != null && result.device.remoteId.str == connectedId)
+      if (connectedId != null && result.device.remoteId.str == connectedId) {
         return false;
+      }
       // Only show devices in range (strong enough signal)
       if (result.rssi < BleConfig.minRssi) return false;
 
@@ -244,6 +245,44 @@ class BleService {
   /// Stops device scanning.
   Future<void> stopScan() async {
     await FlutterBluePlus.stopScan();
+  }
+
+  /// Scans for a pet tag by ID and returns the matching [ScanResult], or the
+  /// first available result as fallback. Returns null if no devices found.
+  /// Stops scanning before returning.
+  Future<ScanResult?> scanForTag(String tagId) async {
+    await startScan();
+
+    List<ScanResult>? scanResults;
+    try {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      scanResults = await scanResultsStream
+          .timeout(const Duration(seconds: 10))
+          .first;
+    } catch (_) {
+      try {
+        await startScan();
+        await Future<void>.delayed(const Duration(seconds: 2));
+        scanResults = await scanResultsStream
+            .timeout(const Duration(seconds: 8))
+            .first;
+      } catch (_) {
+        await stopScan();
+        return null;
+      }
+    }
+
+    await stopScan();
+
+    if (scanResults!.isEmpty) return null;
+
+    try {
+      return scanResults.firstWhere(
+        (r) => r.device.remoteId.str == tagId,
+      );
+    } catch (_) {
+      return scanResults.isNotEmpty ? scanResults.first : null;
+    }
   }
 
   /// Connects to the specified BLE device.
