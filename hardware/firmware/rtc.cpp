@@ -95,14 +95,21 @@ void rtc_set_time(uint16_t year, uint8_t month, uint8_t day,
 }
 
 void rtc_trigger_hour(void) {
-    HourRecord rec;
-    pack_hour_record(&rec);
-    storage_append_hour(&rec);
+    /* Skip storing hours with no IMU data (tag sleeping / no movement).
+     * Counter stays 0 → we forget non-movement hours instead of filling flash. */
+    if (activity.cnt_total > 0) {
+        HourRecord rec;
+        pack_hour_record(&rec);
+        storage_append_hour(&rec);
 
-    DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%d%% W=%d%% R=%d%% steps=%u pos=%u T=%d°C bat=%u\n",
-             rec.year, rec.month, rec.day, rec.hour,
-             rec.sleep_pct, rec.walk_pct, rec.run_pct,
-             rec.steps, rec.pos_changes, rec.temperature, rec.battery);
+        DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%d%% W=%d%% R=%d%% steps=%u pos=%u T=%d°C bat=%u\n",
+                 rec.year, rec.month, rec.day, rec.hour,
+                 rec.sleep_pct, rec.walk_pct, rec.run_pct,
+                 rec.steps, rec.pos_changes, rec.temperature, rec.battery);
+    } else {
+        DBG_VERBOSE("RTC: %04d-%02d-%02d %02d:00  skipped (no IMU data)\n",
+                    rtc.year, rtc.month, rtc.day, rtc.hour);
+    }
 
     clear_counters();
     advance_clock_hour();
