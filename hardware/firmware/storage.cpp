@@ -24,10 +24,18 @@ bool storage_append_hour(const HourRecord *rec) {
         return false;
     }
 
-    file.seek(file.size());
+    uint32_t before = file.size();
+    file.seek(before);
     size_t written = file.write((const uint8_t *)rec, sizeof(HourRecord));
+    uint32_t after = file.size();
     file.close();
 
+    if (written != sizeof(HourRecord)) {
+        DBG_ERROR("Storage: write failed (%u/%u, %lu -> %lu)\n",
+                  (unsigned)written, (unsigned)sizeof(HourRecord),
+                  (unsigned long)before, (unsigned long)after);
+        return false;
+    }
     return (written == sizeof(HourRecord));
 }
 

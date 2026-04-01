@@ -208,6 +208,11 @@ class _PetsListScreenState extends State<PetsListScreen>
 
     if (result != null && mounted) {
       _stopScan();
+      /* Connect while tag is nearby: sends time to ROM firmware (anchor for hourly data). */
+      try {
+        await widget.bleService.connectToDevice(device);
+      } catch (_) {}
+      if (!mounted) return;
       _navigateToPetDetail(result, device);
     }
   }

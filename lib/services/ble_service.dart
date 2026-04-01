@@ -77,6 +77,19 @@ class BleService {
     }
   }
 
+  Future<bool> _syncTimeToTagWithRetry({
+    int attempts = 3,
+    Duration retryDelay = const Duration(milliseconds: 120),
+  }) async {
+    for (var i = 0; i < attempts; i++) {
+      if (await syncTimeToTag()) return true;
+      if (i < attempts - 1) {
+        await Future<void>.delayed(retryDelay);
+      }
+    }
+    return false;
+  }
+
   /// Triggers the ROM tag to send HourRecords via notifications.
   /// Use this for debug "Read from tag" — ROM tags don't support read(), only notify.
   /// Returns true if the sync command was sent. Data arrives via [tagDataDebugStream].
@@ -379,6 +392,12 @@ class BleService {
         }
       }
     }
+
+    /* Phone clock → tag anchor (firmware rtc_record_sync_point). Every connect, including registration. */
+    if (_timeCharacteristic != null) {
+      await Future<void>.delayed(BleConfig.notifySetupDelay);
+      await _syncTimeToTagWithRetry();
+    }
   }
 
   /// Returns cached device name for the given device ID.
@@ -467,6 +486,7 @@ class BleService {
 
     final records = <ActivityHour>[];
     final completer = Completer<List<ActivityHour>>();
+    var receivedEndMarker = false;
 
     StreamSubscription<List<int>>? sub;
     Timer? timeout;
@@ -477,6 +497,7 @@ class BleService {
         _pushHourRecordDebug(value);
 
         if (HourRecordParser.isEndMarkerBytes(value)) {
+          receivedEndMarker = true;
           sub?.cancel();
           timeout?.cancel();
           if (!completer.isCompleted) completer.complete(records);
@@ -514,8 +535,10 @@ class BleService {
 
     final result = await completer.future;
 
-    if (result.isNotEmpty) {
-      await syncTimeToTag();
+    /* Tag waits for 7-byte time ACK after end marker even if flash had
+     * zero records or only zero-activity rows. */
+    if (receivedEndMarker) {
+      await _syncTimeToTagWithRetry();
     }
 
     return result;

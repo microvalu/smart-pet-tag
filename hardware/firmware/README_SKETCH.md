@@ -14,6 +14,20 @@ Between reads →  CPU sleeps (~5 µA vs ~3 mA active)
 No daily grouping. No slot limit. Just a growing list of
 timestamped hourly records until the app syncs and clears them.
 
+## Wall time and hour rollover (single code path)
+
+Hour boundaries and stored rows are driven by **scaled Unix time**, not a separate “test mode” scheduler.
+
+1. **Phone sets the anchor** — On each 7-byte timestamp write (time characteristic), the tag saves calendar time, calls `rtc_record_sync_point()`, and advances `lastRecordedHourIndex` to match the phone’s current UTC hour. The tag also persists the timestamp to `/last_sync.bin` for boot.
+2. **Monotonic wall clock** — After that anchor, tag Unix time is:
+   `sync_unix + (elapsed_real_ms × WALL_TIME_SPEEDUP) / 1000`.
+   - **`WALL_TIME_SPEEDUP = 1`** (default): real time. One new stored hour per real UTC hour (after time has been synced at least once).
+   - **Higher values** (e.g. **3600**): fast bench runs — about **one stored “hour” per `3600 / WALL_TIME_SPEEDUP` real seconds** (3600 ⇒ ~1 real second per tag hour index). Same IMU path: measure → classify → count → close hour → append → clear counters.
+3. **No `TEST_MODE` / `TEST_HOUR_MS`** — Those were removed; use **`WALL_TIME_SPEEDUP`** only to control how fast tag time runs relative to wall time.
+4. **While syncing** — Hourly flash writes are paused while `syncState != SYNC_IDLE` (data transfer + waiting for ACK).
+
+Flutter app behaviour aligned with this: **time sync to the tag** runs after connection (anchor for hourly data) and **after receiving the end marker** during download (so the tag always gets an ACK even when the log is empty).
+
 ## v2.2.0 changes (from v2.1.0)
 
 | Area | Before (v2.1) | After (v2.2) |
@@ -37,7 +51,6 @@ timestamped hourly records until the app syncs and clears them.
 | Advertising | Fixed interval | Fast 100 ms → slow 1 s after 30 s |
 | Sync speed | Read 1 record/cycle | Batch-read 8 records/cycle |
 | Notify delay | 100 ms | 50 ms |
-| TEST_MODE | Hardcoded `true` | Default `false`, override via build flag |
 | Debug print | Every 1 s | Every 2 s |
 
 ## HourRecord v1 (14 bytes)
@@ -77,7 +90,6 @@ App              Tag
  │◀── 14B ───────│  hour record (v1)
  │◀── 14B ───────│  hour record (v1)
  │◀── ...        │  ...
- │◀── 14B ───────│  partial hour
  │◀── (all 0) ──│  end marker (14 zero bytes)
  │── 7B time ───▶│  ACK + clock sync
  │                │  → delete /hours.bin, reset counters, keep going
@@ -110,14 +122,15 @@ Arduino IDE → Adafruit nRF52840 → Upload → 115200 baud.
 ### Production
 
 Set in Arduino IDE via build flags, or edit `config.h`:
-- `TEST_MODE false` (default)
+- `WALL_TIME_SPEEDUP` **1** (default): one stored hour per real UTC hour after time sync
 - `DEBUG_LEVEL DEBUG_LEVEL_NONE`
 
-### Testing
+### Testing / bench
 
-Compile with `-DTEST_MODE=true` or edit `config.h`:
-- Hours fire every 1 second instead of every real hour
-- Full debug output on serial
+**Compressed tag time** — set **`WALL_TIME_SPEEDUP`** (e.g. **3600** in `config.h` or `-DWALL_TIME_SPEEDUP=3600`):
+- After the 7-byte clock sync, scaled unix is `(elapsed_real_ms × WALL_TIME_SPEEDUP) / 1000` past the sync instant. **3600** ≈ one UTC hour index per **1** real second (same firmware path as production).
+
+For verbose serial logging, keep or raise `DEBUG_LEVEL` in `config.h`.
 
 ## Files
 

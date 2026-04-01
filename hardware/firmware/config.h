@@ -80,12 +80,20 @@
 #define BATTERY_MV_SCALE      10           /* 10mV per step */
 #define BATTERY_CRITICAL_MV   2400         /* below this: reduce activity to preserve sync */
 
-/* ── Test / production mode ───────────────────────────────────────── */
-#ifndef TEST_MODE
-#define TEST_MODE         false
+/* ── Wall time scaling ─────────────────────────────────────────────
+ *
+ * After a 7-byte time sync, scaled unix is:
+ *   s_sync_unix + (real_elapsed_ms × WALL_TIME_SPEEDUP) / 1000
+ * WALL_TIME_SPEEDUP = 1  → real time (one stored hour per real UTC hour).
+ * WALL_TIME_SPEEDUP = 3600 → each real second adds 3600 tag-seconds (~1 calendar
+ *   hour index per second) for bench testing — same code path as production.
+ * Real seconds per tag “hour”: 3600 / WALL_TIME_SPEEDUP.
+ *
+ * Build example: -DWALL_TIME_SPEEDUP=3600
+ */
+#ifndef WALL_TIME_SPEEDUP
+#define WALL_TIME_SPEEDUP 1
 #endif
-#define TEST_HOUR_MS      1000UL
-#define REAL_HOUR_MS      3600000UL
 
 /* ── Calendar / RTC ───────────────────────────────────────────────── */
 #define TICK_MS           1000UL
@@ -113,7 +121,7 @@
 #define DEBUG_LEVEL_VERBOSE 4
 
 #ifndef DEBUG_LEVEL
-#define DEBUG_LEVEL DEBUG_LEVEL_INFO
+#define DEBUG_LEVEL DEBUG_LEVEL_VERBOSE
 #endif
 
 /* ── BLE command bytes (written to time characteristic) ───────────── */

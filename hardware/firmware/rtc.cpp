@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <string.h>
 #include "rtc.h"
 #include "config.h"
 #include "globals.h"
@@ -6,6 +7,9 @@
 #include "imu.h"
 #include "power.h"
 #include "debug.h"
+
+/* Monotonic unix: s_sync_unix_sec + (elapsed_ms × WALL_TIME_SPEEDUP) / 1000 */
+static uint32_t s_sync_unix_sec = 0;
 
 /* ── Max hours to backfill per wake (avoid long blocks) ────────────── */
 #define BACKFILL_MAX_HOURS 24
@@ -65,6 +69,29 @@ static void unix_seconds_to_rtc(uint32_t unix_sec, RtcTime *out) {
     out->day = (uint8_t)(days + 1);
 }
 
+static uint32_t rtc_wall_unix_now(void) {
+    if (rtc.year < 2020) return 0;
+    uint32_t elapsed_ms = (uint32_t)(millis() - millisAtSync);
+#if WALL_TIME_SPEEDUP == 1
+    return s_sync_unix_sec + elapsed_ms / 1000UL;
+#else
+    uint64_t add = ((uint64_t)elapsed_ms * (uint64_t)WALL_TIME_SPEEDUP) / 1000ULL;
+    uint64_t sum = (uint64_t)s_sync_unix_sec + add;
+    if (sum > UINT32_MAX) return UINT32_MAX;
+    return (uint32_t)sum;
+#endif
+}
+
+uint32_t rtc_wall_unix_seconds(void) {
+    return rtc_wall_unix_now();
+}
+
+void rtc_record_sync_point(void) {
+    if (rtc.year < 2020) return;
+    millisAtSync = millis();
+    s_sync_unix_sec = rtc_to_unix_seconds(&rtc);
+}
+
 static void advance_clock_hour(void) {
     rtc.hour++;
     if (rtc.hour >= HOURS_PER_DAY) {
@@ -82,10 +109,6 @@ static void advance_clock_hour(void) {
 }
 
 /* ── Pack helper (v1: direct field assignment) ────────────────────── */
-
-static void pack_hour_record(HourRecord *rec) {
-    pack_hour_record_for_hour(rec, rtc.year, rtc.month, rtc.day, rtc.hour, true);
-}
 
 static void pack_hour_record_for_hour(HourRecord *rec,
                                       uint16_t year, uint8_t month, uint8_t day,
@@ -114,6 +137,10 @@ static void pack_hour_record_for_hour(HourRecord *rec,
                            : 0;
     rec->temperature = imu_read_temperature();
     rec->battery     = battery_read_encoded();
+}
+
+static void pack_hour_record(HourRecord *rec) {
+    pack_hour_record_for_hour(rec, rtc.year, rtc.month, rtc.day, rtc.hour, true);
 }
 
 static void clear_counters(void) {
@@ -162,7 +189,15 @@ void rtc_trigger_hour(void) {
 }
 
 void rtc_pack_current_hour(HourRecord *out) {
-    pack_hour_record(out);
+    uint32_t u = rtc_wall_unix_now();
+    if (u == 0u) {
+        pack_hour_record(out);
+        return;
+    }
+    RtcTime ht;
+    unix_seconds_to_rtc(u, &ht);
+    pack_hour_record_for_hour(out, ht.year, ht.month, ht.day, ht.hour,
+                              activity.cnt_total > 0);
 }
 
 void rtc_reset_counters(void) {
@@ -175,47 +210,25 @@ void rtc_set_last_recorded_hour(uint16_t year, uint8_t month, uint8_t day,
     lastRecordedHourIndex = rtc_to_unix_seconds(&t) / 3600UL;
 }
 
-void rtc_check_and_write_hours(void) {
-    uint32_t current_hour_index;
-    uint32_t base_unix;
+/* Hour slot index == unix hour count since epoch (for calendar decode). */
+static uint32_t prod_slot_to_unix(uint32_t slot_hi) {
+    return slot_hi * 3600UL;
+}
 
-    if (TEST_MODE) {
-        /* 1 second = 1 "hour" for testing */
-        base_unix = rtc_to_unix_seconds(&rtc);
-        current_hour_index = (uint32_t)(millis() / TEST_HOUR_MS);
-        if (lastRecordedHourIndex == 0) {
-            lastRecordedHourIndex = current_hour_index;
-            return;
-        }
-    } else {
-        if (syncState != SYNC_IDLE) return;
-        if (rtc.year < 2020) return; /* No valid time until first sync */
-
-        base_unix = rtc_to_unix_seconds(&rtc);
-        uint32_t elapsed_sec =
-            (uint32_t)((millis() - millisAtSync) / 1000UL);
-        uint32_t current_unix = base_unix + elapsed_sec;
-        current_hour_index = current_unix / 3600UL;
-
-        if (lastRecordedHourIndex == 0) {
-            lastRecordedHourIndex = current_hour_index;
-            unix_seconds_to_rtc(current_unix, &rtc);
-            return;
-        }
-    }
-
-    uint32_t from = lastRecordedHourIndex + 1;
-    uint32_t to = current_hour_index;
+/* IMU loop does measure → classify → count. Hour rollover uses scaled wall unix
+ * (`rtc_wall_unix_now`); for each fully completed hour-slot, append one row;
+ * activity applies only to the newest closed slot; backfill slots get zeros. */
+static void flush_completed_hour_slots(uint32_t from, uint32_t to,
+                                       uint32_t (*slot_to_unix)(uint32_t),
+                                       uint32_t *progress_slot) {
     if (from > to) return;
 
-    uint32_t limit = to - from + 1;
+    uint32_t limit = to - from + 1u;
     if (limit > BACKFILL_MAX_HOURS) limit = BACKFILL_MAX_HOURS;
-    to = from + limit - 1;
+    to = from + limit - 1u;
 
     for (uint32_t hi = from; hi <= to; hi++) {
-        uint32_t hour_unix = TEST_MODE
-                                 ? base_unix + (hi - from) * 3600UL
-                                 : hi * 3600UL;
+        uint32_t hour_unix = slot_to_unix(hi);
         RtcTime ht;
         unix_seconds_to_rtc(hour_unix, &ht);
 
@@ -223,7 +236,11 @@ void rtc_check_and_write_hours(void) {
         bool use_activity = (hi == to) && (activity.cnt_total > 0);
         pack_hour_record_for_hour(&rec, ht.year, ht.month, ht.day, ht.hour,
                                   use_activity);
-        storage_append_hour(&rec);
+        if (!storage_append_hour(&rec)) {
+            DBG_ERROR("RTC: storage_append_hour failed for %04u-%02u-%02u %02u:00\n",
+                      rec.year, rec.month, rec.day, rec.hour);
+            return;
+        }
 
         DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%d%% W=%d%% R=%d%% steps=%u "
                  "pos=%u T=%d°C bat=%u%s\n",
@@ -232,14 +249,30 @@ void rtc_check_and_write_hours(void) {
                  rec.steps, rec.pos_changes, rec.temperature, rec.battery,
                  use_activity ? "" : " (backfill)");
 
-        lastRecordedHourIndex = hi;
+        *progress_slot = hi;
         if (use_activity) clear_counters();
     }
+}
 
-    if (!TEST_MODE) {
-        uint32_t elapsed_sec =
-            (uint32_t)((millis() - millisAtSync) / 1000UL);
-        uint32_t current_unix = base_unix + elapsed_sec;
+void rtc_check_and_write_hours(void) {
+    uint32_t current_hour_index;
+
+    if (syncState != SYNC_IDLE) return;
+
+    uint32_t current_unix = rtc_wall_unix_now();
+    if (current_unix == 0) return; /* No valid sync anchor yet */
+
+    current_hour_index = current_unix / 3600UL;
+    if (lastRecordedHourIndex == 0) {
+        lastRecordedHourIndex = current_hour_index;
         unix_seconds_to_rtc(current_unix, &rtc);
+        return;
     }
+
+    uint32_t from = lastRecordedHourIndex + 1;
+    uint32_t to = current_hour_index;
+    flush_completed_hour_slots(from, to, prod_slot_to_unix, &lastRecordedHourIndex);
+
+    current_unix = rtc_wall_unix_now();
+    unix_seconds_to_rtc(current_unix, &rtc);
 }

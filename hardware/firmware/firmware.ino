@@ -2,9 +2,10 @@
  * PET-TRACKER-ROM  v2.2.0
  *
  * Every sample  : measure → classify → count
- * Every hour    : compress → append 14-byte record to flash → clear → next
- * On sync       : send all hours → get timestamp ACK → delete file → continue
- * Between reads : sleep (MCU draws ~5 µA instead of ~3 mA)
+ * Every hour   : close completed hour → append 14 B to flash → clear counters
+ *                (hour cadence: WALL_TIME_SPEEDUP scales wall unix vs real time)
+ * On sync      : send all hours → end marker → timestamp ACK → clear log
+ * Between reads: sleep (MCU draws ~5 µA instead of ~3 mA)
  */
 
 #include "config.h"
@@ -40,6 +41,7 @@ void setup() {
         uint8_t mo, d, h, mi, s;
         if (storage_load_last_sync(&y, &mo, &d, &h, &mi, &s)) {
             rtc_set_time(y, mo, d, h, mi, s);
+            rtc_record_sync_point();
             rtc_set_last_recorded_hour(y, mo, d, h);
             DBG_INFO("RTC: restored from last sync %04d-%02d-%02d %02d:%02d:%02d\n",
                      y, mo, d, h, mi, s);
@@ -48,9 +50,9 @@ void setup() {
 
     ble_init();
 
-    DBG_INFO("Ready [%s]. Test=%s, %d Hz, stored=%d hrs\n",
+    DBG_INFO("Ready [%s]. wall×%lu, %d Hz, stored=%d hrs\n",
              ble_get_device_name(),
-             TEST_MODE ? "ON" : "OFF",
+             (unsigned long)WALL_TIME_SPEEDUP,
              IMU_SAMPLE_RATE_HZ,
              storage_count());
 }
