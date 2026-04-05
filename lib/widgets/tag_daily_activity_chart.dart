@@ -31,19 +31,14 @@ class TagDailyActivityChart extends StatelessWidget {
           maxY: 100,
           barTouchData: BarTouchData(
             enabled: true,
-            touchTooltipData: BarTouchTooltipData(
-              tooltipRoundedRadius: 8,
-              getTooltipItem: (group, groupIndex, rod, rodIndex) {
+            touchTooltipData: AppChart.tooltip(
+              getItem: (group, groupIndex, rod, rodIndex) {
                 final hour = group.x.toInt();
                 if (hour < 0 || hour >= log.hours.length) return null;
                 final slot = log.hours[hour];
                 return BarTooltipItem(
                   'Hr $hour: Sleep ${slot.sleepPercent}% · Walk ${slot.walkPercent}% · Run ${slot.runPercent}%\nTurns: ${slot.turns}',
-                  const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                  ),
+                  AppTextStyles.tooltip,
                 );
               },
             ),
@@ -69,13 +64,7 @@ class TagDailyActivityChart extends StatelessWidget {
                   return SideTitleWidget(
                     axisSide: meta.axisSide,
                     space: 4,
-                    child: Text(
-                      text,
-                      style: const TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 10,
-                      ),
-                    ),
+                    child: Text(text, style: AppTextStyles.axisLabel),
                   );
                 },
               ),
@@ -88,22 +77,13 @@ class TagDailyActivityChart extends StatelessWidget {
                 getTitlesWidget: (value, meta) {
                   return Text(
                     '${value.toInt()}%',
-                    style: const TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 10,
-                    ),
+                    style: AppTextStyles.axisLabel,
                   );
                 },
               ),
             ),
           ),
-          gridData: FlGridData(
-            show: true,
-            drawVerticalLine: false,
-            horizontalInterval: 25,
-            getDrawingHorizontalLine: (value) =>
-                const FlLine(color: AppColors.divider, strokeWidth: 1),
-          ),
+          gridData: AppChart.horizontalGrid(),
           borderData: FlBorderData(show: false),
           barGroups: _buildBarGroups(),
         ),

@@ -10,9 +10,8 @@
 #include "types.h"
 
 extern RtcTime        rtc;
-extern unsigned long  lastTick;
-extern unsigned long  lastHourCheck;
-extern unsigned long  lastImuMillis;
+extern unsigned long  millisAtSync;
+extern uint32_t       lastRecordedHourIndex;
 extern ActivityState  activity;
 
 extern volatile bool         syncRequested;

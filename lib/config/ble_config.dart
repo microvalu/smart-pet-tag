@@ -45,6 +45,10 @@ abstract final class BleConfig {
   /// Delay after enabling notifications before sending commands.
   static const Duration notifySetupDelay = Duration(milliseconds: 200);
 
+  /// Warmup before ROM sync request after connect/time-sync.
+  /// Gives firmware time to roll at least one accelerated hour in test mode.
+  static const Duration romPreSyncDelay = Duration(milliseconds: 1200);
+
   /// Delay after disconnecting to ensure clean state.
   static const Duration disconnectDelay = Duration(milliseconds: 500);
 

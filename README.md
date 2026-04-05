@@ -30,6 +30,15 @@ smart-pet-tag/
 
 Each major directory has its own README.md explaining purpose, structure, usage, and patterns.
 
+### Firmware (`hardware/firmware/`)
+
+Details: **[hardware/firmware/README_SKETCH.md](hardware/firmware/README_SKETCH.md)** (sketch layout, sync protocol, wiring).
+
+Summary of recent behaviour:
+
+- **One hour-rollover implementation** for all builds: wall time = phone anchor + scaled elapsed; **`WALL_TIME_SPEEDUP`** (default `1`) multiplies how fast tag Unix advances (use `3600` for ~one tag “hour” per real second on the bench). Separate **`TEST_MODE` / `TEST_HOUR_MS`** paths were removed.
+- The **Flutter** app sends **7-byte time** after **connect** and after receiving the **sync end marker** so the tag always gets a proper ACK and clock anchor — see `BleService` / sync flow in `lib/services/`.
+
 ## 🔄 Data Flow
 
 ```
@@ -233,4 +242,4 @@ find . -name "*.iml" -delete
 
 ---
 
-**Last Updated:** 2025-01-20
+**Last Updated:** 2026-03-28

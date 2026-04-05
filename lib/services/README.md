@@ -13,6 +13,7 @@ Bluetooth Low Energy communication service.
 - Command sending (SYNC_START, SYNC_STOP)
 - Activity data synchronization
 - Stream-based reactive updates
+- **7-byte timestamp to the tag** after a successful connection (and again after a sync completes when the **end marker** was received), so firmware can anchor scaled wall time and complete the post-sync ACK path — matches **`hardware/firmware/README_SKETCH.md`** (“Wall time and hour rollover”).
 
 **Key Methods:**
 - `startScan()` - Scan for pet tags

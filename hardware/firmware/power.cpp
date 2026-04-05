@@ -28,6 +28,10 @@ void power_idle_until_event(void) {
      * sd_app_evt_wait() puts the CPU into System ON sleep.
      * Any pending interrupt (BLE, GPIO, timer) wakes it instantly.
      * Current draw drops from ~3 mA (active) to ~5 uA (idle).
+     *
+     * When IMU is in low-power cycle mode (pet is still), data-ready
+     * interrupts arrive at 1.25 Hz instead of 25 Hz, so the CPU stays
+     * asleep ~20x longer between wakes.
      */
     uint8_t sd_en = 0;
     sd_softdevice_is_enabled(&sd_en);

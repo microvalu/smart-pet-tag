@@ -53,10 +53,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     _pet = widget.pet;
     _loadData();
     _autoSyncSub = widget.autoSyncService?.events.listen(_onAutoSyncEvent);
-    // Auto-sync when opening pet profile (silent = no banner)
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      widget.autoSyncService?.syncPetNow(_pet, silent: true);
-    });
   }
 
   @override
@@ -231,20 +227,32 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   }
 
   Future<void> _syncPet() async {
-    final result = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute<bool>(
-        builder: (context) => SyncScreen(
-          pet: _pet,
-          device: widget.device,
-          bleService: widget.bleService,
-          storageService: widget.storageService,
-        ),
-      ),
-    );
+    final autoSync = widget.autoSyncService;
+    final wasAutoSyncRunning = autoSync?.isRunning ?? false;
+    if (wasAutoSyncRunning) {
+      autoSync?.stop();
+    }
 
-    if (result == true && mounted) {
-      await _loadData();
+    try {
+      final result = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute<bool>(
+          builder: (context) => SyncScreen(
+            pet: _pet,
+            device: widget.device,
+            bleService: widget.bleService,
+            storageService: widget.storageService,
+          ),
+        ),
+      );
+
+      if (result == true && mounted) {
+        await _loadData();
+      }
+    } finally {
+      if (wasAutoSyncRunning) {
+        autoSync?.start();
+      }
     }
   }
 
@@ -382,8 +390,10 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     DailyGoalCard(
                       goalPercentage: _calculateGoalPercentage(),
                       sleepMinutes: _calculateMinutes((a) => a.sleep + a.rest),
-                      activeMinutes: _calculateMinutes((a) => a.walk + a.run),
+                      walkMinutes: _calculateMinutes((a) => a.walk),
+                      runMinutes: _calculateMinutes((a) => a.run),
                       totalSteps: _totalSteps,
+                      petType: _pet.petType,
                     ),
 
                     // Activity Rhythm Section
@@ -402,6 +412,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                           ? _latestActivities
                           : _todayActivities,
                       height: 180,
+                      petType: _pet.petType,
                     ),
 
                     const SizedBox(height: 80),

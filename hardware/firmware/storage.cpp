@@ -8,12 +8,55 @@
 
 using namespace Adafruit_LittleFS_Namespace;
 
+#define FS_PROBE_PATH "/fs_probe"
+
+static bool s_full_warned = false;
+
+static bool fs_self_test(void) {
+    const uint8_t pattern = 0xA5;
+    uint8_t readback = 0;
+
+    File w(FS_PROBE_PATH, FILE_O_WRITE, InternalFS);
+    if (!w) return false;
+    size_t n = w.write(pattern);
+    w.close();
+    if (n != 1) return false;
+
+    File r(FS_PROBE_PATH, FILE_O_READ, InternalFS);
+    if (!r) return false;
+    int v = r.read();
+    r.close();
+    InternalFS.remove(FS_PROBE_PATH);
+
+    return (v == pattern);
+}
+
 bool storage_init(void) {
     if (!InternalFS.begin()) {
-        DBG_ERROR("Storage: LittleFS init failed\n");
-        return false;
+        DBG_ERROR("Storage: LittleFS mount failed, formatting...\n");
+        InternalFS.format();
+        if (!InternalFS.begin()) {
+            DBG_ERROR("Storage: LittleFS init failed after format\n");
+            return false;
+        }
     }
-    DBG_INFO("Storage: LittleFS ready\n");
+
+    if (!fs_self_test()) {
+        DBG_WARN("Storage: self-test failed, formatting filesystem...\n");
+        InternalFS.format();
+        if (!InternalFS.begin()) {
+            DBG_ERROR("Storage: LittleFS init failed after format\n");
+            return false;
+        }
+        if (!fs_self_test()) {
+            DBG_ERROR("Storage: self-test still fails after format — flash hardware issue?\n");
+            return false;
+        }
+        DBG_INFO("Storage: format + self-test OK\n");
+    } else {
+        DBG_INFO("Storage: LittleFS ready (self-test OK)\n");
+    }
+
     return true;
 }
 
@@ -24,11 +67,32 @@ bool storage_append_hour(const HourRecord *rec) {
         return false;
     }
 
-    file.seek(file.size());
+    uint32_t before = file.size();
+    uint32_t max_bytes = (uint32_t)STORAGE_MAX_RECORDS * sizeof(HourRecord);
+    if (before + sizeof(HourRecord) > max_bytes) {
+        file.close();
+        if (!s_full_warned) {
+            DBG_WARN("Storage: full (%u records) — sync to free space\n",
+                     (unsigned)(before / sizeof(HourRecord)));
+            s_full_warned = true;
+        }
+        return false;
+    }
+
     size_t written = file.write((const uint8_t *)rec, sizeof(HourRecord));
     file.close();
 
-    return (written == sizeof(HourRecord));
+    if (written != sizeof(HourRecord)) {
+        DBG_ERROR("Storage: write failed (%u/%u, size %lu)\n",
+                  (unsigned)written, (unsigned)sizeof(HourRecord),
+                  (unsigned long)before);
+        return false;
+    }
+
+    DBG_INFO("Storage: appended %uB (size %lu -> %lu)\n",
+             (unsigned)sizeof(HourRecord),
+             (unsigned long)before, (unsigned long)(before + written));
+    return true;
 }
 
 int storage_send_all(void) {
@@ -75,6 +139,7 @@ int storage_count(void) {
 
 void storage_clear(void) {
     InternalFS.remove(HOUR_LOG_PATH);
+    s_full_warned = false;
     DBG_INFO("Storage: cleared\n");
 }
 
@@ -116,7 +181,6 @@ bool storage_load_last_sync(uint16_t *year, uint8_t *month, uint8_t *day,
     *minute = buf[5];
     *second = buf[6];
 
-    /* Sanity: year 2020–2100, month 1–12, day 1–31 */
     if (*year < 2020 || *year > 2100) return false;
     if (*month < 1 || *month > 12) return false;
     if (*day < 1 || *day > 31) return false;

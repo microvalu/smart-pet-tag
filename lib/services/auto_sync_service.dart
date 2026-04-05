@@ -319,7 +319,12 @@ class AutoSyncService {
         status: 'completed',
       );
 
-      _lastSyncByTag[pet.tagId] = DateTime.now();
+      // Only apply cooldown when data was actually received.
+      // If 0 records were synced (common right after fresh clock anchor),
+      // allow a future attempt once data accumulates.
+      if (records.isNotEmpty) {
+        _lastSyncByTag[pet.tagId] = DateTime.now();
+      }
 
       _eventController.add(
         AutoSyncEvent(

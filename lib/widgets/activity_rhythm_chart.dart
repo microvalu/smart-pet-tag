@@ -1,344 +1,288 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 
-/// Area chart showing activity rhythm throughout the day.
-///
-/// Displays active % (walk+run) over 24h. Tooltip shows steps when available.
-class ActivityRhythmChart extends StatelessWidget {
+enum ActivityFilter { steps, walk, run, sleep }
+
+typedef ActivityMeta = ({String label, IconData icon, Color color});
+
+Map<ActivityFilter, ActivityMeta> getActivityMeta(String? petType) {
+  final walkIcon = petType == 'cat' ? MdiIcons.cat : MdiIcons.dogSide;
+  return {
+    ActivityFilter.sleep: (
+      label: 'Sleep',
+      icon: Icons.nightlight_round,
+      color: AppColors.activitySleep,
+    ),
+    ActivityFilter.walk: (
+      label: 'Walk',
+      icon: walkIcon,
+      color: AppColors.activityWalk,
+    ),
+    ActivityFilter.run: (
+      label: 'Run',
+      icon: Icons.bolt,
+      color: AppColors.activityRun,
+    ),
+    ActivityFilter.steps: (
+      label: 'Steps',
+      icon: Icons.pets,
+      color: AppColors.activitySteps,
+    ),
+  };
+}
+
+class ActivityRhythmChart extends StatefulWidget {
   final List<ActivityHour> hourlyData;
+  final String? petType;
   final double height;
   final bool showLabels;
-  final VoidCallback? onHistoryTap;
 
   const ActivityRhythmChart({
     required this.hourlyData,
     super.key,
-    this.height = 180,
+    this.petType,
+    this.height = 220,
     this.showLabels = true,
-    this.onHistoryTap,
   });
 
   @override
+  State<ActivityRhythmChart> createState() => _ActivityRhythmChartState();
+}
+
+class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
+  ActivityFilter _selected = ActivityFilter.steps;
+
+  @override
   Widget build(BuildContext context) {
-    if (hourlyData.isEmpty) {
-      return _buildEmptyState();
-    }
+    if (widget.hourlyData.isEmpty) return _buildEmptyState();
+
+    final meta = getActivityMeta(widget.petType);
 
     return Container(
-      height: height,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       decoration: AppDecorations.card,
-      child: LineChart(
-        LineChartData(
-          gridData: FlGridData(
-            show: true,
-            drawVerticalLine: false,
-            horizontalInterval: 25,
-            getDrawingHorizontalLine: (value) =>
-                const FlLine(color: AppColors.divider, strokeWidth: 1),
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildFilterRow(meta),
+          const SizedBox(height: 10),
+          SizedBox(height: widget.height - 56, child: _buildBarChart(meta)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterRow(Map<ActivityFilter, ActivityMeta> meta) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: ActivityFilter.values.map((a) {
+        final m = meta[a]!;
+        final active = _selected == a;
+        final color = active ? m.color : AppColors.textMuted;
+        return GestureDetector(
+          onTap: () => setState(() => _selected = a),
+          child: AnimatedContainer(
+            duration: UiConfig.animationFast,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: AppDecorations.chip(color: m.color, active: active),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(m.icon, size: 14, color: color),
+                const SizedBox(width: 4),
+                Text(
+                  m.label,
+                  style: AppTextStyles.chipLabel.copyWith(color: color),
+                ),
+              ],
+            ),
           ),
-          titlesData: FlTitlesData(
-            leftTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-            rightTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-            topTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-            bottomTitles: showLabels
-                ? AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 28,
-                      interval: 6,
-                      getTitlesWidget: (value, meta) {
-                        final hour = value.toInt();
-                        final text = _formatHourLabel(hour, short: true);
-                        return SideTitleWidget(
-                          axisSide: meta.axisSide,
-                          space: 6,
-                          child: SizedBox(
-                            width: 32,
-                            child: Center(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  text,
-                                  style: const TextStyle(
-                                    color: AppColors.textMuted,
-                                    fontSize: 10,
-                                  ),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  )
-                : const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          ),
-          borderData: FlBorderData(show: false),
-          minX: 0,
-          maxX: 23,
-          minY: 0,
-          maxY: 100,
-          lineBarsData: [
-            // Total activity line (combined)
-            LineChartBarData(
-              spots: _buildActivitySpots(),
-              isCurved: true,
-              curveSmoothness: 0.3,
-              color: AppColors.chartLine,
-              barWidth: 2,
-              isStrokeCapRound: true,
-              dotData: const FlDotData(show: false),
-              belowBarData: BarAreaData(show: true, color: AppColors.chartFill),
-            ),
-          ],
-          lineTouchData: LineTouchData(
-            enabled: true,
-            touchTooltipData: LineTouchTooltipData(
-              tooltipBorder: const BorderSide(color: AppColors.divider),
-              tooltipRoundedRadius: 8,
-              getTooltipItems: (spots) {
-                return spots.asMap().entries.map((entry) {
-                  final spot = entry.value;
-                  final hour = spot.x.toInt();
-                  final stepsStr = _stepsForHour(hour);
-                  final text = stepsStr != null
-                      ? '${spot.y.toInt()}% active, $stepsStr steps'
-                      : '${spot.y.toInt()}% active';
-                  return LineTooltipItem(
-                    text,
-                    const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  );
-                }).toList();
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildBarChart(Map<ActivityFilter, ActivityMeta> meta) {
+    final selectedMeta = meta[_selected]!;
+    final isSteps = _selected == ActivityFilter.steps;
+    final maxY = isSteps ? _maxSteps() : 100.0;
+    final interval = isSteps ? _stepsInterval(maxY) : 25.0;
+
+    final groups = <BarChartGroupData>[];
+    for (int h = 0; h < 24; h++) {
+      groups.add(_barGroup(h, selectedMeta.color, isSteps));
+    }
+
+    return BarChart(
+      BarChartData(
+        alignment: BarChartAlignment.spaceAround,
+        maxY: maxY,
+        barGroups: groups,
+        gridData: AppChart.horizontalGrid(interval: interval),
+        borderData: FlBorderData(show: false),
+        titlesData: FlTitlesData(
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: isSteps ? 36 : 28,
+              interval: interval,
+              getTitlesWidget: (value, _) {
+                if (value == 0 || value == maxY) return const SizedBox.shrink();
+                final label = isSteps
+                    ? '${value.toInt()}'
+                    : '${value.toInt()}%';
+                return Text(label, style: AppTextStyles.axisLabel);
               },
             ),
+          ),
+          rightTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          topTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          bottomTitles: widget.showLabels
+              ? AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 22,
+                    getTitlesWidget: (value, titleMeta) {
+                      final h = value.toInt();
+                      if (h % 3 != 0) return const SizedBox.shrink();
+                      return SideTitleWidget(
+                        axisSide: titleMeta.axisSide,
+                        space: 4,
+                        child: Text(
+                          _formatHour(h),
+                          style: AppTextStyles.axisLabel,
+                        ),
+                      );
+                    },
+                  ),
+                )
+              : const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+        ),
+        barTouchData: BarTouchData(
+          enabled: true,
+          touchTooltipData: AppChart.tooltip(
+            getItem: (group, groupIndex, rod, rodIndex) {
+              final h = group.x;
+              final data = _dataForHour(h);
+              if (data == null) return null;
+              final val = _valueForActivity(data);
+              final label = isSteps
+                  ? '${val.toInt()} steps'
+                  : '${selectedMeta.label} ${val.round()}%';
+              return BarTooltipItem(
+                '${_formatHourFull(h)}  $label',
+                AppTextStyles.tooltip,
+              );
+            },
           ),
         ),
       ),
     );
   }
 
-  /// Short format for x-axis: "12a", "6a", "12p", "6p" to fit in tight space.
-  static String _formatHourLabel(int hour, {bool short = false}) {
-    if (hour == 0) return short ? '12a' : '12am';
-    if (hour == 12) return short ? '12p' : '12pm';
-    if (hour < 12) return short ? '${hour}a' : '${hour}am';
-    return short ? '${hour - 12}p' : '${hour - 12}pm';
+  double _valueForActivity(ActivityHour data) {
+    switch (_selected) {
+      case ActivityFilter.sleep:
+        return (data.sleep + data.rest) * 100;
+      case ActivityFilter.walk:
+        return data.walk * 100;
+      case ActivityFilter.run:
+        return data.run * 100;
+      case ActivityFilter.steps:
+        return (data.steps ?? 0).toDouble();
+    }
   }
 
-  String? _stepsForHour(int hour) {
-    for (final activity in hourlyData) {
-      if (activity.dateTime.hour == hour &&
-          activity.steps != null &&
-          activity.steps! > 0) {
-        return '${activity.steps}';
-      }
+  double _maxSteps() {
+    double peak = 0;
+    for (final a in widget.hourlyData) {
+      peak = math.max(peak, (a.steps ?? 0).toDouble());
+    }
+    if (peak <= 0) return 100;
+    return (peak * 1.2).ceilToDouble();
+  }
+
+  double _stepsInterval(double maxY) {
+    if (maxY <= 100) return 25;
+    if (maxY <= 500) return 100;
+    if (maxY <= 2000) return 500;
+    return 1000;
+  }
+
+  BarChartGroupData _barGroup(int hour, Color color, bool isSteps) {
+    final data = _dataForHour(hour);
+    final val = data != null ? _valueForActivity(data) : 0.0;
+
+    return BarChartGroupData(
+      x: hour,
+      barRods: [
+        BarChartRodData(
+          toY: val,
+          width: 7,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+          color: val > 0 ? color : Colors.transparent,
+        ),
+      ],
+    );
+  }
+
+  ActivityHour? _dataForHour(int hour) {
+    for (final a in widget.hourlyData) {
+      if (a.dateTime.hour == hour) return a;
     }
     return null;
   }
 
-  List<FlSpot> _buildActivitySpots() {
-    final Map<int, double> hourlyActivity = {};
+  static String _formatHour(int h) {
+    if (h == 0) return '12a';
+    if (h == 12) return '12p';
+    if (h < 12) return '${h}a';
+    return '${h - 12}p';
+  }
 
-    for (final activity in hourlyData) {
-      final hour = activity.dateTime.hour;
-      final activePercent = (activity.walk + activity.run) * 100;
-      hourlyActivity[hour] = activePercent.clamp(0, 100);
-    }
-
-    final spots = <FlSpot>[];
-    for (int i = 0; i < 24; i++) {
-      spots.add(FlSpot(i.toDouble(), hourlyActivity[i] ?? 0));
-    }
-
-    return spots;
+  static String _formatHourFull(int h) {
+    if (h == 0) return '12 AM';
+    if (h == 12) return '12 PM';
+    if (h < 12) return '$h AM';
+    return '${h - 12} PM';
   }
 
   Widget _buildEmptyState() {
     return Container(
-      height: height,
+      height: widget.height,
       decoration: AppDecorations.card,
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.show_chart,
+              Icons.bar_chart_rounded,
               size: 40,
-              color: AppColors.textMuted.withOpacity(0.5),
+              color: AppColors.textMuted.withValues(alpha: 0.5),
             ),
             const SizedBox(height: 8),
             const Text(
               'No activity data yet',
               style: TextStyle(color: AppColors.textMuted, fontSize: 14),
             ),
+            const SizedBox(height: 4),
+            const Text(
+              'Sync your tag to see activity',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+            ),
           ],
         ),
       ),
     );
-  }
-}
-
-/// Stacked area chart for detailed activity breakdown.
-class StackedActivityChart extends StatelessWidget {
-  final List<ActivityHour> hourlyData;
-  final double height;
-
-  const StackedActivityChart({
-    required this.hourlyData,
-    super.key,
-    this.height = 200,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (hourlyData.isEmpty) {
-      return Container(
-        height: height,
-        decoration: AppDecorations.card,
-        child: const Center(
-          child: Text(
-            'No activity data available',
-            style: TextStyle(color: AppColors.textMuted),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      height: height,
-      padding: const EdgeInsets.all(16),
-      decoration: AppDecorations.card,
-      child: LineChart(
-        LineChartData(
-          gridData: FlGridData(
-            show: true,
-            drawVerticalLine: false,
-            horizontalInterval: 20,
-            getDrawingHorizontalLine: (value) =>
-                const FlLine(color: AppColors.divider, strokeWidth: 1),
-          ),
-          titlesData: FlTitlesData(
-            leftTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 40,
-                interval: 20,
-                getTitlesWidget: (value, meta) {
-                  return Text(
-                    '${value.toInt()}%',
-                    style: const TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 10,
-                    ),
-                  );
-                },
-              ),
-            ),
-            rightTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-            topTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 28,
-                interval: 6,
-                getTitlesWidget: (value, meta) {
-                  final hour = value.toInt();
-                  final text = ActivityRhythmChart._formatHourLabel(
-                    hour,
-                    short: true,
-                  );
-                  return SideTitleWidget(
-                    axisSide: meta.axisSide,
-                    space: 6,
-                    child: SizedBox(
-                      width: 32,
-                      child: Center(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            text,
-                            style: const TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 10,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-          borderData: FlBorderData(show: false),
-          minX: 0,
-          maxX: 23,
-          minY: 0,
-          maxY: 100,
-          lineBarsData: [
-            _buildLineBar(_buildSleepSpots(), AppColors.activityRest),
-            _buildLineBar(_buildActiveSpots(), AppColors.activityPlay),
-          ],
-        ),
-      ),
-    );
-  }
-
-  LineChartBarData _buildLineBar(List<FlSpot> spots, Color color) {
-    return LineChartBarData(
-      spots: spots,
-      isCurved: true,
-      curveSmoothness: 0.3,
-      color: color,
-      barWidth: 2,
-      isStrokeCapRound: true,
-      dotData: const FlDotData(show: false),
-      belowBarData: BarAreaData(show: true, color: color.withOpacity(0.2)),
-    );
-  }
-
-  List<FlSpot> _buildSleepSpots() {
-    final Map<int, double> data = {};
-    for (final activity in this.hourlyData) {
-      final hour = activity.dateTime.hour;
-      data[hour] = (activity.sleep + activity.rest) * 100;
-    }
-    return _buildSpots(data);
-  }
-
-  List<FlSpot> _buildActiveSpots() {
-    final Map<int, double> data = {};
-    for (final activity in this.hourlyData) {
-      final hour = activity.dateTime.hour;
-      data[hour] = (activity.walk + activity.run) * 100;
-    }
-    return _buildSpots(data);
-  }
-
-  List<FlSpot> _buildSpots(Map<int, double> data) {
-    final spots = <FlSpot>[];
-    for (int i = 0; i < 24; i++) {
-      spots.add(FlSpot(i.toDouble(), data[i] ?? 0));
-    }
-    return spots;
   }
 }

@@ -68,9 +68,10 @@
 #define SLEEP_SAMPLE_CNT  50
 
 /* ── Step detection (windowed peak, dynamic threshold) ────────────── */
-#define STEP_WINDOW_SAMPLES   IMU_SAMPLE_RATE_HZ          /* 1-second sliding window (25 samples @ 25 Hz) */
-#define STEP_MAX_RATE_HZ      12                           /* biomechanical ceiling (fast quadruped gallop) */
-#define STEP_MIN_SAMPLES      (IMU_SAMPLE_RATE_HZ / STEP_MAX_RATE_HZ)  /* debounce: 2 samples @ 25 Hz */
+#define STEP_WINDOW_SAMPLES   (IMU_SAMPLE_RATE_HZ * 2)    /* 2-second sliding window for stable amplitude */
+#define STEP_MAX_RATE_HZ      6                            /* walk ~3Hz, trot ~5Hz, capped at 6Hz */
+#define STEP_MIN_SAMPLES      (IMU_SAMPLE_RATE_HZ / STEP_MAX_RATE_HZ)  /* debounce: 4 samples @ 25 Hz (160ms) */
+#define STEP_AMP_GATE         0.5f                         /* min peak-to-peak g in window to count steps */
 
 /* ── Temperature sentinel ────────────────────────────────────────── */
 #define IMU_TEMP_ERROR        (-128)         /* returned on I2C read failure */
@@ -80,12 +81,32 @@
 #define BATTERY_MV_SCALE      10           /* 10mV per step */
 #define BATTERY_CRITICAL_MV   2400         /* below this: reduce activity to preserve sync */
 
-/* ── Test / production mode ───────────────────────────────────────── */
-#ifndef TEST_MODE
-#define TEST_MODE         false
+/* ── Wall time scaling ─────────────────────────────────────────────
+ *
+ * After a 7-byte time sync, scaled unix is:
+ *   s_sync_unix + (real_elapsed_ms × WALL_TIME_SPEEDUP) / 1000
+ * WALL_TIME_SPEEDUP = 1  → real time (one stored hour per real UTC hour).
+ * WALL_TIME_SPEEDUP = 3600 → each real second adds 3600 tag-seconds (~1 calendar
+ *   hour index per second) for bench testing — same code path as production.
+ * Real seconds per tag “hour”: 3600 / WALL_TIME_SPEEDUP.
+ *
+ * Build example: -DWALL_TIME_SPEEDUP=3600
+ */
+#ifndef WALL_TIME_SPEEDUP
+#define WALL_TIME_SPEEDUP 1
 #endif
-#define TEST_HOUR_MS      1000UL
-#define REAL_HOUR_MS      3600000UL
+
+/* ── Storage rollover bucket (tag-seconds) ───────────────────────────
+ *
+ * One record is persisted each time elapsed tag-time crosses this bucket.
+ * - 3600 => hourly buckets (production default semantics)
+ * - 60   => minute buckets (useful for fast bench verification)
+ *
+ * Real seconds per persisted record ≈ STORE_BUCKET_SECONDS / WALL_TIME_SPEEDUP.
+ */
+#ifndef STORE_BUCKET_SECONDS
+#define STORE_BUCKET_SECONDS 3600UL
+#endif
 
 /* ── Calendar / RTC ───────────────────────────────────────────────── */
 #define TICK_MS           1000UL
@@ -105,6 +126,10 @@
 #define POWER_IMU_USE_INTERRUPT  true       /* wake MCU on MPU data-ready */
 #define POWER_DC_DC_ENABLE       true       /* enable nRF52 DC-DC converter */
 
+/* ── IMU low-power (stillness detection) ─────────────────────────── */
+#define IMU_STILL_ENTER_MS       30000UL   /* 30s of continuous stillness → cycle mode */
+#define IMU_LP_WAKE_CTRL         0         /* cycle-mode wake freq: 0=1.25Hz 1=5Hz 2=20Hz 3=40Hz */
+
 /* ── Debug ────────────────────────────────────────────────────────── */
 #define DEBUG_LEVEL_NONE    0
 #define DEBUG_LEVEL_ERROR   1
@@ -113,7 +138,7 @@
 #define DEBUG_LEVEL_VERBOSE 4
 
 #ifndef DEBUG_LEVEL
-#define DEBUG_LEVEL DEBUG_LEVEL_INFO
+#define DEBUG_LEVEL DEBUG_LEVEL_VERBOSE
 #endif
 
 /* ── BLE command bytes (written to time characteristic) ───────────── */
@@ -128,5 +153,6 @@
 #define HOUR_LOG_PATH        "/hours.bin"
 #define LAST_SYNC_PATH       "/last_sync.bin"   /* 7 bytes: year(2) month day hour min sec */
 #define STORAGE_BATCH_SIZE   8             /* records per flash read during sync */
+#define STORAGE_MAX_RECORDS  1750          /* capacity cap: ~74 days @ 1 rec/hr; 24.5 KB of 28 KB flash */
 
 #endif /* CONFIG_H */

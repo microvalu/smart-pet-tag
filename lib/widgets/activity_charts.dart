@@ -169,7 +169,14 @@ class HourlyBarChart extends StatelessWidget {
         maxY: 100,
         barTouchData: BarTouchData(
           enabled: true,
-          touchTooltipData: BarTouchTooltipData(tooltipRoundedRadius: 8),
+          touchTooltipData: AppChart.tooltip(
+            getItem: (group, groupIndex, rod, rodIndex) {
+              return BarTooltipItem(
+                '${rod.toY.round()}%',
+                AppTextStyles.tooltip,
+              );
+            },
+          ),
         ),
         titlesData: FlTitlesData(
           show: true,
@@ -228,14 +235,7 @@ class HourlyBarChart extends StatelessWidget {
             ),
           ),
         ),
-        gridData: FlGridData(
-          show: true,
-          drawVerticalLine: false,
-          horizontalInterval: 25,
-          getDrawingHorizontalLine: (value) {
-            return const FlLine(color: AppColors.divider, strokeWidth: 1);
-          },
-        ),
+        gridData: AppChart.horizontalGrid(),
         borderData: FlBorderData(show: false),
         barGroups: _buildBarGroups(),
       ),

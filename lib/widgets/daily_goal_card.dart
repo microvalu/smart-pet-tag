@@ -1,33 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
+import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
 
-/// Card showing daily activity goal and breakdown.
-///
-/// Aligned with firmware v2.2 data foundation: Sleep, Active (walk+run),
-/// and Steps as headline metric.
 class DailyGoalCard extends StatelessWidget {
   final int goalPercentage;
   final int sleepMinutes;
-  final int activeMinutes;
+  final int walkMinutes;
+  final int runMinutes;
   final int? totalSteps;
+  final String? petType;
 
   const DailyGoalCard({
     required this.goalPercentage,
     required this.sleepMinutes,
-    required this.activeMinutes,
+    required this.walkMinutes,
+    required this.runMinutes,
     this.totalSteps,
+    this.petType,
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
+    final meta = getActivityMeta(petType);
+    final sleepM = meta[ActivityFilter.sleep]!;
+    final walkM = meta[ActivityFilter.walk]!;
+    final runM = meta[ActivityFilter.run]!;
+    final stepsM = meta[ActivityFilter.steps]!;
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: AppDecorations.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Daily Goal header with pulse icon
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -52,12 +58,11 @@ class DailyGoalCard extends StatelessWidget {
                   ),
                 ],
               ),
-              // Activity pulse icon
               Container(
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(
-                  color: AppColors.ring.withOpacity(0.1),
+                  color: AppColors.ring.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                   border: Border.all(color: AppColors.ring, width: 2),
                 ),
@@ -74,31 +79,36 @@ class DailyGoalCard extends StatelessWidget {
           const Divider(color: AppColors.divider),
           const SizedBox(height: 16),
 
-          // Activity breakdown: Sleep, Active, Steps
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _ActivityItem(
-                icon: Icons.nightlight_round,
-                iconColor: AppColors.activityRest,
-                label: 'Sleep',
-                value: '${sleepMinutes}m',
-              ),
-              _ActivityItem(
-                icon: Icons.bolt,
-                iconColor: AppColors.activityActive,
-                label: 'Active',
-                value: '${activeMinutes}m',
-              ),
-              _ActivityItem(
-                icon: Icons.pets,
-                iconColor: AppColors.activityPlay,
-                label: 'Steps',
+                icon: stepsM.icon,
+                iconColor: stepsM.color,
+                label: stepsM.label,
                 value: totalSteps != null
                     ? (totalSteps! >= 1000
                           ? '${(totalSteps! / 1000).toStringAsFixed(1)}k'
-                          : '${totalSteps}')
+                          : '$totalSteps')
                     : '—',
+              ),
+              _ActivityItem(
+                icon: walkM.icon,
+                iconColor: walkM.color,
+                label: walkM.label,
+                value: '${walkMinutes}m',
+              ),
+              _ActivityItem(
+                icon: runM.icon,
+                iconColor: runM.color,
+                label: runM.label,
+                value: '${runMinutes}m',
+              ),
+              _ActivityItem(
+                icon: sleepM.icon,
+                iconColor: sleepM.color,
+                label: sleepM.label,
+                value: '${sleepMinutes}m',
               ),
             ],
           ),
@@ -126,24 +136,24 @@ class _ActivityItem extends StatelessWidget {
     return Column(
       children: [
         Container(
-          width: 48,
-          height: 48,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
-            color: iconColor.withOpacity(0.1),
+            color: iconColor.withValues(alpha: 0.1),
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, color: iconColor, size: 24),
+          child: Icon(icon, color: iconColor, size: 22),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Text(
           label,
-          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 2),
         Text(
           value,
           style: const TextStyle(
-            fontSize: 16,
+            fontSize: 15,
             fontWeight: FontWeight.bold,
             color: AppColors.textPrimary,
           ),

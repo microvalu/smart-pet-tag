@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <string.h>
 #include <bluefruit.h>
 #include "ble_handler.h"
 #include "config.h"
@@ -88,9 +89,17 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
         /* Persist so RTC starts correctly after power cycle */
         storage_save_last_sync(year, month, day, hour, minute, second);
 
+        /* Wall time = s_sync_unix_sec + scaled elapsed (see rtc_record_sync_point) */
+        rtc_record_sync_point();
+
+        /* Always re-seed hour cursor to match the new wall-clock anchor.
+         * If we don't, a sped-up lastRecordedHourIndex from WALL_TIME_SPEEDUP
+         * ends up ahead of the freshly-reset wall clock → no hours close. */
+        rtc_set_last_recorded_hour(year, month, day, hour);
+
         if (syncState == SYNC_WAIT_ACK) {
             storage_clear();
-            rtc_reset_counters();
+            rtc_set_last_recorded_hour(year, month, day, hour);
             syncState = SYNC_IDLE;
             DBG_INFO("Sync: ACK, memory cleared, continuing\n");
         }
@@ -166,12 +175,17 @@ void ble_execute_sync(void) {
 
     DBG_INFO("Sync: sending...\n");
 
+    /* Flush any completed hours that the main loop hasn't written yet. */
+    rtc_check_and_write_hours();
+
     int sent = storage_send_all();
 
-    HourRecord partial;
-    rtc_pack_current_hour(&partial);
-    if (Bluefruit.connected() && partial.steps != 0) {
-        dataChar.notify(&partial, sizeof(partial));
+    /* Send current in-progress hour so the app always has fresh data,
+     * even if no full hour has closed yet. Counters are NOT reset. */
+    if (activity.cnt_total > 0 && Bluefruit.connected()) {
+        HourRecord current;
+        rtc_pack_current_hour(&current);
+        dataChar.notify(&current, sizeof(current));
         sent++;
         delay(SYNC_NOTIFY_DELAY_MS);
     }

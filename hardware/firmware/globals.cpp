@@ -1,9 +1,8 @@
 #include "globals.h"
 
-RtcTime       rtc           = { 0, 1, 1, 0, 0, 0 };
-unsigned long lastTick      = 0;
-unsigned long lastHourCheck = 0;
-unsigned long lastImuMillis = 0;
+RtcTime       rtc                   = { 0, 1, 1, 0, 0, 0 };
+unsigned long millisAtSync          = 0;
+uint32_t      lastRecordedHourIndex = 0;
 
 ActivityState activity = {
     .gravity_avg         = 1.0f,

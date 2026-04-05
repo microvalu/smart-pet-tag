@@ -5,7 +5,6 @@ import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/widgets/activity_charts.dart';
 import 'package:smart_pet_tag/widgets/date_navigator.dart';
-import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
 
 class ActivityDashboard extends StatefulWidget {
   final Pet pet;
@@ -254,10 +253,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                       ],
                                     ),
                                   )
-                                : StackedActivityChart(
-                                    hourlyData: _activities,
-                                    height: 200,
-                                  ),
+                                : HourlyBarChart(activities: _activities),
                           ),
                         ],
                       ),
