@@ -49,9 +49,10 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
       vsync: this,
       duration: const Duration(milliseconds: 1800),
     )..repeat(reverse: true);
-    _pulse = Tween<double>(begin: 0.92, end: 1.0).animate(
-      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
-    );
+    _pulse = Tween<double>(
+      begin: 0.92,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut));
     _spinCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
@@ -168,9 +169,11 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
     } else {
       final full = records.length - 1;
       final mins = DateTime.now().minute;
-      _setStatus(full == 0
-          ? 'Synced $mins min of current hour'
-          : 'Synced $full hr${full > 1 ? 's' : ''} + $mins min');
+      _setStatus(
+        full == 0
+            ? 'Synced $mins min of current hour'
+            : 'Synced $full hr${full > 1 ? 's' : ''} + $mins min',
+      );
     }
 
     await _logSync(true);
@@ -183,9 +186,9 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
     int count = 0;
     await Future<void>.delayed(const Duration(milliseconds: 300));
 
-    _syncSub = widget.bleService
-        .syncActivityData(widget.pet.id!)
-        .listen((a) async {
+    _syncSub = widget.bleService.syncActivityData(widget.pet.id!).listen((
+      a,
+    ) async {
       await widget.storageService.saveActivityData(a);
       if (!mounted) return;
       setState(() {
@@ -251,7 +254,9 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
     _syncSub?.cancel();
     await widget.bleService.stopSync();
     await widget.bleService.disconnect();
-    setState(() => _progress = SyncProgress.cancelled(startTime: _progress.startTime));
+    setState(
+      () => _progress = SyncProgress.cancelled(startTime: _progress.startTime),
+    );
     await _logSync(false);
     if (mounted) Navigator.pop(context, false);
   }
@@ -297,7 +302,11 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
               shape: BoxShape.circle,
               color: AppColors.primaryLight.withValues(alpha: 0.5),
             ),
-            child: const Icon(Icons.pets_rounded, size: 44, color: AppColors.primary),
+            child: const Icon(
+              Icons.pets_rounded,
+              size: 44,
+              color: AppColors.primary,
+            ),
           ),
           const SizedBox(height: UiConfig.paddingLarge),
           Text('Ready to sync', style: AppTextStyles.heading2),
@@ -351,8 +360,10 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
               ),
             ),
             const Spacer(flex: 3),
-            if (_progress.isInProgress) _actionButton('Cancel', AppColors.textSecondary, _cancel),
-            if (_progress.hasError) _actionButton('Try Again', AppColors.primary, _startSync),
+            if (_progress.isInProgress)
+              _actionButton('Cancel', AppColors.textSecondary, _cancel),
+            if (_progress.hasError)
+              _actionButton('Try Again', AppColors.primary, _startSync),
             const SizedBox(height: UiConfig.paddingLarge),
           ],
         ),
@@ -373,14 +384,20 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            connected ? Icons.bluetooth_connected_rounded : Icons.bluetooth_searching_rounded,
+            connected
+                ? Icons.bluetooth_connected_rounded
+                : Icons.bluetooth_searching_rounded,
             size: 14,
             color: color,
           ),
           const SizedBox(width: 6),
           Text(
             connected ? 'Connected' : 'Searching…',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: color),
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: color,
+            ),
           ),
         ],
       ),
@@ -397,7 +414,13 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
   Widget _connectingVisual() {
     return ScaleTransition(
       scale: _pulse,
-      child: _circle(88, AppColors.primaryLight, Icons.bluetooth_searching_rounded, 36, AppColors.primary),
+      child: _circle(
+        88,
+        AppColors.primaryLight,
+        Icons.bluetooth_searching_rounded,
+        36,
+        AppColors.primary,
+      ),
     );
   }
 
@@ -408,7 +431,10 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
       child: AnimatedBuilder(
         animation: _spinCtrl,
         builder: (_, child) => CustomPaint(
-          painter: _ArcPainter(progress: _spinCtrl.value, color: AppColors.primary),
+          painter: _ArcPainter(
+            progress: _spinCtrl.value,
+            color: AppColors.primary,
+          ),
           child: child,
         ),
         child: Center(
@@ -417,7 +443,9 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
-              color: _progress.recordsSynced > 0 ? AppColors.textPrimary : AppColors.textMuted,
+              color: _progress.recordsSynced > 0
+                  ? AppColors.textPrimary
+                  : AppColors.textMuted,
             ),
           ),
         ),
@@ -452,7 +480,9 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
           ),
           const SizedBox(height: 2),
           Text(
-            done ? _summary(count, mins) : '~${60 - mins} min until next record',
+            done
+                ? _summary(count, mins)
+                : '~${60 - mins} min until next record',
             style: AppTextStyles.bodySmall,
           ),
         ],
@@ -464,12 +494,27 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _circle(88, AppColors.error.withValues(alpha: 0.08), Icons.wifi_off_rounded, 36, AppColors.error),
+        _circle(
+          88,
+          AppColors.error.withValues(alpha: 0.08),
+          Icons.wifi_off_rounded,
+          36,
+          AppColors.error,
+        ),
         const SizedBox(height: 16),
-        const Text('Sync failed', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.error)),
+        const Text(
+          'Sync failed',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppColors.error,
+          ),
+        ),
         const SizedBox(height: 4),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: UiConfig.paddingLarge),
+          padding: const EdgeInsets.symmetric(
+            horizontal: UiConfig.paddingLarge,
+          ),
           child: Text(
             _progress.errorMessage ?? 'Unknown error',
             style: AppTextStyles.bodySmall,
@@ -484,7 +529,13 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
 
   // -- Helpers ----------------------------------------------------------------
 
-  Widget _circle(double size, Color bg, IconData icon, double iconSize, Color iconColor) {
+  Widget _circle(
+    double size,
+    Color bg,
+    IconData icon,
+    double iconSize,
+    Color iconColor,
+  ) {
     return Container(
       width: size,
       height: size,
@@ -505,7 +556,10 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
             borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
           ),
         ),
-        child: Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
       ),
     );
   }
@@ -537,7 +591,13 @@ class _ArcPainter extends CustomPainter {
 
     paint.color = color;
     const sweepAngle = math.pi * 0.8;
-    canvas.drawArc(rect.deflate(4), 2 * math.pi * progress - math.pi / 2, sweepAngle, false, paint);
+    canvas.drawArc(
+      rect.deflate(4),
+      2 * math.pi * progress - math.pi / 2,
+      sweepAngle,
+      false,
+      paint,
+    );
   }
 
   @override

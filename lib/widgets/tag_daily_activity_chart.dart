@@ -75,7 +75,10 @@ class TagDailyActivityChart extends StatelessWidget {
                 reservedSize: 28,
                 interval: 50,
                 getTitlesWidget: (value, meta) {
-                  return Text('${value.toInt()}%', style: AppTextStyles.axisLabel);
+                  return Text(
+                    '${value.toInt()}%',
+                    style: AppTextStyles.axisLabel,
+                  );
                 },
               ),
             ),

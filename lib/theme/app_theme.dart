@@ -64,49 +64,67 @@ abstract final class AppColors {
 
 abstract final class AppTextStyles {
   static const TextStyle heading1 = TextStyle(
-    fontSize: 28, fontWeight: FontWeight.bold,
-    color: AppColors.textPrimary, fontStyle: FontStyle.italic,
+    fontSize: 28,
+    fontWeight: FontWeight.bold,
+    color: AppColors.textPrimary,
+    fontStyle: FontStyle.italic,
   );
   static const TextStyle heading2 = TextStyle(
-    fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.textPrimary,
+    fontSize: 24,
+    fontWeight: FontWeight.bold,
+    color: AppColors.textPrimary,
   );
   static const TextStyle heading3 = TextStyle(
-    fontSize: 20, fontWeight: FontWeight.w600, color: AppColors.textPrimary,
+    fontSize: 20,
+    fontWeight: FontWeight.w600,
+    color: AppColors.textPrimary,
   );
 
   static const TextStyle bodyLarge = TextStyle(
-    fontSize: 16, color: AppColors.textPrimary,
+    fontSize: 16,
+    color: AppColors.textPrimary,
   );
   static const TextStyle bodyMedium = TextStyle(
-    fontSize: 14, color: AppColors.textSecondary,
+    fontSize: 14,
+    color: AppColors.textSecondary,
   );
   static const TextStyle bodySmall = TextStyle(
-    fontSize: 12, color: AppColors.textMuted,
+    fontSize: 12,
+    color: AppColors.textMuted,
   );
 
   static const TextStyle percentageLarge = TextStyle(
-    fontSize: 48, fontWeight: FontWeight.bold, color: AppColors.textPrimary,
+    fontSize: 48,
+    fontWeight: FontWeight.bold,
+    color: AppColors.textPrimary,
   );
   static const TextStyle activityValue = TextStyle(
-    fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary,
+    fontSize: 18,
+    fontWeight: FontWeight.bold,
+    color: AppColors.textPrimary,
   );
   static const TextStyle activityLabel = TextStyle(
-    fontSize: 12, color: AppColors.textSecondary,
+    fontSize: 12,
+    color: AppColors.textSecondary,
   );
 
   // Chip / badge / tag text
   static const TextStyle chipLabel = TextStyle(
-    fontSize: 12, fontWeight: FontWeight.w600,
+    fontSize: 12,
+    fontWeight: FontWeight.w600,
   );
 
   // Tooltip text (light-on-dark)
   static const TextStyle tooltip = TextStyle(
-    fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.onOverlay,
+    fontSize: 11,
+    fontWeight: FontWeight.w500,
+    color: AppColors.onOverlay,
   );
 
   // Axis label
   static const TextStyle axisLabel = TextStyle(
-    fontSize: 9, color: AppColors.textMuted,
+    fontSize: 9,
+    color: AppColors.textMuted,
   );
 }
 
@@ -168,11 +186,13 @@ abstract final class AppDecorations {
   );
 
   /// Circular icon container.
-  static BoxDecoration iconCircle({required Color color, double opacity = 0.1}) =>
-      BoxDecoration(
-        color: color.withValues(alpha: opacity),
-        shape: BoxShape.circle,
-      );
+  static BoxDecoration iconCircle({
+    required Color color,
+    double opacity = 0.1,
+  }) => BoxDecoration(
+    color: color.withValues(alpha: opacity),
+    shape: BoxShape.circle,
+  );
 }
 
 // =============================================================================
@@ -182,7 +202,13 @@ abstract final class AppDecorations {
 abstract final class AppChart {
   /// Standard tooltip configuration for fl_chart bar charts.
   static BarTouchTooltipData tooltip({
-    required BarTooltipItem? Function(BarChartGroupData, int, BarChartRodData, int) getItem,
+    required BarTooltipItem? Function(
+      BarChartGroupData,
+      int,
+      BarChartRodData,
+      int,
+    )
+    getItem,
   }) {
     return BarTouchTooltipData(
       tooltipRoundedRadius: UiConfig.radiusSmall,
@@ -192,10 +218,8 @@ abstract final class AppChart {
   }
 
   /// Standard grid line.
-  static FlLine get gridLine => const FlLine(
-    color: AppColors.chartGrid,
-    strokeWidth: 0.5,
-  );
+  static FlLine get gridLine =>
+      const FlLine(color: AppColors.chartGrid, strokeWidth: 0.5);
 
   /// Standard grid data (horizontal only).
   static FlGridData horizontalGrid({double interval = 25}) => FlGridData(
@@ -230,7 +254,9 @@ abstract final class AppTheme {
       elevation: 0,
       centerTitle: true,
       titleTextStyle: TextStyle(
-        fontSize: 18, fontWeight: FontWeight.w600, color: AppColors.textPrimary,
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
       ),
       iconTheme: IconThemeData(color: AppColors.textSecondary),
     ),
@@ -247,7 +273,8 @@ abstract final class AppTheme {
         foregroundColor: Colors.white,
         elevation: 0,
         padding: const EdgeInsets.symmetric(
-          horizontal: UiConfig.paddingLarge, vertical: 14,
+          horizontal: UiConfig.paddingLarge,
+          vertical: 14,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
@@ -260,7 +287,8 @@ abstract final class AppTheme {
         foregroundColor: AppColors.primary,
         side: const BorderSide(color: AppColors.primary, width: 1.5),
         padding: const EdgeInsets.symmetric(
-          horizontal: UiConfig.paddingLarge, vertical: 14,
+          horizontal: UiConfig.paddingLarge,
+          vertical: 14,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
@@ -291,12 +319,16 @@ abstract final class AppTheme {
         borderSide: const BorderSide(color: AppColors.error),
       ),
       contentPadding: const EdgeInsets.symmetric(
-        horizontal: UiConfig.paddingMedium, vertical: 14,
+        horizontal: UiConfig.paddingMedium,
+        vertical: 14,
       ),
       labelStyle: const TextStyle(color: AppColors.textSecondary),
       hintStyle: const TextStyle(color: AppColors.textMuted),
     ),
-    dividerTheme: const DividerThemeData(color: AppColors.divider, thickness: 1),
+    dividerTheme: const DividerThemeData(
+      color: AppColors.divider,
+      thickness: 1,
+    ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: AppColors.textPrimary,
       contentTextStyle: const TextStyle(color: Colors.white),

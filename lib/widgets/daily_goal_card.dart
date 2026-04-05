@@ -42,7 +42,10 @@ class DailyGoalCard extends StatelessWidget {
                 children: [
                   const Text(
                     'Daily Goal',
-                    style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -63,7 +66,11 @@ class DailyGoalCard extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: Border.all(color: AppColors.ring, width: 2),
                 ),
-                child: const Icon(Icons.show_chart, color: AppColors.ring, size: 28),
+                child: const Icon(
+                  Icons.show_chart,
+                  color: AppColors.ring,
+                  size: 28,
+                ),
               ),
             ],
           ),
@@ -76,25 +83,32 @@ class DailyGoalCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _ActivityItem(
-                icon: stepsM.icon, iconColor: stepsM.color,
+                icon: stepsM.icon,
+                iconColor: stepsM.color,
                 label: stepsM.label,
                 value: totalSteps != null
                     ? (totalSteps! >= 1000
-                        ? '${(totalSteps! / 1000).toStringAsFixed(1)}k'
-                        : '$totalSteps')
+                          ? '${(totalSteps! / 1000).toStringAsFixed(1)}k'
+                          : '$totalSteps')
                     : '—',
               ),
               _ActivityItem(
-                icon: walkM.icon, iconColor: walkM.color,
-                label: walkM.label, value: '${walkMinutes}m',
+                icon: walkM.icon,
+                iconColor: walkM.color,
+                label: walkM.label,
+                value: '${walkMinutes}m',
               ),
               _ActivityItem(
-                icon: runM.icon, iconColor: runM.color,
-                label: runM.label, value: '${runMinutes}m',
+                icon: runM.icon,
+                iconColor: runM.color,
+                label: runM.label,
+                value: '${runMinutes}m',
               ),
               _ActivityItem(
-                icon: sleepM.icon, iconColor: sleepM.color,
-                label: sleepM.label, value: '${sleepMinutes}m',
+                icon: sleepM.icon,
+                iconColor: sleepM.color,
+                label: sleepM.label,
+                value: '${sleepMinutes}m',
               ),
             ],
           ),
@@ -131,11 +145,18 @@ class _ActivityItem extends StatelessWidget {
           child: Icon(icon, color: iconColor, size: 22),
         ),
         const SizedBox(height: 6),
-        Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+        ),
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimary,
+          ),
         ),
       ],
     );

@@ -13,10 +13,26 @@ typedef ActivityMeta = ({String label, IconData icon, Color color});
 Map<ActivityFilter, ActivityMeta> getActivityMeta(String? petType) {
   final walkIcon = petType == 'cat' ? MdiIcons.cat : MdiIcons.dogSide;
   return {
-    ActivityFilter.sleep: (label: 'Sleep', icon: Icons.nightlight_round, color: AppColors.activitySleep),
-    ActivityFilter.walk: (label: 'Walk', icon: walkIcon, color: AppColors.activityWalk),
-    ActivityFilter.run: (label: 'Run', icon: Icons.bolt, color: AppColors.activityRun),
-    ActivityFilter.steps: (label: 'Steps', icon: Icons.pets, color: AppColors.activitySteps),
+    ActivityFilter.sleep: (
+      label: 'Sleep',
+      icon: Icons.nightlight_round,
+      color: AppColors.activitySleep,
+    ),
+    ActivityFilter.walk: (
+      label: 'Walk',
+      icon: walkIcon,
+      color: AppColors.activityWalk,
+    ),
+    ActivityFilter.run: (
+      label: 'Run',
+      icon: Icons.bolt,
+      color: AppColors.activityRun,
+    ),
+    ActivityFilter.steps: (
+      label: 'Steps',
+      icon: Icons.pets,
+      color: AppColors.activitySteps,
+    ),
   };
 }
 
@@ -80,7 +96,10 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
               children: [
                 Icon(m.icon, size: 14, color: color),
                 const SizedBox(width: 4),
-                Text(m.label, style: AppTextStyles.chipLabel.copyWith(color: color)),
+                Text(
+                  m.label,
+                  style: AppTextStyles.chipLabel.copyWith(color: color),
+                ),
               ],
             ),
           ),
@@ -115,13 +134,19 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
               interval: interval,
               getTitlesWidget: (value, _) {
                 if (value == 0 || value == maxY) return const SizedBox.shrink();
-                final label = isSteps ? '${value.toInt()}' : '${value.toInt()}%';
+                final label = isSteps
+                    ? '${value.toInt()}'
+                    : '${value.toInt()}%';
                 return Text(label, style: AppTextStyles.axisLabel);
               },
             ),
           ),
-          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          topTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
           bottomTitles: widget.showLabels
               ? AxisTitles(
                   sideTitles: SideTitles(
@@ -133,7 +158,10 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
                       return SideTitleWidget(
                         axisSide: titleMeta.axisSide,
                         space: 4,
-                        child: Text(_formatHour(h), style: AppTextStyles.axisLabel),
+                        child: Text(
+                          _formatHour(h),
+                          style: AppTextStyles.axisLabel,
+                        ),
                       );
                     },
                   ),
@@ -195,14 +223,17 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
     final data = _dataForHour(hour);
     final val = data != null ? _valueForActivity(data) : 0.0;
 
-    return BarChartGroupData(x: hour, barRods: [
-      BarChartRodData(
-        toY: val,
-        width: 7,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
-        color: val > 0 ? color : Colors.transparent,
-      ),
-    ]);
+    return BarChartGroupData(
+      x: hour,
+      barRods: [
+        BarChartRodData(
+          toY: val,
+          width: 7,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+          color: val > 0 ? color : Colors.transparent,
+        ),
+      ],
+    );
   }
 
   ActivityHour? _dataForHour(int hour) {
@@ -234,14 +265,21 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.bar_chart_rounded, size: 40,
-                color: AppColors.textMuted.withValues(alpha: 0.5)),
+            Icon(
+              Icons.bar_chart_rounded,
+              size: 40,
+              color: AppColors.textMuted.withValues(alpha: 0.5),
+            ),
             const SizedBox(height: 8),
-            const Text('No activity data yet',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 14)),
+            const Text(
+              'No activity data yet',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 14),
+            ),
             const SizedBox(height: 4),
-            const Text('Sync your tag to see activity',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+            const Text(
+              'Sync your tag to see activity',
+              style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+            ),
           ],
         ),
       ),
