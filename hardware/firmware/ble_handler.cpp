@@ -176,6 +176,9 @@ void ble_execute_sync(void) {
 
     DBG_INFO("Sync: sending...\n");
 
+    /* Flush any completed hours that the main loop hasn't written yet. */
+    rtc_check_and_write_hours();
+
     int sent = storage_send_all();
 
     /* End marker: 14 zero bytes */

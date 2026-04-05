@@ -50,30 +50,53 @@ void setup() {
 
     ble_init();
 
-    DBG_INFO("Ready [%s]. wall×%lu, %d Hz, stored=%d hrs\n",
+    DBG_INFO("Ready [%s]. wall×%lu, bucket=%lus, %d Hz, stored=%d rec\n",
              ble_get_device_name(),
              (unsigned long)WALL_TIME_SPEEDUP,
+             (unsigned long)STORE_BUCKET_SECONDS,
              IMU_SAMPLE_RATE_HZ,
              storage_count());
 }
+
+static unsigned long still_since_ms = 0;
 
 void loop() {
     rtc_check_and_write_hours();
 
     if (syncRequested && Bluefruit.connected()) {
         syncRequested = false;
+        if (imu_is_low_power()) imu_exit_low_power();
         ble_execute_sync();
+    }
+
+    if (realtimeActive && imu_is_low_power()) {
+        imu_exit_low_power();
+        still_since_ms = millis();
     }
 
     if (imu_data_ready()) {
         float motion = 0.0f;
         imu_read_and_classify(&activity, &motion);
 
+        if (motion > TH_WALK) {
+            still_since_ms = millis();
+            if (imu_is_low_power()) imu_exit_low_power();
+        } else if (!imu_is_low_power() && !realtimeActive &&
+                   (millis() - still_since_ms >= IMU_STILL_ENTER_MS)) {
+            imu_enter_low_power();
+        }
+
         static unsigned long last_print = 0;
         if (millis() - last_print >= SENSOR_PRINT_INTERVAL_MS) {
             last_print = millis();
-            DBG_INFO("motion=%.2f  %s\n",
-                     motion, imu_activity_label(motion, activity.is_sleeping));
+            long total = activity.cnt_total;
+            int sp = total > 0 ? (int)(activity.cnt_sleep * 100L / total) : 0;
+            int wp = total > 0 ? (int)(activity.cnt_walk  * 100L / total) : 0;
+            int rp = total > 0 ? (int)(activity.cnt_run   * 100L / total) : 0;
+            DBG_INFO("motion=%.2f  %s%s  S=%d%% W=%d%% R=%d%% steps=%ld n=%ld\n",
+                     motion, imu_activity_label(motion, activity.is_sleeping),
+                     imu_is_low_power() ? " [LP]" : "",
+                     sp, wp, rp, activity.cnt_steps, total);
         }
 
         ble_send_realtime(motion);

@@ -522,6 +522,11 @@ class BleService {
       if (!completer.isCompleted) completer.complete(records);
     });
 
+    // Shared warmup for both manual sync and auto-sync:
+    // after connect-time clock sync, allow firmware to close at least one
+    // accelerated hour in test mode before requesting data.
+    await Future<void>.delayed(BleConfig.romPreSyncDelay);
+
     try {
       await _timeCharacteristic!.write(
         BleConfig.romSyncCommand,

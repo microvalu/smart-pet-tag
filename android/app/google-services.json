@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "49059399647-dtu6os1o8i7er0mkgrh6k6ul2mtaufog.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.smart_pet_tag",
+            "certificate_hash": "23bddc9067d3b7f9921381fde4d4c71ecd3dc90e"
+          }
+        },
+        {
           "client_id": "49059399647-fct7mpnilhmh9dvjultf705o08una20p.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

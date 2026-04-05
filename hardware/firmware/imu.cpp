@@ -6,6 +6,7 @@
 #include "debug.h"
 
 static volatile bool _data_ready = false;
+static bool _low_power = false;
 
 static void data_ready_isr(void) {
     _data_ready = true;
@@ -118,8 +119,7 @@ static void step_detect(ActivityState *state, float motion) {
 
     float threshold = (wmax + wmin) * 0.5f;
 
-    /* Skip step counting during sleep (amplitude too low to be steps) */
-    if ((wmax - wmin) < TH_WALK) {
+    if ((wmax - wmin) < STEP_AMP_GATE) {
         state->step_debounce   = 0;
         state->step_above_threshold = false;
         return;
@@ -216,6 +216,44 @@ int8_t imu_read_temperature(void) {
     int16_t raw = (Wire.read() << 8) | Wire.read();
     float temp_c = (raw / 340.0f) + 36.53f;
     return (int8_t)temp_c;
+}
+
+/* ── Low-power cycle mode ─────────────────────────────────────────── */
+
+void imu_enter_low_power(void) {
+    if (_low_power) return;
+
+    /*
+     * MPU6050 cycle mode: the sensor sleeps and wakes at LP_WAKE_CTRL
+     * frequency to take ONE accelerometer sample, then sleeps again.
+     * Data-ready interrupt still fires at the reduced rate.
+     *
+     * PWR_MGMT_1: CYCLE=1 (bit 5), SLEEP=0 (bit 6), CLK_SEL=internal (0)
+     * PWR_MGMT_2: LP_WAKE_CTRL (bits 7:6), gyro standby (bits 2:0=0x07)
+     */
+    mpu_write_reg(MPU_PWR_REG, 0x20);
+    mpu_write_reg(MPU_PWR_MGMT_2, (IMU_LP_WAKE_CTRL << 6) | 0x07);
+
+    _low_power = true;
+    _data_ready = false;
+    DBG_INFO("IMU: low-power cycle mode\n");
+}
+
+void imu_exit_low_power(void) {
+    if (!_low_power) return;
+
+    mpu_write_reg(MPU_PWR_REG, 0x01);
+    mpu_write_reg(MPU_PWR_MGMT_2, 0x07);
+    mpu_write_reg(MPU_CONFIG_REG, IMU_DLPF_MODE);
+    mpu_write_reg(MPU_SMPLRT_DIV, IMU_SAMPLE_DIV);
+
+    _low_power = false;
+    _data_ready = false;
+    DBG_INFO("IMU: normal mode (%d Hz)\n", IMU_SAMPLE_RATE_HZ);
+}
+
+bool imu_is_low_power(void) {
+    return _low_power;
 }
 
 /* ── Human-readable label ────────────────────────────────────────── */

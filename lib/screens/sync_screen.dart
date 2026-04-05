@@ -153,8 +153,6 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
 
   Future<void> _syncRomTag() async {
     _updateStatus('Requesting data from tag...');
-
-    await Future<void>.delayed(const Duration(milliseconds: 400));
     _updateStatus('Receiving activity records...');
 
     final records = await widget.bleService.performRomSync(widget.pet.id!);

@@ -18,4 +18,8 @@ const char *imu_activity_label(float motion, bool is_sleeping);
 bool        imu_data_ready(void);
 int8_t      imu_read_temperature(void);
 
+void        imu_enter_low_power(void);
+void        imu_exit_low_power(void);
+bool        imu_is_low_power(void);
+
 #endif /* IMU_H */

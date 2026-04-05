@@ -68,9 +68,10 @@
 #define SLEEP_SAMPLE_CNT  50
 
 /* ── Step detection (windowed peak, dynamic threshold) ────────────── */
-#define STEP_WINDOW_SAMPLES   IMU_SAMPLE_RATE_HZ          /* 1-second sliding window (25 samples @ 25 Hz) */
-#define STEP_MAX_RATE_HZ      12                           /* biomechanical ceiling (fast quadruped gallop) */
-#define STEP_MIN_SAMPLES      (IMU_SAMPLE_RATE_HZ / STEP_MAX_RATE_HZ)  /* debounce: 2 samples @ 25 Hz */
+#define STEP_WINDOW_SAMPLES   (IMU_SAMPLE_RATE_HZ * 2)    /* 2-second sliding window for stable amplitude */
+#define STEP_MAX_RATE_HZ      6                            /* walk ~3Hz, trot ~5Hz, capped at 6Hz */
+#define STEP_MIN_SAMPLES      (IMU_SAMPLE_RATE_HZ / STEP_MAX_RATE_HZ)  /* debounce: 4 samples @ 25 Hz (160ms) */
+#define STEP_AMP_GATE         0.5f                         /* min peak-to-peak g in window to count steps */
 
 /* ── Temperature sentinel ────────────────────────────────────────── */
 #define IMU_TEMP_ERROR        (-128)         /* returned on I2C read failure */
@@ -95,6 +96,18 @@
 #define WALL_TIME_SPEEDUP 1
 #endif
 
+/* ── Storage rollover bucket (tag-seconds) ───────────────────────────
+ *
+ * One record is persisted each time elapsed tag-time crosses this bucket.
+ * - 3600 => hourly buckets (production default semantics)
+ * - 60   => minute buckets (useful for fast bench verification)
+ *
+ * Real seconds per persisted record ≈ STORE_BUCKET_SECONDS / WALL_TIME_SPEEDUP.
+ */
+#ifndef STORE_BUCKET_SECONDS
+#define STORE_BUCKET_SECONDS 3600UL
+#endif
+
 /* ── Calendar / RTC ───────────────────────────────────────────────── */
 #define TICK_MS           1000UL
 #define SECONDS_PER_MIN   60
@@ -112,6 +125,10 @@
 #define POWER_USE_SLEEP          true       /* use sd_app_evt_wait() in idle */
 #define POWER_IMU_USE_INTERRUPT  true       /* wake MCU on MPU data-ready */
 #define POWER_DC_DC_ENABLE       true       /* enable nRF52 DC-DC converter */
+
+/* ── IMU low-power (stillness detection) ─────────────────────────── */
+#define IMU_STILL_ENTER_MS       30000UL   /* 30s of continuous stillness → cycle mode */
+#define IMU_LP_WAKE_CTRL         0         /* cycle-mode wake freq: 0=1.25Hz 1=5Hz 2=20Hz 3=40Hz */
 
 /* ── Debug ────────────────────────────────────────────────────────── */
 #define DEBUG_LEVEL_NONE    0
