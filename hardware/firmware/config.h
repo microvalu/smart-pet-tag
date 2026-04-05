@@ -153,5 +153,6 @@
 #define HOUR_LOG_PATH        "/hours.bin"
 #define LAST_SYNC_PATH       "/last_sync.bin"   /* 7 bytes: year(2) month day hour min sec */
 #define STORAGE_BATCH_SIZE   8             /* records per flash read during sync */
+#define STORAGE_MAX_RECORDS  1750          /* capacity cap: ~74 days @ 1 rec/hr; 24.5 KB of 28 KB flash */
 
 #endif /* CONFIG_H */

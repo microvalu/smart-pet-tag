@@ -249,8 +249,6 @@ static void flush_completed_hour_slots(uint32_t from, uint32_t to,
         pack_hour_record_for_hour(&rec, ht.year, ht.month, ht.day, ht.hour,
                                   use_activity);
         if (!storage_append_hour(&rec)) {
-            DBG_ERROR("RTC: storage_append_hour failed for %04u-%02u-%02u %02u:00\n",
-                      rec.year, rec.month, rec.day, rec.hour);
             return;
         }
 

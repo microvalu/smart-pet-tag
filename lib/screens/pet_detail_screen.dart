@@ -390,8 +390,10 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     DailyGoalCard(
                       goalPercentage: _calculateGoalPercentage(),
                       sleepMinutes: _calculateMinutes((a) => a.sleep + a.rest),
-                      activeMinutes: _calculateMinutes((a) => a.walk + a.run),
+                      walkMinutes: _calculateMinutes((a) => a.walk),
+                      runMinutes: _calculateMinutes((a) => a.run),
                       totalSteps: _totalSteps,
+                      petType: _pet.petType,
                     ),
 
                     // Activity Rhythm Section
@@ -410,6 +412,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                           ? _latestActivities
                           : _todayActivities,
                       height: 180,
+                      petType: _pet.petType,
                     ),
 
                     const SizedBox(height: 80),

@@ -100,7 +100,6 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
         if (syncState == SYNC_WAIT_ACK) {
             storage_clear();
             rtc_set_last_recorded_hour(year, month, day, hour);
-            rtc_reset_counters();
             syncState = SYNC_IDLE;
             DBG_INFO("Sync: ACK, memory cleared, continuing\n");
         }
@@ -180,6 +179,16 @@ void ble_execute_sync(void) {
     rtc_check_and_write_hours();
 
     int sent = storage_send_all();
+
+    /* Send current in-progress hour so the app always has fresh data,
+     * even if no full hour has closed yet. Counters are NOT reset. */
+    if (activity.cnt_total > 0 && Bluefruit.connected()) {
+        HourRecord current;
+        rtc_pack_current_hour(&current);
+        dataChar.notify(&current, sizeof(current));
+        sent++;
+        delay(SYNC_NOTIFY_DELAY_MS);
+    }
 
     /* End marker: 14 zero bytes */
     HourRecord end;

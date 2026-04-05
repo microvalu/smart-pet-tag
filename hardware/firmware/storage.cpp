@@ -10,6 +10,8 @@ using namespace Adafruit_LittleFS_Namespace;
 
 #define FS_PROBE_PATH "/fs_probe"
 
+static bool s_full_warned = false;
+
 static bool fs_self_test(void) {
     const uint8_t pattern = 0xA5;
     uint8_t readback = 0;
@@ -66,13 +68,24 @@ bool storage_append_hour(const HourRecord *rec) {
     }
 
     uint32_t before = file.size();
+    uint32_t max_bytes = (uint32_t)STORAGE_MAX_RECORDS * sizeof(HourRecord);
+    if (before + sizeof(HourRecord) > max_bytes) {
+        file.close();
+        if (!s_full_warned) {
+            DBG_WARN("Storage: full (%u records) — sync to free space\n",
+                     (unsigned)(before / sizeof(HourRecord)));
+            s_full_warned = true;
+        }
+        return false;
+    }
+
     size_t written = file.write((const uint8_t *)rec, sizeof(HourRecord));
     file.close();
 
     if (written != sizeof(HourRecord)) {
-        DBG_ERROR("Storage: write failed (%u/%u, size %lu -> %lu)\n",
+        DBG_ERROR("Storage: write failed (%u/%u, size %lu)\n",
                   (unsigned)written, (unsigned)sizeof(HourRecord),
-                  (unsigned long)before, (unsigned long)(before + written));
+                  (unsigned long)before);
         return false;
     }
 
@@ -126,6 +139,7 @@ int storage_count(void) {
 
 void storage_clear(void) {
     InternalFS.remove(HOUR_LOG_PATH);
+    s_full_warned = false;
     DBG_INFO("Storage: cleared\n");
 }
 
