@@ -74,12 +74,12 @@ void main() {
   });
 
   group('HourRecord contract', () {
-    test('HOUR_RECORD_VERSION is 1', () {
-      expect(configDefines['HOUR_RECORD_VERSION'], 1);
+    test('HOUR_RECORD_VERSION is 3', () {
+      expect(configDefines['HOUR_RECORD_VERSION'], 3);
     });
 
-    test('HOUR_RECORD_SIZE is 14 bytes', () {
-      expect(configDefines['HOUR_RECORD_SIZE'], 14);
+    test('HOUR_RECORD_SIZE is 18 bytes', () {
+      expect(configDefines['HOUR_RECORD_SIZE'], 18);
     });
   });
 

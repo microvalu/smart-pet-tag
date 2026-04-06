@@ -86,8 +86,8 @@ void main() {
   });
 
   group('ActivityHour.fromHourRecord', () {
-    test('maps firmware percentages to 0-1 doubles and derives rest', () {
-      final rec = _makeRecord(sleepPct: 40, walkPct: 30, runPct: 20);
+    test('maps firmware seconds to 0-1 fractions and derives rest', () {
+      final rec = _makeRecord(sleepSec: 1440, walkSec: 1080, runSec: 720);
       final activity = ActivityHour.fromHourRecord(rec, 1);
 
       expect(activity.sleep, closeTo(0.4, 0.001));
@@ -96,25 +96,19 @@ void main() {
       expect(activity.rest, closeTo(0.1, 0.001));
     });
 
-    test('clamps rest to 0 when percentages exceed 100', () {
-      final rec = _makeRecord(sleepPct: 50, walkPct: 30, runPct: 25);
+    test('clamps rest to 0 when seconds exceed total', () {
+      final rec = _makeRecord(sleepSec: 1800, walkSec: 1080, runSec: 900);
       final activity = ActivityHour.fromHourRecord(rec, 1);
 
       expect(activity.rest, 0.0);
     });
 
-    test('populates v1 fields from HourRecordParsed', () {
-      final rec = _makeRecord(
-        steps: 1234,
-        posChanges: 42,
-        temperature: 27,
-        batteryEncoded: 80,
-      );
+    test('populates v3 fields from HourRecordParsed', () {
+      final rec = _makeRecord(steps: 1234, temperature: 27, batteryEncoded: 80);
       final activity = ActivityHour.fromHourRecord(rec, 5);
 
       expect(activity.petId, 5);
       expect(activity.steps, 1234);
-      expect(activity.posChanges, 42);
       expect(activity.temperature, 27);
       expect(activity.batteryMv, 2800);
     });
@@ -137,23 +131,23 @@ HourRecordParsed _makeRecord({
   int month = 1,
   int day = 1,
   int hour = 12,
-  int sleepPct = 50,
-  int walkPct = 30,
-  int runPct = 10,
+  int sleepSec = 1800,
+  int walkSec = 1080,
+  int runSec = 360,
   int steps = 0,
   int posChanges = 0,
   int? temperature,
   int? batteryEncoded,
 }) {
   return HourRecordParsed(
-    version: 1,
+    version: 3,
     year: year,
     month: month,
     day: day,
     hour: hour,
-    sleepPct: sleepPct,
-    walkPct: walkPct,
-    runPct: runPct,
+    sleepSec: sleepSec,
+    walkSec: walkSec,
+    runSec: runSec,
     steps: steps,
     posChanges: posChanges,
     temperature: temperature,

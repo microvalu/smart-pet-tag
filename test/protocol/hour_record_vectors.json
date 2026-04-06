@@ -34,7 +34,7 @@
         "bytes_hex": "00000000000000"
       },
       {
-        "name": "max_sleep",
+        "name": "max_rest",
         "fields": {
           "year": 2026,
           "month": 12,
@@ -122,7 +122,7 @@
         "bytes_hex": "01ea070c1f17000a5ae02e002350"
       },
       {
-        "name": "cold_sleeping",
+        "name": "cold_resting",
         "fields": {
           "version": 1,
           "year": 2026,
@@ -138,6 +138,67 @@
           "battery": 40
         },
         "bytes_hex": "01ea070105036400000000b4fb28"
+      }
+    ]
+  },
+  "v3": {
+    "format_version": 3,
+    "record_size": 18,
+    "note": "v3 fields are in seconds (uint16 LE). totalSec = sleep+walk+run for a full hour.",
+    "vectors": [
+      {
+        "name": "typical_hour",
+        "fields": {
+          "version": 3,
+          "year": 2026,
+          "month": 3,
+          "day": 15,
+          "hour": 14,
+          "sleep_sec": 2160,
+          "walk_sec": 900,
+          "run_sec": 540,
+          "steps": 1234,
+          "total_sec": 3600,
+          "temperature": 25,
+          "battery": 100
+        },
+        "bytes_hex": "03ea07030f0e700884031c02d204100e1964"
+      },
+      {
+        "name": "end_marker",
+        "fields": {
+          "version": 0,
+          "year": 0,
+          "month": 0,
+          "day": 0,
+          "hour": 0,
+          "sleep_sec": 0,
+          "walk_sec": 0,
+          "run_sec": 0,
+          "steps": 0,
+          "total_sec": 0,
+          "temperature": 0,
+          "battery": 0
+        },
+        "bytes_hex": "000000000000000000000000000000000000"
+      },
+      {
+        "name": "partial_hour",
+        "fields": {
+          "version": 3,
+          "year": 2026,
+          "month": 6,
+          "day": 1,
+          "hour": 8,
+          "sleep_sec": 0,
+          "walk_sec": 450,
+          "run_sec": 350,
+          "steps": 500,
+          "total_sec": 800,
+          "temperature": 22,
+          "battery": 90
+        },
+        "bytes_hex": "03ea070601080000c2015e01f4012003165a"
       }
     ]
   }

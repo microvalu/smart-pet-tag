@@ -32,10 +32,7 @@ class TagConnectionSheet extends StatefulWidget {
       isDismissible: true,
       enableDrag: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => TagConnectionSheet(
-        tagId: tagId,
-        bleService: bleService,
-      ),
+      builder: (_) => TagConnectionSheet(tagId: tagId, bleService: bleService),
     );
   }
 
@@ -57,9 +54,10 @@ class _TagConnectionSheetState extends State<TagConnectionSheet>
       vsync: this,
       duration: const Duration(milliseconds: 1600),
     )..repeat(reverse: true);
-    _pulse = Tween<double>(begin: 0.9, end: 1.1).animate(
-      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
-    );
+    _pulse = Tween<double>(
+      begin: 0.9,
+      end: 1.1,
+    ).animate(CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut));
     _connect();
   }
 
@@ -156,7 +154,9 @@ class _TagConnectionSheetState extends State<TagConnectionSheet>
             ),
             const SizedBox(height: 32),
             ScaleTransition(
-              scale: _state == _ConnState.scanning ? _pulse : const AlwaysStoppedAnimation(1.0),
+              scale: _state == _ConnState.scanning
+                  ? _pulse
+                  : const AlwaysStoppedAnimation(1.0),
               child: Container(
                 width: 80,
                 height: 80,
@@ -165,21 +165,21 @@ class _TagConnectionSheetState extends State<TagConnectionSheet>
                   color: _state == _ConnState.connected
                       ? AppColors.successLight
                       : _state == _ConnState.failed
-                          ? AppColors.errorLight
-                          : AppColors.primaryLight,
+                      ? AppColors.errorLight
+                      : AppColors.primaryLight,
                 ),
                 child: Icon(
                   _state == _ConnState.connected
                       ? Icons.bluetooth_connected
                       : _state == _ConnState.failed
-                          ? Icons.bluetooth_disabled
-                          : Icons.bluetooth_searching,
+                      ? Icons.bluetooth_disabled
+                      : Icons.bluetooth_searching,
                   size: 36,
                   color: _state == _ConnState.connected
                       ? AppColors.success
                       : _state == _ConnState.failed
-                          ? AppColors.error
-                          : AppColors.primary,
+                      ? AppColors.error
+                      : AppColors.primary,
                 ),
               ),
             ),

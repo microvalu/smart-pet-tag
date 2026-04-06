@@ -627,9 +627,9 @@ class BleService {
       final result = await _timeCharacteristic!.onValueReceived
           .timeout(timeout)
           .firstWhere((v) {
-        final s = String.fromCharCodes(v);
-        return s.startsWith('CAL:');
-      });
+            final s = String.fromCharCodes(v);
+            return s.startsWith('CAL:');
+          });
       final s = String.fromCharCodes(result);
       return s == 'CAL:OK';
     } catch (_) {

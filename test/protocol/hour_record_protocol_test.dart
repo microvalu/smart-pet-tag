@@ -13,6 +13,7 @@ void main() {
   late Map<String, dynamic> json;
   late List<dynamic> v0Vectors;
   late List<dynamic> v1Vectors;
+  late List<dynamic> v3Vectors;
 
   setUpAll(() {
     final file = File('test/protocol/hour_record_vectors.json');
@@ -21,8 +22,11 @@ void main() {
         (json['v0'] as Map<String, dynamic>)['vectors'] as List<dynamic>;
     v1Vectors =
         (json['v1'] as Map<String, dynamic>)['vectors'] as List<dynamic>;
+    v3Vectors =
+        (json['v3'] as Map<String, dynamic>)['vectors'] as List<dynamic>;
     expect(v0Vectors, isNotEmpty, reason: 'v0 vectors file is empty');
     expect(v1Vectors, isNotEmpty, reason: 'v1 vectors file is empty');
+    expect(v3Vectors, isNotEmpty, reason: 'v3 vectors file is empty');
   });
 
   group('HourRecord v0 protocol contract', () {
@@ -47,9 +51,21 @@ void main() {
         expect(parsed.month, fields['month'], reason: '$name: month');
         expect(parsed.day, fields['day'], reason: '$name: day');
         expect(parsed.hour, fields['hour'], reason: '$name: hour');
-        expect(parsed.sleepPct, fields['sleep_pct'], reason: '$name: sleep');
-        expect(parsed.walkPct, fields['walk_pct'], reason: '$name: walk');
-        expect(parsed.runPct, fields['run_pct'], reason: '$name: run');
+        expect(
+          parsed.sleepSec,
+          (fields['sleep_pct'] as int) * 36,
+          reason: '$name: sleep_sec',
+        );
+        expect(
+          parsed.walkSec,
+          (fields['walk_pct'] as int) * 36,
+          reason: '$name: walk_sec',
+        );
+        expect(
+          parsed.runSec,
+          (fields['run_pct'] as int) * 36,
+          reason: '$name: run_sec',
+        );
       }
     });
 
@@ -98,9 +114,21 @@ void main() {
         expect(parsed.month, fields['month'], reason: '$name: month');
         expect(parsed.day, fields['day'], reason: '$name: day');
         expect(parsed.hour, fields['hour'], reason: '$name: hour');
-        expect(parsed.sleepPct, fields['sleep_pct'], reason: '$name: sleep');
-        expect(parsed.walkPct, fields['walk_pct'], reason: '$name: walk');
-        expect(parsed.runPct, fields['run_pct'], reason: '$name: run');
+        expect(
+          parsed.sleepSec,
+          (fields['sleep_pct'] as int) * 36,
+          reason: '$name: sleep_sec',
+        );
+        expect(
+          parsed.walkSec,
+          (fields['walk_pct'] as int) * 36,
+          reason: '$name: walk_sec',
+        );
+        expect(
+          parsed.runSec,
+          (fields['run_pct'] as int) * 36,
+          reason: '$name: run_sec',
+        );
         expect(parsed.steps, fields['steps'], reason: '$name: steps');
         expect(
           parsed.posChanges,
@@ -145,7 +173,7 @@ void main() {
 
     test('negative temperature', () {
       final hex =
-          (v1Vectors.firstWhere((v) => v['name'] == 'cold_sleeping')
+          (v1Vectors.firstWhere((v) => v['name'] == 'cold_resting')
                   as Map<String, dynamic>)['bytes_hex']
               as String;
       final parsed = HourRecordParser.parseV1(_hexToBytes(hex));
@@ -187,6 +215,68 @@ void main() {
     });
   });
 
+  group('HourRecord v3 protocol contract', () {
+    test('record size matches', () {
+      expect(HourRecordParser.recordSizeV3, 18);
+    });
+
+    test('all vectors parse correctly (bytes → fields)', () {
+      for (final v in v3Vectors) {
+        final vector = v as Map<String, dynamic>;
+        final name = vector['name'] as String;
+        final fields = vector['fields'] as Map<String, dynamic>;
+        final hex = vector['bytes_hex'] as String;
+
+        final bytes = _hexToBytes(hex);
+        expect(bytes.length, 18, reason: '$name: expected 18 bytes');
+
+        if (name == 'end_marker') {
+          expect(
+            HourRecordParser.isEndMarkerBytes(bytes),
+            isTrue,
+            reason: '$name: should be detected as end marker',
+          );
+          continue;
+        }
+
+        final parsed = HourRecordParser.parseV3(bytes);
+        expect(parsed, isNotNull, reason: '$name: failed to parse');
+
+        expect(parsed!.version, fields['version'], reason: '$name: version');
+        expect(parsed.year, fields['year'], reason: '$name: year');
+        expect(parsed.month, fields['month'], reason: '$name: month');
+        expect(parsed.day, fields['day'], reason: '$name: day');
+        expect(parsed.hour, fields['hour'], reason: '$name: hour');
+        expect(parsed.sleepSec, fields['sleep_sec'], reason: '$name: sleep');
+        expect(parsed.walkSec, fields['walk_sec'], reason: '$name: walk');
+        expect(parsed.runSec, fields['run_sec'], reason: '$name: run');
+        expect(parsed.steps, fields['steps'], reason: '$name: steps');
+        expect(parsed.totalSec, fields['total_sec'], reason: '$name: total');
+        expect(
+          parsed.temperature,
+          fields['temperature'],
+          reason: '$name: temperature',
+        );
+        expect(
+          parsed.batteryEncoded,
+          fields['battery'],
+          reason: '$name: battery',
+        );
+      }
+    });
+
+    test('wrong length returns null', () {
+      expect(HourRecordParser.parseV3([1, 2, 3, 4, 5, 6, 7]), isNull);
+      expect(HourRecordParser.parseV3(List.filled(14, 0)), isNull);
+    });
+
+    test('rejects version != 3', () {
+      final bytes = List<int>.filled(18, 0);
+      bytes[0] = 1;
+      expect(HourRecordParser.parseV3(bytes), isNull);
+    });
+  });
+
   group('parse() auto-detection', () {
     test('detects v0 by length', () {
       final hex =
@@ -204,6 +294,16 @@ void main() {
       final parsed = HourRecordParser.parse(_hexToBytes(hex));
       expect(parsed, isNotNull);
       expect(parsed!.version, 1);
+    });
+
+    test('detects v3 by length', () {
+      final hex =
+          (v3Vectors.firstWhere((v) => v['name'] == 'typical_hour')
+                  as Map<String, dynamic>)['bytes_hex']
+              as String;
+      final parsed = HourRecordParser.parse(_hexToBytes(hex));
+      expect(parsed, isNotNull);
+      expect(parsed!.version, 3);
     });
 
     test('unknown length returns null', () {

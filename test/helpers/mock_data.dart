@@ -29,10 +29,18 @@ class MockData {
   }
 
   /// Creates a mock [ActivityHour] with optional overrides.
+  ///
+  /// Prefer [sleepSec]/[restSec]/[walkSec]/[runSec] (0–3600). If any of
+  /// [sleep]/[rest]/[walk]/[run] (0.0–1.0 fractions) is non-null, those are
+  /// used instead (with defaults for omitted fraction fields).
   static ActivityHour createActivityHour({
     int? id,
     int? petId,
     int? timestamp,
+    int? sleepSec,
+    int? restSec,
+    int? walkSec,
+    int? runSec,
     double? sleep,
     double? rest,
     double? walk,
@@ -43,14 +51,26 @@ class MockData {
     final timestampValue =
         timestamp ?? (hourStart.millisecondsSinceEpoch ~/ 1000);
 
+    if (sleep != null || rest != null || walk != null || run != null) {
+      return ActivityHour(
+        id: id,
+        petId: petId ?? 1,
+        timestamp: timestampValue,
+        sleepSec: ((sleep ?? 0.5) * 3600).round(),
+        restSec: ((rest ?? 0.3) * 3600).round(),
+        walkSec: ((walk ?? 0.15) * 3600).round(),
+        runSec: ((run ?? 0.05) * 3600).round(),
+      );
+    }
+
     return ActivityHour(
       id: id,
       petId: petId ?? 1,
       timestamp: timestampValue,
-      sleep: sleep ?? 0.5,
-      rest: rest ?? 0.3,
-      walk: walk ?? 0.15,
-      run: run ?? 0.05,
+      sleepSec: sleepSec ?? 1800,
+      restSec: restSec ?? 1080,
+      walkSec: walkSec ?? 540,
+      runSec: runSec ?? 180,
     );
   }
 
@@ -69,10 +89,10 @@ class MockData {
         createActivityHour(
           petId: petId,
           timestamp: timestamp,
-          sleep: hour >= 22 || hour < 6 ? 0.8 : 0.2,
-          rest: hour >= 6 && hour < 22 ? 0.5 : 0.1,
-          walk: hour >= 8 && hour < 20 ? 0.2 : 0.05,
-          run: hour >= 10 && hour < 18 ? 0.1 : 0.05,
+          sleepSec: hour >= 22 || hour < 6 ? 2880 : 720,
+          restSec: hour >= 6 && hour < 22 ? 1800 : 360,
+          walkSec: hour >= 8 && hour < 20 ? 720 : 180,
+          runSec: hour >= 10 && hour < 18 ? 360 : 180,
         ),
       );
     }

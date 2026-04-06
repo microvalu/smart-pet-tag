@@ -38,8 +38,8 @@ class HourRecordParsed {
       batteryEncoded != null ? 2000 + batteryEncoded! * 10 : null;
 
   int get sleepMin => (sleepSec / 60).round();
-  int get walkMin  => (walkSec / 60).round();
-  int get runMin   => (runSec / 60).round();
+  int get walkMin => (walkSec / 60).round();
+  int get runMin => (runSec / 60).round();
   int get totalMin => (totalSec / 60).round();
 
   @override
@@ -68,8 +68,14 @@ class HourRecordParser {
     int runPct = 100 - sleepPct - walkPct;
     if (runPct < 0) runPct = 0;
     return HourRecordParsed(
-      version: 0, year: year, month: month, day: day, hour: hour,
-      sleepSec: (sleepPct * 36), walkSec: (walkPct * 36), runSec: (runPct * 36),
+      version: 0,
+      year: year,
+      month: month,
+      day: day,
+      hour: hour,
+      sleepSec: (sleepPct * 36),
+      walkSec: (walkPct * 36),
+      runSec: (runPct * 36),
       posChanges: packed & 0x03,
     );
   }
@@ -82,8 +88,12 @@ class HourRecordParser {
     return HourRecordParsed(
       version: 1,
       year: view.getUint16(1, Endian.little),
-      month: data[3], day: data[4], hour: data[5],
-      sleepSec: (data[6] * 36), walkSec: (data[7] * 36), runSec: (data[8] * 36),
+      month: data[3],
+      day: data[4],
+      hour: data[5],
+      sleepSec: (data[6] * 36),
+      walkSec: (data[7] * 36),
+      runSec: (data[8] * 36),
       steps: view.getUint16(9, Endian.little),
       posChanges: data[11],
       temperature: view.getInt8(12),
@@ -99,8 +109,12 @@ class HourRecordParser {
     return HourRecordParsed(
       version: 2,
       year: view.getUint16(1, Endian.little),
-      month: data[3], day: data[4], hour: data[5],
-      sleepSec: data[6] * 60, walkSec: data[7] * 60, runSec: data[8] * 60,
+      month: data[3],
+      day: data[4],
+      hour: data[5],
+      sleepSec: data[6] * 60,
+      walkSec: data[7] * 60,
+      runSec: data[8] * 60,
       totalSec: data[11] * 60,
       steps: view.getUint16(9, Endian.little),
       temperature: view.getInt8(12),
@@ -116,7 +130,9 @@ class HourRecordParser {
     return HourRecordParsed(
       version: 3,
       year: view.getUint16(1, Endian.little),
-      month: data[3], day: data[4], hour: data[5],
+      month: data[3],
+      day: data[4],
+      hour: data[5],
       sleepSec: view.getUint16(6, Endian.little),
       walkSec: view.getUint16(8, Endian.little),
       runSec: view.getUint16(10, Endian.little),

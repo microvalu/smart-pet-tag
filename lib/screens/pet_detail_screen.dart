@@ -337,7 +337,8 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
             StreamBuilder<bool>(
               stream: widget.bleService.connectionStateStream,
               builder: (context, snap) {
-                final connected = snap.data == true &&
+                final connected =
+                    snap.data == true &&
                     widget.bleService.connectedDevice?.remoteId.str ==
                         _pet.tagId;
                 return Container(

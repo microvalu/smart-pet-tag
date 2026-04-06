@@ -224,7 +224,9 @@ class _AddPetSheetState extends State<AddPetSheet> {
                       enabledBorder: _nameError
                           ? OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: AppColors.error),
+                              borderSide: const BorderSide(
+                                color: AppColors.error,
+                              ),
                             )
                           : OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -344,7 +346,9 @@ class _AddPetSheetState extends State<AddPetSheet> {
                       enabledBorder: _ageError
                           ? OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: AppColors.error),
+                              borderSide: const BorderSide(
+                                color: AppColors.error,
+                              ),
                             )
                           : OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),

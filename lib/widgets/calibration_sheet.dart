@@ -123,24 +123,24 @@ class _CalibrationSheetState extends State<CalibrationSheet> {
               _state == _CalibState.success
                   ? Icons.check_circle
                   : _state == _CalibState.failed
-                      ? Icons.error
-                      : Icons.straighten,
+                  ? Icons.error
+                  : Icons.straighten,
               size: 48,
               color: _state == _CalibState.success
                   ? AppColors.success
                   : _state == _CalibState.failed
-                      ? AppColors.error
-                      : AppColors.primary,
+                  ? AppColors.error
+                  : AppColors.primary,
             ),
             const SizedBox(height: 16),
             Text(
               _state == _CalibState.ready
                   ? 'Calibrate Tag'
                   : _state == _CalibState.running
-                      ? 'Calibrating…'
-                      : _state == _CalibState.success
-                          ? 'Calibration Complete'
-                          : 'Calibration Failed',
+                  ? 'Calibrating…'
+                  : _state == _CalibState.success
+                  ? 'Calibration Complete'
+                  : 'Calibration Failed',
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w600,
@@ -152,10 +152,10 @@ class _CalibrationSheetState extends State<CalibrationSheet> {
               _state == _CalibState.ready
                   ? 'Place the tag on a flat surface in upright position and keep it still.'
                   : _state == _CalibState.running
-                      ? 'Keep the tag still…'
-                      : _state == _CalibState.success
-                          ? 'The tag is ready to use.'
-                          : 'Please try again. Make sure the tag is still and connected.',
+                  ? 'Keep the tag still…'
+                  : _state == _CalibState.success
+                  ? 'The tag is ready to use.'
+                  : 'Please try again. Make sure the tag is still and connected.',
               style: const TextStyle(
                 fontSize: 14,
                 color: AppColors.textSecondary,
