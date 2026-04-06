@@ -122,14 +122,11 @@ static void advance_clock_hour(void) {
 
 /* ── Pack helper (v3: seconds-based fields) ─────────────────────────
  *
- * Activity counters are samples (classifications), not wall seconds.
- * In normal mode the IMU runs at IMU_SAMPLE_RATE_HZ; in MPU cycle (low-power)
- * stillness mode the effective rate is ~1.25 Hz. Dividing counts by
- * IMU_SAMPLE_RATE_HZ therefore undercounts rest / long still periods by ~20×.
+ * ActivityState holds ms_sleep/ms_walk/ms_run/ms_total: each IMU sample adds
+ * wall-time ms = 1000/effective_hz (see imu_read_and_classify). Sums track
+ * real elapsed time across normal vs cycle (low-power) modes.
  *
- * Split wall-clock seconds for this bucket using sample fractions:
- *   sec = cnt * bucket_sec / cnt_total
- * so totals match real hour duration even when the sample rate changes.
+ * Convert to seconds for this bucket: sec = ms_cat * bucket_sec / ms_total.
  */
 
 static void pack_hour_record_for_hour(HourRecord *rec,
@@ -145,11 +142,11 @@ static void pack_hour_record_for_hour(HourRecord *rec,
     if (bucket_sec > 3600) bucket_sec = 3600;
     if (bucket_sec == 0) bucket_sec = 1;
 
-    if (use_activity && activity.cnt_total > 0) {
-        uint64_t ct = (uint64_t)activity.cnt_total;
-        uint32_t s = (uint32_t)((uint64_t)activity.cnt_sleep * bucket_sec / ct);
-        uint32_t w = (uint32_t)((uint64_t)activity.cnt_walk * bucket_sec / ct);
-        uint32_t r = (uint32_t)((uint64_t)activity.cnt_run * bucket_sec / ct);
+    if (use_activity && activity.ms_total > 0) {
+        uint64_t ct = (uint64_t)activity.ms_total;
+        uint32_t s = (uint32_t)((uint64_t)activity.ms_sleep * bucket_sec / ct);
+        uint32_t w = (uint32_t)((uint64_t)activity.ms_walk * bucket_sec / ct);
+        uint32_t r = (uint32_t)((uint64_t)activity.ms_run * bucket_sec / ct);
         uint32_t sum = s + w + r;
         if (sum > bucket_sec) {
             uint32_t over = sum - bucket_sec;
@@ -181,7 +178,7 @@ static void pack_hour_record_for_hour(HourRecord *rec,
         rec->total_sec = 0;
     }
 
-    rec->steps       = use_activity && activity.cnt_total > 0
+    rec->steps       = use_activity && activity.ms_total > 0
                            ? ((activity.cnt_steps > 65535) ? 65535 : (uint16_t)activity.cnt_steps)
                            : 0;
     rec->temperature = imu_read_temperature();
@@ -194,11 +191,11 @@ static void pack_hour_record(HourRecord *rec) {
 }
 
 static void clear_counters(void) {
-    activity.cnt_sleep = 0;
-    activity.cnt_walk  = 0;
-    activity.cnt_run   = 0;
+    activity.ms_sleep = 0;
+    activity.ms_walk  = 0;
+    activity.ms_run   = 0;
+    activity.ms_total = 0;
     activity.cnt_turns = 0;
-    activity.cnt_total = 0;
     activity.cnt_steps = 0;
 
     memset(activity.step_buf, 0, sizeof(activity.step_buf));
@@ -252,7 +249,7 @@ void rtc_pack_current_hour(HourRecord *out) {
     RtcTime ht;
     unix_seconds_to_rtc(u, &ht);
     pack_hour_record_for_hour(out, ht.year, ht.month, ht.day, ht.hour,
-                              activity.cnt_total > 0, elapsed);
+                              activity.ms_total > 0, elapsed);
 }
 
 void rtc_reset_counters(void) {
@@ -288,7 +285,7 @@ static void flush_completed_hour_slots(uint32_t from, uint32_t to,
         unix_seconds_to_rtc(hour_unix, &ht);
 
         HourRecord rec;
-        bool use_activity = (hi == to) && (activity.cnt_total > 0);
+        bool use_activity = (hi == to) && (activity.ms_total > 0);
         pack_hour_record_for_hour(&rec, ht.year, ht.month, ht.day, ht.hour,
                                   use_activity, 3600);
         if (!storage_append_hour(&rec)) {

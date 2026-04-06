@@ -84,11 +84,11 @@ void loop() {
         resetRequested = false;
         storage_factory_reset();
         rtc_reset_for_factory_reset();
-        activity.cnt_sleep = 0;
-        activity.cnt_walk  = 0;
-        activity.cnt_run   = 0;
+        activity.ms_sleep = 0;
+        activity.ms_walk  = 0;
+        activity.ms_run   = 0;
         activity.cnt_turns = 0;
-        activity.cnt_total = 0;
+        activity.ms_total = 0;
         activity.cnt_steps = 0;
         lastRecordedHourIndex = 0;
         syncState = SYNC_IDLE;
@@ -119,10 +119,10 @@ void loop() {
         static unsigned long last_print = 0;
         if (millis() - last_print >= SENSOR_PRINT_INTERVAL_MS) {
             last_print = millis();
-            long ss = activity.cnt_sleep / IMU_SAMPLE_RATE_HZ;
-            long ws = activity.cnt_walk  / IMU_SAMPLE_RATE_HZ;
-            long rs = activity.cnt_run   / IMU_SAMPLE_RATE_HZ;
-            long ts = activity.cnt_total / IMU_SAMPLE_RATE_HZ;
+            long ss = (long)(activity.ms_sleep / 1000u);
+            long ws = (long)(activity.ms_walk / 1000u);
+            long rs = (long)(activity.ms_run / 1000u);
+            long ts = (long)(activity.ms_total / 1000u);
             DBG_INFO("motion=%.2f  %s%s  S=%lds W=%lds R=%lds (%lds) steps=%ld\n",
                      motion, imu_activity_label(motion, activity.is_sleeping),
                      imu_is_low_power() ? " [LP]" : "",

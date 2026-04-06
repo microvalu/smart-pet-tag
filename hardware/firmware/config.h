@@ -65,7 +65,13 @@
 #define TH_WALK           0.3f
 #define TH_RUN            1.2f
 #define TH_ROLL           0.8f
-#define SLEEP_SAMPLE_CNT  50
+/* Wall-time low-motion before "sleeping" posture (was 50 samples @ 25 Hz ≈ 2 s). */
+#define SLEEP_STILL_MS    2000U
+
+/* MPU6050 cycle-mode effective rate when IMU_LP_WAKE_CTRL=0 (datasheet ~1.25 Hz). */
+#ifndef IMU_CYCLE_SAMPLE_RATE_HZ
+#define IMU_CYCLE_SAMPLE_RATE_HZ  1.25f
+#endif
 
 /* ── Step detection (windowed peak, dynamic threshold) ────────────── */
 #define STEP_WINDOW_SAMPLES   (IMU_SAMPLE_RATE_HZ * 2)    /* 2-second sliding window for stable amplitude */

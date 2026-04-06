@@ -186,7 +186,7 @@ void ble_execute_sync(void) {
 
     /* Send current in-progress hour so the app always has fresh data,
      * even if no full hour has closed yet. Counters are NOT reset. */
-    if (activity.cnt_total > 0 && Bluefruit.connected()) {
+    if (activity.ms_total > 0 && Bluefruit.connected()) {
         HourRecord current;
         rtc_pack_current_hour(&current);
         dataChar.notify(&current, sizeof(current));

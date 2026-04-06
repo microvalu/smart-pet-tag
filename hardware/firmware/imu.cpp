@@ -12,6 +12,23 @@ using namespace Adafruit_LittleFS_Namespace;
 static volatile bool _data_ready = false;
 static bool _low_power = false;
 
+/* Effective sample rate at this moment (for wall-time weighting per sample). */
+static float imu_effective_sample_rate_hz(void) {
+#if !POWER_IMU_USE_INTERRUPT
+    return (float)IMU_SAMPLE_RATE_HZ;
+#else
+    if (_low_power) {
+        /* Match WAKE_FREQ in imu_enter_low_power: 0=1.25 1=5 2=20 3=40 Hz */
+        static const float kCycleHz[] = {
+            IMU_CYCLE_SAMPLE_RATE_HZ, 5.0f, 20.0f, 40.0f
+        };
+        uint8_t idx = IMU_LP_WAKE_CTRL & 3;
+        return kCycleHz[idx];
+    }
+    return (float)IMU_SAMPLE_RATE_HZ;
+#endif
+}
+
 static void data_ready_isr(void) {
     _data_ready = true;
 }
@@ -175,22 +192,29 @@ imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
     float motion = fabsf(raw_force - state->gravity_avg);
     *out_motion = motion;
 
+    /* Wall-time weight for this sample (normal vs cycle mode differ by ~20×). */
+    float hz = imu_effective_sample_rate_hz();
+    if (hz < 0.5f) hz = 0.5f;
+    uint32_t dms = (uint32_t)(1000.0f / hz + 0.5f);
+    if (dms < 1u) dms = 1u;
+    if (dms > 2000u) dms = 2000u;
+
     /* ── Classify ──────────────────────────────────────────────── */
-    state->cnt_total++;
+    state->ms_total += dms;
 
     if (motion > TH_RUN) {
-        state->cnt_run++;
+        state->ms_run += dms;
         state->is_sleeping = false;
-        state->sleep_timer = 0;
+        state->sleep_timer_ms = 0;
     } else if (motion > TH_WALK) {
-        state->cnt_walk++;
+        state->ms_walk += dms;
         state->is_sleeping = false;
-        state->sleep_timer = 0;
+        state->sleep_timer_ms = 0;
     } else {
-        state->cnt_sleep++;
-        state->sleep_timer++;
+        state->ms_sleep += dms;
+        state->sleep_timer_ms += dms;
 
-        if (state->sleep_timer >= SLEEP_SAMPLE_CNT) {
+        if (state->sleep_timer_ms >= SLEEP_STILL_MS) {
             if (!state->is_sleeping) {
                 state->is_sleeping = true;
                 state->last_static_x = ax;

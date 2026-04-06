@@ -35,7 +35,7 @@ Flutter app behaviour aligned with this: **time sync to the tag** runs after con
    **Factory reset** removes `/hours.bin` and `/last_sync.bin` in `storage_factory_reset()`. The firmware also calls `rtc_reset_for_factory_reset()` so **RAM** does not keep a stale wall-clock / hour cursor after reset (otherwise the next session could still backfill against an old notion of time until the phone writes a new 7-byte timestamp).
 
 2. **“Only ~2–3 hours of activity in 6 hours of wall time”**  
-   Activity is accumulated as **classification samples**, not wall seconds. In **MPU6050 cycle (low-power) mode** after ~30 s stillness, the effective sample rate drops to ~**1.25 Hz** instead of **25 Hz**. Older firmware converted counts to seconds by dividing by `IMU_SAMPLE_RATE_HZ`, which **undercounted** long still / “rest” intervals by roughly **20×**. Current firmware maps sample fractions to **wall-clock seconds** for each hour bucket (`cnt * bucket_sec / cnt_total`) so **rest** and motion still sum to the real hour length.
+   Each IMU sample adds **wall-time milliseconds** `1000 / effective_sample_rate_hz` to the active class (`ms_sleep` / `ms_walk` / `ms_run`) and to `ms_total`. **Normal** mode uses **25 Hz**; **MPU6050 cycle** (low-power) uses the configured cycle rate (e.g. **~1.25 Hz** when `IMU_LP_WAKE_CTRL=0`). Hour packing converts to seconds with `ms_cat * bucket_sec / ms_total`, so **rest + motion** matches the real bucket duration regardless of mode. The **“sleeping posture”** gate uses **SLEEP_STILL_MS** (2 s wall time) instead of a raw sample count so it behaves the same at 25 Hz and 1.25 Hz.
 
 ## v2.2.0 changes (from v2.1.0)
 

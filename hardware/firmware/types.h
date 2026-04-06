@@ -58,11 +58,12 @@ typedef struct {
     float   gravity_avg;
     int16_t last_static_x;
     bool    is_sleeping;
-    int     sleep_timer;
-    long    cnt_sleep;
-    long    cnt_walk;
-    long    cnt_run;
-    long    cnt_total;
+    uint32_t sleep_timer_ms; /* low-motion wall time toward is_sleeping */
+    /* Per-hour activity: wall-time ms (each sample adds 1000/hz ms for current mode). */
+    uint32_t ms_sleep;
+    uint32_t ms_walk;
+    uint32_t ms_run;
+    uint32_t ms_total;
     long    cnt_turns;
 
     /* step detection (windowed peak with dynamic threshold) */
