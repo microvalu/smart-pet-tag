@@ -305,9 +305,8 @@ class _DailyLogCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            // Decompressed activity graph (Sleep / Walk / Run per hour)
             const Text(
-              'Activity (Sleep · Walk · Run %)',
+              'Activity (Rest · Walk · Run %)',
               style: TextStyle(fontSize: 10, color: AppColors.textMuted),
             ),
             const SizedBox(height: 4),
@@ -325,7 +324,7 @@ class _DailyLogCard extends StatelessWidget {
             TagDailyActivityChart(log: log, height: 160),
             const SizedBox(height: 8),
             const Text(
-              'Hours (sleep% · walk% · turns)',
+              'Hours (rest% · walk% · turns)',
               style: TextStyle(fontSize: 10, color: AppColors.textMuted),
             ),
             const SizedBox(height: 4),
@@ -336,7 +335,7 @@ class _DailyLogCard extends StatelessWidget {
                 final slot = log.hours[i];
                 return Tooltip(
                   message:
-                      'Hr $i: Sleep ${slot.sleepPercent}% Walk ${slot.walkPercent} Run ${slot.runPercent}% Turns ${slot.turns}',
+                      'Hr $i: Rest ${slot.sleepPercent}% Walk ${slot.walkPercent} Run ${slot.runPercent}% Turns ${slot.turns}',
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 4,
