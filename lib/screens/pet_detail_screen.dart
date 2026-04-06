@@ -322,25 +322,26 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
           icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(
-          _pet.petName,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: StreamBuilder<bool>(
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _pet.petName,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 8),
+            StreamBuilder<bool>(
               stream: widget.bleService.connectionStateStream,
               builder: (context, snap) {
                 final connected = snap.data == true &&
-                    widget.bleService.connectedDevice?.remoteId.str == _pet.tagId;
+                    widget.bleService.connectedDevice?.remoteId.str ==
+                        _pet.tagId;
                 return Container(
-                  width: 10,
-                  height: 10,
+                  width: 9,
+                  height: 9,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: connected ? AppColors.success : AppColors.warning,
@@ -348,8 +349,9 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                 );
               },
             ),
-          ),
-        ],
+          ],
+        ),
+        centerTitle: true,
       ),
       body: _isLoading
           ? const Center(
