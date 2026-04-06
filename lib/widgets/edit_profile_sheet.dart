@@ -597,14 +597,6 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _save,
-                child: const Text('Save Changes'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
               child: OutlinedButton(
                 onPressed: _deletePet,
                 style: OutlinedButton.styleFrom(
