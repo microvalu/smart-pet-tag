@@ -83,6 +83,7 @@ void loop() {
     if (resetRequested) {
         resetRequested = false;
         storage_factory_reset();
+        rtc_reset_for_factory_reset();
         activity.cnt_sleep = 0;
         activity.cnt_walk  = 0;
         activity.cnt_run   = 0;

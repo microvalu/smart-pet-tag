@@ -28,6 +28,15 @@ Hour boundaries and stored rows are driven by **scaled Unix time**, not a separa
 
 Flutter app behaviour aligned with this: **time sync to the tag** runs after connection (anchor for hourly data) and **after receiving the end marker** during download (so the tag always gets an ACK even when the log is empty).
 
+### Troubleshooting (field observations)
+
+1. **“First sync shows rows from midnight through noon”**  
+   After a phone time sync, the tag advances `lastRecordedHourIndex` to the **current UTC hour** and persists that moment to `/last_sync.bin`. On boot it restores the RTC from that file and seeds the hour cursor. **Gap hours** between the last closed hour and “now” are **backfilled** (mostly zeros) up to 24 rows per wake — that can look like “data from midnight” if the stored anchor was at **00:00** or the tag was off for many hours.  
+   **Factory reset** removes `/hours.bin` and `/last_sync.bin` in `storage_factory_reset()`. The firmware also calls `rtc_reset_for_factory_reset()` so **RAM** does not keep a stale wall-clock / hour cursor after reset (otherwise the next session could still backfill against an old notion of time until the phone writes a new 7-byte timestamp).
+
+2. **“Only ~2–3 hours of activity in 6 hours of wall time”**  
+   Activity is accumulated as **classification samples**, not wall seconds. In **MPU6050 cycle (low-power) mode** after ~30 s stillness, the effective sample rate drops to ~**1.25 Hz** instead of **25 Hz**. Older firmware converted counts to seconds by dividing by `IMU_SAMPLE_RATE_HZ`, which **undercounted** long still / “rest” intervals by roughly **20×**. Current firmware maps sample fractions to **wall-clock seconds** for each hour bucket (`cnt * bucket_sec / cnt_total`) so **rest** and motion still sum to the real hour length.
+
 ## v2.2.0 changes (from v2.1.0)
 
 | Area | Before (v2.1) | After (v2.2) |

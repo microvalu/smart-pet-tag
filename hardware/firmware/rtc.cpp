@@ -120,27 +120,60 @@ static void advance_clock_hour(void) {
     }
 }
 
-/* ── Pack helper (v3: seconds-based fields) ───────────────────────── */
-
-static uint16_t samples_to_sec(long cnt) {
-    long s = cnt / IMU_SAMPLE_RATE_HZ;
-    return (uint16_t)(s > 3600 ? 3600 : s);
-}
+/* ── Pack helper (v3: seconds-based fields) ─────────────────────────
+ *
+ * Activity counters are samples (classifications), not wall seconds.
+ * In normal mode the IMU runs at IMU_SAMPLE_RATE_HZ; in MPU cycle (low-power)
+ * stillness mode the effective rate is ~1.25 Hz. Dividing counts by
+ * IMU_SAMPLE_RATE_HZ therefore undercounts rest / long still periods by ~20×.
+ *
+ * Split wall-clock seconds for this bucket using sample fractions:
+ *   sec = cnt * bucket_sec / cnt_total
+ * so totals match real hour duration even when the sample rate changes.
+ */
 
 static void pack_hour_record_for_hour(HourRecord *rec,
                                       uint16_t year, uint8_t month, uint8_t day,
-                                      uint8_t hour, bool use_activity) {
+                                      uint8_t hour, bool use_activity,
+                                      uint32_t bucket_sec) {
     rec->version = HOUR_RECORD_VERSION;
     rec->year    = year;
     rec->month   = month;
     rec->day     = day;
     rec->hour    = hour;
 
+    if (bucket_sec > 3600) bucket_sec = 3600;
+    if (bucket_sec == 0) bucket_sec = 1;
+
     if (use_activity && activity.cnt_total > 0) {
-        rec->sleep_sec = samples_to_sec(activity.cnt_sleep);
-        rec->walk_sec  = samples_to_sec(activity.cnt_walk);
-        rec->run_sec   = samples_to_sec(activity.cnt_run);
-        rec->total_sec = samples_to_sec(activity.cnt_total);
+        uint64_t ct = (uint64_t)activity.cnt_total;
+        uint32_t s = (uint32_t)((uint64_t)activity.cnt_sleep * bucket_sec / ct);
+        uint32_t w = (uint32_t)((uint64_t)activity.cnt_walk * bucket_sec / ct);
+        uint32_t r = (uint32_t)((uint64_t)activity.cnt_run * bucket_sec / ct);
+        uint32_t sum = s + w + r;
+        if (sum > bucket_sec) {
+            uint32_t over = sum - bucket_sec;
+            if (r >= over) {
+                r -= over;
+            } else {
+                over -= r;
+                r = 0;
+                if (w >= over) {
+                    w -= over;
+                } else {
+                    over -= w;
+                    w = 0;
+                    if (s >= over) s -= over;
+                    else s = 0;
+                }
+            }
+        } else if (sum < bucket_sec) {
+            s += (bucket_sec - sum);
+        }
+        rec->sleep_sec = (uint16_t)(s > 3600 ? 3600 : s);
+        rec->walk_sec  = (uint16_t)(w > 3600 ? 3600 : w);
+        rec->run_sec   = (uint16_t)(r > 3600 ? 3600 : r);
+        rec->total_sec = (uint16_t)bucket_sec;
     } else {
         rec->sleep_sec = 0;
         rec->walk_sec  = 0;
@@ -156,7 +189,8 @@ static void pack_hour_record_for_hour(HourRecord *rec,
 }
 
 static void pack_hour_record(HourRecord *rec) {
-    pack_hour_record_for_hour(rec, rtc.year, rtc.month, rtc.day, rtc.hour, true);
+    pack_hour_record_for_hour(rec, rtc.year, rtc.month, rtc.day, rtc.hour, true,
+                              3600);
 }
 
 static void clear_counters(void) {
@@ -210,10 +244,15 @@ void rtc_pack_current_hour(HourRecord *out) {
         pack_hour_record(out);
         return;
     }
+    uint32_t hour_start = (u / 3600UL) * 3600UL;
+    uint32_t elapsed = u - hour_start;
+    if (elapsed == 0) elapsed = 1;
+    if (elapsed > 3600) elapsed = 3600;
+
     RtcTime ht;
     unix_seconds_to_rtc(u, &ht);
     pack_hour_record_for_hour(out, ht.year, ht.month, ht.day, ht.hour,
-                              activity.cnt_total > 0);
+                              activity.cnt_total > 0, elapsed);
 }
 
 void rtc_reset_counters(void) {
@@ -251,7 +290,7 @@ static void flush_completed_hour_slots(uint32_t from, uint32_t to,
         HourRecord rec;
         bool use_activity = (hi == to) && (activity.cnt_total > 0);
         pack_hour_record_for_hour(&rec, ht.year, ht.month, ht.day, ht.hour,
-                                  use_activity);
+                                  use_activity, 3600);
         if (!storage_append_hour(&rec)) {
             return;
         }
@@ -304,4 +343,17 @@ void rtc_check_and_write_hours(void) {
         uint32_t pseudo_unix = current_hour_index * STORE_BUCKET_SECONDS;
         unix_seconds_to_rtc(pseudo_unix, &rtc);
     }
+}
+
+void rtc_reset_for_factory_reset(void) {
+    rtc.year = 0;
+    rtc.month = 1;
+    rtc.day = 1;
+    rtc.hour = 0;
+    rtc.minute = 0;
+    rtc.second = 0;
+    millisAtSync = millis();
+    s_sync_unix_sec = 0;
+    lastRecordedHourIndex = 0;
+    DBG_INFO("RTC: reset after factory reset (wall clock invalid until next phone sync)\n");
 }
