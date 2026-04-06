@@ -82,18 +82,6 @@ static uint32_t rtc_wall_unix_now(void) {
 #endif
 }
 
-/* Elapsed tag-seconds from boot, scaled by WALL_TIME_SPEEDUP.
- * Used as autonomous fallback when no valid wall-clock sync exists yet. */
-static uint32_t rtc_elapsed_tag_seconds_now(void) {
-#if WALL_TIME_SPEEDUP == 1
-    return (uint32_t)(millis() / 1000UL);
-#else
-    uint64_t scaled = ((uint64_t)millis() * (uint64_t)WALL_TIME_SPEEDUP) / 1000ULL;
-    if (scaled > UINT32_MAX) return UINT32_MAX;
-    return (uint32_t)scaled;
-#endif
-}
-
 uint32_t rtc_wall_unix_seconds(void) {
     return rtc_wall_unix_now();
 }
@@ -219,7 +207,9 @@ void rtc_trigger_hour(void) {
 void rtc_pack_current_hour(HourRecord *out) {
     uint32_t u = rtc_wall_unix_now();
     if (u == 0u) {
-        pack_hour_record(out);
+        /* Invalid wall time — do not use rtc struct (year 0 / midnight junk). */
+        memset(out, 0, sizeof(*out));
+        out->version = HOUR_RECORD_VERSION;
         return;
     }
 
@@ -294,25 +284,19 @@ static bool flush_completed_hour_slots(uint32_t from, uint32_t to,
 void rtc_check_and_write_hours(void) {
     if (syncState != SYNC_IDLE) return;
 
-    uint32_t current_hour_index;
     uint32_t current_unix = rtc_wall_unix_now();
-    if (current_unix != 0) {
-        /* Synced wall-clock path (production behaviour). */
-        current_hour_index = current_unix / STORE_BUCKET_SECONDS;
-    } else {
-        /* Autonomous fallback: keep storing hourly buckets by elapsed time
-         * even before phone time sync. */
-        current_hour_index = rtc_elapsed_tag_seconds_now() / STORE_BUCKET_SECONDS;
+    /* Until the phone writes a 7-byte timestamp, wall unix is invalid (year < 2020).
+     * Do not advance hour slots or map pseudo epoch seconds into the calendar — that
+     * produced 1970 / "midnight" rows and confused the first sync after factory reset. */
+    if (current_unix == 0u) {
+        return;
     }
+
+    uint32_t current_hour_index = current_unix / STORE_BUCKET_SECONDS;
 
     if (lastRecordedHourIndex == 0) {
         lastRecordedHourIndex = current_hour_index;
-        if (current_unix != 0) {
-            unix_seconds_to_rtc(current_unix, &rtc);
-        } else {
-            uint32_t pseudo_unix = current_hour_index * STORE_BUCKET_SECONDS;
-            unix_seconds_to_rtc(pseudo_unix, &rtc);
-        }
+        unix_seconds_to_rtc(current_unix, &rtc);
         return;
     }
 
@@ -332,11 +316,8 @@ void rtc_check_and_write_hours(void) {
     }
 
     current_unix = rtc_wall_unix_now();
-    if (current_unix != 0) {
+    if (current_unix != 0u) {
         unix_seconds_to_rtc(current_unix, &rtc);
-    } else {
-        uint32_t pseudo_unix = current_hour_index * STORE_BUCKET_SECONDS;
-        unix_seconds_to_rtc(pseudo_unix, &rtc);
     }
 }
 

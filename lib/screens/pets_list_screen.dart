@@ -239,6 +239,20 @@ class _PetsListScreenState extends State<PetsListScreen>
       return;
     }
 
+    /* Clock was written during connect (_discoverAndSubscribe → syncTimeToTag).
+     * Record a completed sync-history row so last-sync shows registration time,
+     * not "never" until the first data download. */
+    if (newPet.id != null) {
+      final anchor = DateTime.now();
+      await widget.storageService.logSyncHistory(
+        petId: newPet.id!,
+        syncStart: anchor,
+        recordsSynced: 0,
+        status: 'completed',
+        syncEnd: anchor,
+      );
+    }
+
     // Calibration step
     final autoSync = widget.autoSyncService;
     final wasRunning = autoSync?.isRunning ?? false;

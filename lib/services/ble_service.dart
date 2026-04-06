@@ -525,6 +525,12 @@ class BleService {
       if (!completer.isCompleted) completer.complete(records);
     });
 
+    /* Anchor wall clock immediately before requesting data. If the tag has no
+     * valid RTC yet (e.g. fresh after factory reset, or connect-time write
+     * failed), firmware skips the partial-hour notify when flash is empty —
+     * first sync would show 0 records until the post–end-marker ACK set time. */
+    await _syncTimeToTagWithRetry();
+
     // Shared warmup for both manual sync and auto-sync:
     // after connect-time clock sync, allow firmware to close at least one
     // accelerated hour in test mode before requesting data.
