@@ -269,11 +269,18 @@ static uint32_t prod_slot_to_unix(uint32_t slot_hi) {
 
 /* IMU loop does measure → classify → count. Hour rollover uses scaled wall unix
  * (`rtc_wall_unix_now`); for each fully completed hour-slot, append one row;
- * activity applies only to the newest closed slot; backfill slots get zeros. */
-static void flush_completed_hour_slots(uint32_t from, uint32_t to,
+ * activity applies only to the newest closed slot; backfill slots get zeros.
+ *
+ * The open hour (current_hour_index) must never be flushed here: RAM counters
+ * always belong to that hour. Including it caused gap backfills to pack the
+ * partial hour into flash as a full hour and clear counters, so BLE sync then
+ * skipped the partial notify (ms_total == 0). Activity is merged only on a
+ * single-slot rollover: from == to == current_hour_index - 1. */
+static bool flush_completed_hour_slots(uint32_t from, uint32_t to,
+                                       uint32_t current_hour_index,
                                        uint32_t (*slot_to_unix)(uint32_t),
                                        uint32_t *progress_slot) {
-    if (from > to) return;
+    if (from > to) return true;
 
     uint32_t limit = to - from + 1u;
     if (limit > BACKFILL_MAX_HOURS) limit = BACKFILL_MAX_HOURS;
@@ -285,11 +292,13 @@ static void flush_completed_hour_slots(uint32_t from, uint32_t to,
         unix_seconds_to_rtc(hour_unix, &ht);
 
         HourRecord rec;
-        bool use_activity = (hi == to) && (activity.ms_total > 0);
+        bool use_activity = (hi == to) && (activity.ms_total > 0) &&
+                              (from == to) && (current_hour_index > 0u) &&
+                              (to == current_hour_index - 1u);
         pack_hour_record_for_hour(&rec, ht.year, ht.month, ht.day, ht.hour,
                                   use_activity, 3600);
         if (!storage_append_hour(&rec)) {
-            return;
+            return false;
         }
 
         DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%us W=%us R=%us (%us) steps=%u "
@@ -302,6 +311,7 @@ static void flush_completed_hour_slots(uint32_t from, uint32_t to,
         *progress_slot = hi;
         if (use_activity) clear_counters();
     }
+    return true;
 }
 
 void rtc_check_and_write_hours(void) {
@@ -329,9 +339,20 @@ void rtc_check_and_write_hours(void) {
         return;
     }
 
-    uint32_t from = lastRecordedHourIndex + 1;
-    uint32_t to = current_hour_index;
-    flush_completed_hour_slots(from, to, prod_slot_to_unix, &lastRecordedHourIndex);
+    /* Flush only completed hours [lastRecordedHourIndex .. current-1]. The
+     * current open hour stays in RAM until BLE sync sends it via
+     * rtc_pack_current_hour (partial) or the next rollover closes it. */
+    if (current_hour_index > 0u) {
+        uint32_t from = lastRecordedHourIndex;
+        uint32_t to = current_hour_index - 1u;
+        if (from <= to) {
+            if (flush_completed_hour_slots(from, to, current_hour_index,
+                                           prod_slot_to_unix,
+                                           &lastRecordedHourIndex)) {
+                lastRecordedHourIndex = current_hour_index;
+            }
+        }
+    }
 
     current_unix = rtc_wall_unix_now();
     if (current_unix != 0) {
