@@ -426,6 +426,24 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                       ),
                     ),
 
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _syncPet,
+                        icon: const Icon(Icons.sync, size: 18),
+                        label: const Text('Sync Activity Data'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+
                     // Daily Goal Card
                     const SizedBox(height: 16),
                     DailyGoalCard(
@@ -454,24 +472,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                           : _todayActivities,
                       height: 180,
                       petType: _pet.petType,
-                    ),
-
-                    const SizedBox(height: 24),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: _syncPet,
-                        icon: const Icon(Icons.sync, size: 20),
-                        label: const Text('Sync Activity Data'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
                     ),
 
                     const SizedBox(height: 32),
