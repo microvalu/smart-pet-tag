@@ -453,18 +453,29 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                       petType: _pet.petType,
                     ),
 
-                    const SizedBox(height: 80),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _syncPet,
+                        icon: const Icon(Icons.sync, size: 20),
+                        label: const Text('Sync Activity Data'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 32),
                   ],
                 ),
               ),
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _syncPet,
-        icon: const Icon(Icons.sync, size: 22),
-        label: const Text('Sync Activity Data'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-      ),
     );
   }
 }
