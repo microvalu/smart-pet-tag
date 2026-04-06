@@ -123,6 +123,34 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     }
   }
 
+  bool get _isLocked => widget.pet.id != null;
+
+  Widget _buildLockedLabel(String text) {
+    return Row(
+      children: [
+        Text(
+          text,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        if (_isLocked) ...[
+          const SizedBox(width: 6),
+          GestureDetector(
+            onTap: _showLockedInfo,
+            child: const Icon(
+              Icons.lock_outline,
+              size: 14,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Future<void> _save() async {
     if (_nameController.text.trim().isEmpty) {
       AppSnackBars.showError(context, 'Pet name cannot be empty');
@@ -207,9 +235,62 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Pet'),
-        content: Text(
-          'Are you sure you want to delete ${widget.pet.petName}? This will also delete all activity data.',
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: AppColors.error, size: 24),
+            SizedBox(width: 8),
+            Text('Delete Pet'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Are you sure you want to delete ${widget.pet.petName}?',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'This will:',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 6),
+            const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('  •  ', style: TextStyle(color: AppColors.error)),
+                Expanded(
+                  child: Text(
+                    'Reset and erase all data stored on the tag',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('  •  ', style: TextStyle(color: AppColors.error)),
+                Expanded(
+                  child: Text(
+                    'Delete all activity history from this app',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'This action cannot be undone.',
+              style: TextStyle(
+                color: AppColors.error,
+                fontWeight: FontWeight.w500,
+                fontSize: 13,
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -219,32 +300,40 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Delete'),
+            child: const Text('Delete & Reset Tag'),
           ),
         ],
       ),
     );
 
-    if (confirm == true) {
-      try {
-        final connected = await TagConnectionSheet.show(
-          context: context,
-          tagId: widget.pet.tagId,
-          bleService: widget.bleService,
-        );
-        if (connected == true) {
-          await widget.bleService.sendResetCommand();
-          await Future<void>.delayed(const Duration(milliseconds: 500));
-        }
-        await widget.storageService.deletePet(widget.pet.id!);
+    if (confirm != true || !mounted) return;
+
+    try {
+      final connected = await TagConnectionSheet.show(
+        context: context,
+        tagId: widget.pet.tagId,
+        bleService: widget.bleService,
+      );
+      if (connected != true) {
         if (mounted) {
-          Navigator.pop(context);
-          Navigator.pop(context, true);
+          AppSnackBars.showError(
+            context,
+            'Could not connect to tag. Deletion requires a connection to reset the tag.',
+          );
         }
-      } catch (e) {
-        if (mounted) {
-          AppSnackBars.showError(context, 'Error deleting pet: $e');
-        }
+        return;
+      }
+
+      await widget.bleService.sendResetCommand();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+
+      await widget.storageService.deletePet(widget.pet.id!);
+      if (mounted) {
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) {
+        AppSnackBars.showError(context, 'Error deleting pet: $e');
       }
     }
   }
@@ -370,90 +459,72 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Pet Type',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
-              ),
-            ),
+            _buildLockedLabel('Pet Type'),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: PetTypeChip(
-                    label: 'Dog',
-                    icon: Icons.pets,
-                    isSelected: _petType == 'dog',
-                    onTap: () {
-                      if (widget.pet.id != null) {
-                        _showLockedInfo();
-                        return;
-                      }
-                      setState(() => _petType = 'dog');
-                    },
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _isLocked ? _showLockedInfo : null,
+              child: Opacity(
+                opacity: _isLocked ? 0.5 : 1.0,
+                child: IgnorePointer(
+                  ignoring: _isLocked,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: PetTypeChip(
+                          label: 'Dog',
+                          icon: Icons.pets,
+                          isSelected: _petType == 'dog',
+                          onTap: () => setState(() => _petType = 'dog'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: PetTypeChip(
+                          label: 'Cat',
+                          icon: Icons.pets,
+                          isSelected: _petType == 'cat',
+                          onTap: () => setState(() => _petType = 'cat'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: PetTypeChip(
-                    label: 'Cat',
-                    icon: Icons.pets,
-                    isSelected: _petType == 'cat',
-                    onTap: () {
-                      if (widget.pet.id != null) {
-                        _showLockedInfo();
-                        return;
-                      }
-                      setState(() => _petType = 'cat');
-                    },
-                  ),
-                ),
-              ],
+              ),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Sex',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
-              ),
-            ),
+            _buildLockedLabel('Sex'),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: PetTypeChip(
-                    label: 'Male',
-                    icon: Icons.male,
-                    isSelected: _sex == 'male',
-                    onTap: () {
-                      if (widget.pet.id != null) {
-                        _showLockedInfo();
-                        return;
-                      }
-                      setState(() => _sex = 'male');
-                    },
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _isLocked ? _showLockedInfo : null,
+              child: Opacity(
+                opacity: _isLocked ? 0.5 : 1.0,
+                child: IgnorePointer(
+                  ignoring: _isLocked,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: PetTypeChip(
+                          label: 'Male',
+                          icon: Icons.male,
+                          isSelected: _sex == 'male',
+                          onTap: () => setState(() => _sex = 'male'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: PetTypeChip(
+                          label: 'Female',
+                          icon: Icons.female,
+                          isSelected: _sex == 'female',
+                          onTap: () => setState(() => _sex = 'female'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: PetTypeChip(
-                    label: 'Female',
-                    icon: Icons.female,
-                    isSelected: _sex == 'female',
-                    onTap: () {
-                      if (widget.pet.id != null) {
-                        _showLockedInfo();
-                        return;
-                      }
-                      setState(() => _sex = 'female');
-                    },
-                  ),
-                ),
-              ],
+              ),
             ),
             const SizedBox(height: 16),
             KeyedSubtree(

@@ -301,14 +301,15 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       ),
     );
 
-    if (result == true) {
-      // Refresh pet data
+    if (result == true && mounted) {
       final updated = await widget.storageService.getPet(_pet.id!);
-      if (updated != null && mounted) {
-        setState(() {
-          _pet = updated;
-        });
+      if (updated == null) {
+        if (mounted) Navigator.pop(context);
+        return;
       }
+      setState(() {
+        _pet = updated;
+      });
     }
   }
 

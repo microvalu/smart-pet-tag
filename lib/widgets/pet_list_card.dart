@@ -40,13 +40,28 @@ class PetListCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    pet.petName,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
+                  Row(
+                    children: [
+                      Text(
+                        pet.petName,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isConnected
+                              ? AppColors.success
+                              : AppColors.warning,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -83,50 +98,33 @@ class PetListCard extends StatelessWidget {
   }
 
   Widget _buildPetPhoto() {
-    return Stack(
-      children: [
-        Container(
-          width: 80,
-          height: 80,
-          decoration: BoxDecoration(
-            color: AppColors.primaryLight,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: pet.imagePath != null && File(pet.imagePath!).existsSync()
-                ? Image.file(
-                    File(pet.imagePath!),
-                    fit: BoxFit.cover,
-                    width: 80,
-                    height: 80,
-                  )
-                : Center(
-                    child: Text(
-                      pet.petName.isNotEmpty ? pet.petName[0].toUpperCase() : '?',
-                      style: const TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
-                      ),
-                    ),
+    return Container(
+      width: 80,
+      height: 80,
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: pet.imagePath != null && File(pet.imagePath!).existsSync()
+            ? Image.file(
+                File(pet.imagePath!),
+                fit: BoxFit.cover,
+                width: 80,
+                height: 80,
+              )
+            : Center(
+                child: Text(
+                  pet.petName.isNotEmpty ? pet.petName[0].toUpperCase() : '?',
+                  style: const TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
                   ),
-          ),
-        ),
-        Positioned(
-          right: 0,
-          bottom: 0,
-          child: Container(
-            width: 14,
-            height: 14,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isConnected ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
-              border: Border.all(color: Colors.white, width: 2),
-            ),
-          ),
-        ),
-      ],
+                ),
+              ),
+      ),
     );
   }
 

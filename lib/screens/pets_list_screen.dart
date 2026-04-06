@@ -46,7 +46,9 @@ class _PetsListScreenState extends State<PetsListScreen>
   Map<int, DateTime?> _lastSyncTimes = {};
   bool _isScanning = false;
   bool _isLoading = true;
+  String? _connectedTagId;
   StreamSubscription<AutoSyncEvent>? _autoSyncSub;
+  StreamSubscription<bool>? _connSub;
 
   @override
   void initState() {
@@ -55,13 +57,26 @@ class _PetsListScreenState extends State<PetsListScreen>
     _loadPets();
     _setupScanListener();
     _setupAutoSyncListener();
+    _setupConnectionListener();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _autoSyncSub?.cancel();
+    _connSub?.cancel();
     super.dispose();
+  }
+
+  void _setupConnectionListener() {
+    _connSub = widget.bleService.connectionStateStream.listen((connected) {
+      if (!mounted) return;
+      setState(() {
+        _connectedTagId = connected
+            ? widget.bleService.connectedDevice?.remoteId.str
+            : null;
+      });
+    });
   }
 
   @override
@@ -490,6 +505,7 @@ class _PetsListScreenState extends State<PetsListScreen>
               pet: pet,
               lastSyncTime: _lastSyncTimes[pet.id],
               needsSync: _needsSync(pet.id),
+              isConnected: _connectedTagId == pet.tagId,
               onTap: () => _navigateToPetDetail(pet),
             ),
           );
