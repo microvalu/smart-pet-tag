@@ -144,7 +144,7 @@
   "v3": {
     "format_version": 3,
     "record_size": 18,
-    "note": "v3 fields are in seconds (uint16 LE). totalSec = sleep+walk+run for a full hour.",
+    "note": "v3 fields are in seconds (uint16 LE). Values are measured wall seconds (ms/1000); totalSec is ms_total/1000, not forced to 3600.",
     "vectors": [
       {
         "name": "typical_hour",

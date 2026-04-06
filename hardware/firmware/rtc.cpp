@@ -126,51 +126,33 @@ static void advance_clock_hour(void) {
  * wall-time ms = 1000/effective_hz (see imu_read_and_classify). Sums track
  * real elapsed time across normal vs cycle (low-power) modes.
  *
- * Convert to seconds for this bucket: sec = ms_cat * bucket_sec / ms_total.
+ * Export seconds as measured wall time: ms_cat / 1000 (truncated), no scaling
+ * to fill a nominal hour or bucket — sleep+walk+run matches ms_total/1000
+ * apart from integer truncation.
  */
 
 static void pack_hour_record_for_hour(HourRecord *rec,
                                       uint16_t year, uint8_t month, uint8_t day,
-                                      uint8_t hour, bool use_activity,
-                                      uint32_t bucket_sec) {
+                                      uint8_t hour, bool use_activity) {
     rec->version = HOUR_RECORD_VERSION;
     rec->year    = year;
     rec->month   = month;
     rec->day     = day;
     rec->hour    = hour;
 
-    if (bucket_sec > 3600) bucket_sec = 3600;
-    if (bucket_sec == 0) bucket_sec = 1;
-
     if (use_activity && activity.ms_total > 0) {
-        uint64_t ct = (uint64_t)activity.ms_total;
-        uint32_t s = (uint32_t)((uint64_t)activity.ms_sleep * bucket_sec / ct);
-        uint32_t w = (uint32_t)((uint64_t)activity.ms_walk * bucket_sec / ct);
-        uint32_t r = (uint32_t)((uint64_t)activity.ms_run * bucket_sec / ct);
-        uint32_t sum = s + w + r;
-        if (sum > bucket_sec) {
-            uint32_t over = sum - bucket_sec;
-            if (r >= over) {
-                r -= over;
-            } else {
-                over -= r;
-                r = 0;
-                if (w >= over) {
-                    w -= over;
-                } else {
-                    over -= w;
-                    w = 0;
-                    if (s >= over) s -= over;
-                    else s = 0;
-                }
-            }
-        } else if (sum < bucket_sec) {
-            s += (bucket_sec - sum);
-        }
-        rec->sleep_sec = (uint16_t)(s > 3600 ? 3600 : s);
-        rec->walk_sec  = (uint16_t)(w > 3600 ? 3600 : w);
-        rec->run_sec   = (uint16_t)(r > 3600 ? 3600 : r);
-        rec->total_sec = (uint16_t)bucket_sec;
+        uint32_t s = (uint32_t)(activity.ms_sleep / 1000u);
+        uint32_t w = (uint32_t)(activity.ms_walk / 1000u);
+        uint32_t r = (uint32_t)(activity.ms_run / 1000u);
+        uint32_t t = (uint32_t)(activity.ms_total / 1000u);
+        if (s > 3600u) s = 3600u;
+        if (w > 3600u) w = 3600u;
+        if (r > 3600u) r = 3600u;
+        if (t > 3600u) t = 3600u;
+        rec->sleep_sec = (uint16_t)s;
+        rec->walk_sec  = (uint16_t)w;
+        rec->run_sec   = (uint16_t)r;
+        rec->total_sec = (uint16_t)t;
     } else {
         rec->sleep_sec = 0;
         rec->walk_sec  = 0;
@@ -186,8 +168,7 @@ static void pack_hour_record_for_hour(HourRecord *rec,
 }
 
 static void pack_hour_record(HourRecord *rec) {
-    pack_hour_record_for_hour(rec, rtc.year, rtc.month, rtc.day, rtc.hour, true,
-                              3600);
+    pack_hour_record_for_hour(rec, rtc.year, rtc.month, rtc.day, rtc.hour, true);
 }
 
 static void clear_counters(void) {
@@ -241,15 +222,11 @@ void rtc_pack_current_hour(HourRecord *out) {
         pack_hour_record(out);
         return;
     }
-    uint32_t hour_start = (u / 3600UL) * 3600UL;
-    uint32_t elapsed = u - hour_start;
-    if (elapsed == 0) elapsed = 1;
-    if (elapsed > 3600) elapsed = 3600;
 
     RtcTime ht;
     unix_seconds_to_rtc(u, &ht);
     pack_hour_record_for_hour(out, ht.year, ht.month, ht.day, ht.hour,
-                              activity.ms_total > 0, elapsed);
+                              activity.ms_total > 0);
 }
 
 void rtc_reset_counters(void) {
@@ -296,7 +273,7 @@ static bool flush_completed_hour_slots(uint32_t from, uint32_t to,
                               (from == to) && (current_hour_index > 0u) &&
                               (to == current_hour_index - 1u);
         pack_hour_record_for_hour(&rec, ht.year, ht.month, ht.day, ht.hour,
-                                  use_activity, 3600);
+                                  use_activity);
         if (!storage_append_hour(&rec)) {
             return false;
         }
