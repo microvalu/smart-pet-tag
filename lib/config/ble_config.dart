@@ -69,4 +69,13 @@ abstract final class BleConfig {
 
   /// Sync command byte for ROM tag (0x01).
   static const List<int> romSyncCommand = [0x01];
+
+  /// Command to trigger accelerometer calibration on the tag.
+  static const List<int> calibrateCommand = [0x04];
+
+  /// Duration the tag needs to complete calibration.
+  static const Duration calibrationDuration = Duration(seconds: 5);
+
+  /// Command to factory-reset the tag.
+  static const List<int> resetCommand = [0x05];
 }

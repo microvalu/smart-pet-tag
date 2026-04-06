@@ -38,6 +38,8 @@ class _AddPetSheetState extends State<AddPetSheet> {
   String _sex = 'male';
   XFile? _selectedImage;
   bool _isSaving = false;
+  bool _nameError = false;
+  bool _ageError = false;
 
   @override
   void initState() {
@@ -75,20 +77,39 @@ class _AddPetSheetState extends State<AddPetSheet> {
     super.dispose();
   }
 
+  void _scrollToField(GlobalKey key) {
+    if (key.currentContext == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Scrollable.ensureVisible(
+        key.currentContext!,
+        alignment: 0.3,
+        duration: const Duration(milliseconds: 300),
+      );
+    });
+  }
+
   Future<void> _save() async {
     final name = _nameController.text.trim();
-    if (name.isEmpty) {
-      AppSnackBars.showError(context, 'Please enter a pet name');
-      return;
-    }
     final age = AgeValidator.parse(_ageController.text);
-    if (age == null) {
-      AppSnackBars.showError(
-        context,
-        'Please enter a valid age (0–${AgeValidator.maxAge})',
-      );
-      return;
+    bool hasError = false;
+
+    if (name.isEmpty) {
+      setState(() => _nameError = true);
+      _scrollToField(_nameFieldKey);
+      hasError = true;
+    } else {
+      setState(() => _nameError = false);
     }
+
+    if (age == null) {
+      setState(() => _ageError = true);
+      if (!hasError) _scrollToField(_ageFieldKey);
+      hasError = true;
+    } else {
+      setState(() => _ageError = false);
+    }
+
+    if (hasError) return;
 
     setState(() => _isSaving = true);
     try {
@@ -200,8 +221,25 @@ class _AddPetSheetState extends State<AddPetSheet> {
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
                       ),
+                      enabledBorder: _nameError
+                          ? OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: AppColors.error),
+                            )
+                          : OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none,
+                            ),
                     ),
                   ),
+                  if (_nameError)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Please enter a pet name',
+                        style: TextStyle(color: AppColors.error, fontSize: 12),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -303,8 +341,25 @@ class _AddPetSheetState extends State<AddPetSheet> {
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
                       ),
+                      enabledBorder: _ageError
+                          ? OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: AppColors.error),
+                            )
+                          : OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none,
+                            ),
                     ),
                   ),
+                  if (_ageError)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Please enter a valid age',
+                        style: TextStyle(color: AppColors.error, fontSize: 12),
+                      ),
+                    ),
                 ],
               ),
             ),

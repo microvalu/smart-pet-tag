@@ -114,6 +114,10 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
         realtimeActive = true;
     } else if (cmd == BLE_CMD_REALTIME_OFF || cmd == BLE_CMD_REALTIME_OFF_ASCII) {
         realtimeActive = false;
+    } else if (cmd == BLE_CMD_CALIBRATE) {
+        calibrationRequested = true;
+    } else if (cmd == BLE_CMD_FACTORY_RESET) {
+        resetRequested = true;
     }
 }
 

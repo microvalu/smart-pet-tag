@@ -27,6 +27,8 @@ ActivityState activity = {
 volatile bool         syncRequested  = false;
 volatile bool         realtimeActive = false;
 volatile sync_state_t syncState      = SYNC_IDLE;
+volatile bool calibrationRequested = false;
+volatile bool resetRequested       = false;
 
 BLEService        petService(SERVICE_UUID_STR);
 BLECharacteristic dataChar(DATA_UUID_STR);

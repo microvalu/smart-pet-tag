@@ -4,6 +4,10 @@
 #include "imu.h"
 #include "config.h"
 #include "debug.h"
+#include "globals.h"
+#include <Adafruit_LittleFS.h>
+#include <InternalFileSystem.h>
+using namespace Adafruit_LittleFS_Namespace;
 
 static volatile bool _data_ready = false;
 static bool _low_power = false;
@@ -263,4 +267,72 @@ const char *imu_activity_label(float motion, bool is_sleeping) {
     if (motion > TH_RUN)  return "Run";
     if (motion > TH_WALK) return "Walk";
     return "Idle";
+}
+
+/* ── IMU calibration ─────────────────────────────────────────────── */
+
+bool imu_calibrate(void) {
+    if (_low_power) imu_exit_low_power();
+
+    float sx = 0, sy = 0, sz = 0;
+    int n = 0;
+    unsigned long start = millis();
+
+    while (millis() - start < CALIBRATION_DURATION_MS) {
+        if (!imu_data_ready()) { delay(1); continue; }
+        _data_ready = false;
+
+        Wire.beginTransmission(MPU_ADDR);
+        Wire.write(MPU_ACCEL_REG);
+        if (Wire.endTransmission(false) != 0) continue;
+        if (Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)6, (uint8_t)true) < 6) continue;
+
+        int16_t ax = (Wire.read() << 8) | Wire.read();
+        int16_t ay = (Wire.read() << 8) | Wire.read();
+        int16_t az = (Wire.read() << 8) | Wire.read();
+
+        sx += ax / ACCEL_SCALE;
+        sy += ay / ACCEL_SCALE;
+        sz += az / ACCEL_SCALE;
+        n++;
+    }
+
+    if (n < 10) {
+        DBG_ERROR("IMU: calibration failed — only %d samples\n", n);
+        return false;
+    }
+
+    CalibData cal;
+    cal.gx = sx / n;
+    cal.gy = sy / n;
+    cal.gz = sz / n;
+
+    File f(CALIBRATION_PATH, FILE_O_WRITE, InternalFS);
+    if (!f) { DBG_ERROR("IMU: can't write %s\n", CALIBRATION_PATH); return false; }
+    size_t w = f.write((const uint8_t *)&cal, sizeof(cal));
+    f.close();
+
+    if (w != sizeof(cal)) { DBG_ERROR("IMU: calib write short\n"); return false; }
+
+    activity.gravity_avg = sqrtf(cal.gx*cal.gx + cal.gy*cal.gy + cal.gz*cal.gz);
+    DBG_INFO("IMU: calibrated gx=%.3f gy=%.3f gz=%.3f (%d samples)\n",
+             cal.gx, cal.gy, cal.gz, n);
+    return true;
+}
+
+bool imu_load_calibration(void) {
+    File f(CALIBRATION_PATH, FILE_O_READ, InternalFS);
+    if (!f || f.size() < (int)sizeof(CalibData)) return false;
+
+    CalibData cal;
+    if (f.read((uint8_t *)&cal, sizeof(cal)) != sizeof(cal)) {
+        f.close();
+        return false;
+    }
+    f.close();
+
+    activity.gravity_avg = sqrtf(cal.gx*cal.gx + cal.gy*cal.gy + cal.gz*cal.gz);
+    DBG_INFO("IMU: loaded calibration gx=%.3f gy=%.3f gz=%.3f\n",
+             cal.gx, cal.gy, cal.gz);
+    return true;
 }

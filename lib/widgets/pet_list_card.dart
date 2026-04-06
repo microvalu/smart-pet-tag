@@ -11,6 +11,7 @@ class PetListCard extends StatelessWidget {
   final Pet pet;
   final DateTime? lastSyncTime;
   final bool needsSync;
+  final bool isConnected;
   final VoidCallback onTap;
 
   const PetListCard({
@@ -19,6 +20,7 @@ class PetListCard extends StatelessWidget {
     super.key,
     this.lastSyncTime,
     this.needsSync = false,
+    this.isConnected = false,
   });
 
   @override
@@ -81,33 +83,50 @@ class PetListCard extends StatelessWidget {
   }
 
   Widget _buildPetPhoto() {
-    return Container(
-      width: 80,
-      height: 80,
-      decoration: BoxDecoration(
-        color: AppColors.primaryLight,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: pet.imagePath != null && File(pet.imagePath!).existsSync()
-            ? Image.file(
-                File(pet.imagePath!),
-                fit: BoxFit.cover,
-                width: 80,
-                height: 80,
-              )
-            : Center(
-                child: Text(
-                  pet.petName.isNotEmpty ? pet.petName[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+    return Stack(
+      children: [
+        Container(
+          width: 80,
+          height: 80,
+          decoration: BoxDecoration(
+            color: AppColors.primaryLight,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: pet.imagePath != null && File(pet.imagePath!).existsSync()
+                ? Image.file(
+                    File(pet.imagePath!),
+                    fit: BoxFit.cover,
+                    width: 80,
+                    height: 80,
+                  )
+                : Center(
+                    child: Text(
+                      pet.petName.isNotEmpty ? pet.petName[0].toUpperCase() : '?',
+                      style: const TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-      ),
+          ),
+        ),
+        Positioned(
+          right: 0,
+          bottom: 0,
+          child: Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isConnected ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
+              border: Border.all(color: Colors.white, width: 2),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

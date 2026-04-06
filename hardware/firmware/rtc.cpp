@@ -120,7 +120,12 @@ static void advance_clock_hour(void) {
     }
 }
 
-/* ── Pack helper (v1: direct field assignment) ────────────────────── */
+/* ── Pack helper (v3: seconds-based fields) ───────────────────────── */
+
+static uint16_t samples_to_sec(long cnt) {
+    long s = cnt / IMU_SAMPLE_RATE_HZ;
+    return (uint16_t)(s > 3600 ? 3600 : s);
+}
 
 static void pack_hour_record_for_hour(HourRecord *rec,
                                       uint16_t year, uint8_t month, uint8_t day,
@@ -132,20 +137,19 @@ static void pack_hour_record_for_hour(HourRecord *rec,
     rec->hour    = hour;
 
     if (use_activity && activity.cnt_total > 0) {
-        rec->sleep_pct = (uint8_t)((activity.cnt_sleep * 100L) / activity.cnt_total);
-        rec->walk_pct  = (uint8_t)((activity.cnt_walk  * 100L) / activity.cnt_total);
-        rec->run_pct   = (uint8_t)((activity.cnt_run   * 100L) / activity.cnt_total);
+        rec->sleep_sec = samples_to_sec(activity.cnt_sleep);
+        rec->walk_sec  = samples_to_sec(activity.cnt_walk);
+        rec->run_sec   = samples_to_sec(activity.cnt_run);
+        rec->total_sec = samples_to_sec(activity.cnt_total);
     } else {
-        rec->sleep_pct = 0;
-        rec->walk_pct  = 0;
-        rec->run_pct   = 0;
+        rec->sleep_sec = 0;
+        rec->walk_sec  = 0;
+        rec->run_sec   = 0;
+        rec->total_sec = 0;
     }
 
     rec->steps       = use_activity && activity.cnt_total > 0
                            ? ((activity.cnt_steps > 65535) ? 65535 : (uint16_t)activity.cnt_steps)
-                           : 0;
-    rec->pos_changes = use_activity && activity.cnt_total > 0
-                           ? ((activity.cnt_turns > 255) ? 255 : (uint8_t)activity.cnt_turns)
                            : 0;
     rec->temperature = imu_read_temperature();
     rec->battery     = battery_read_encoded();
@@ -191,10 +195,10 @@ void rtc_trigger_hour(void) {
     pack_hour_record(&rec);
     storage_append_hour(&rec);
 
-    DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%d%% W=%d%% R=%d%% steps=%u pos=%u T=%d°C bat=%u\n",
+    DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%us W=%us R=%us (%us) steps=%u T=%d°C bat=%u\n",
              rec.year, rec.month, rec.day, rec.hour,
-             rec.sleep_pct, rec.walk_pct, rec.run_pct,
-             rec.steps, rec.pos_changes, rec.temperature, rec.battery);
+             rec.sleep_sec, rec.walk_sec, rec.run_sec, rec.total_sec,
+             rec.steps, rec.temperature, rec.battery);
 
     clear_counters();
     advance_clock_hour();
@@ -252,11 +256,11 @@ static void flush_completed_hour_slots(uint32_t from, uint32_t to,
             return;
         }
 
-        DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%d%% W=%d%% R=%d%% steps=%u "
-                 "pos=%u T=%d°C bat=%u%s\n",
+        DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%us W=%us R=%us (%us) steps=%u "
+                 "T=%d°C bat=%u%s\n",
                  rec.year, rec.month, rec.day, rec.hour,
-                 rec.sleep_pct, rec.walk_pct, rec.run_pct,
-                 rec.steps, rec.pos_changes, rec.temperature, rec.battery,
+                 rec.sleep_sec, rec.walk_sec, rec.run_sec, rec.total_sec,
+                 rec.steps, rec.temperature, rec.battery,
                  use_activity ? "" : " (backfill)");
 
         *progress_slot = hi;

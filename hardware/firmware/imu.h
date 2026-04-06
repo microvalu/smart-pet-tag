@@ -22,4 +22,7 @@ void        imu_enter_low_power(void);
 void        imu_exit_low_power(void);
 bool        imu_is_low_power(void);
 
+bool        imu_calibrate(void);
+bool        imu_load_calibration(void);
+
 #endif /* IMU_H */

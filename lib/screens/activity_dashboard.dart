@@ -188,7 +188,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                             children: [
                               _LegendItem(
                                 color: AppColors.activityRest,
-                                label: 'Sleep',
+                                label: 'Rest',
                                 value:
                                     '${(_sleepValue * 100).toStringAsFixed(1)}%',
                               ),

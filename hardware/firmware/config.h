@@ -147,7 +147,11 @@
 #define BLE_CMD_REALTIME_OFF          0x03
 #define BLE_CMD_REALTIME_ON_ASCII     '2'
 #define BLE_CMD_REALTIME_OFF_ASCII    '3'
+#define BLE_CMD_CALIBRATE             0x04
+#define BLE_CMD_FACTORY_RESET         0x05
 #define BLE_TIME_SYNC_LEN             7
+#define CALIBRATION_DURATION_MS       5000UL
+#define CALIBRATION_PATH              "/calib.bin"
 
 /* ── Storage ─────────────────────────────────────────────────────── */
 #define HOUR_LOG_PATH        "/hours.bin"

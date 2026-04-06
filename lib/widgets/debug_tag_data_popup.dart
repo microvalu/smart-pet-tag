@@ -314,7 +314,7 @@ class _DailyLogCard extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _LegendDot(AppColors.activityRest, 'Sleep'),
+                _LegendDot(AppColors.activityRest, 'Rest'),
                 const SizedBox(width: 12),
                 _LegendDot(AppColors.activityPottering, 'Walk'),
                 const SizedBox(width: 12),

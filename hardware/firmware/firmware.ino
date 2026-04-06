@@ -50,6 +50,8 @@ void setup() {
 
     ble_init();
 
+    imu_load_calibration();
+
     DBG_INFO("Ready [%s]. wall×%lu, bucket=%lus, %d Hz, stored=%d rec\n",
              ble_get_device_name(),
              (unsigned long)WALL_TIME_SPEEDUP,
@@ -67,6 +69,33 @@ void loop() {
         syncRequested = false;
         if (imu_is_low_power()) imu_exit_low_power();
         ble_execute_sync();
+    }
+
+    if (calibrationRequested) {
+        calibrationRequested = false;
+        bool ok = imu_calibrate();
+        const char *msg = ok ? "CAL:OK" : "CAL:FAIL";
+        if (Bluefruit.connected()) {
+            timeChar.notify((uint8_t *)msg, strlen(msg));
+        }
+    }
+
+    if (resetRequested) {
+        resetRequested = false;
+        storage_factory_reset();
+        activity.cnt_sleep = 0;
+        activity.cnt_walk  = 0;
+        activity.cnt_run   = 0;
+        activity.cnt_turns = 0;
+        activity.cnt_total = 0;
+        activity.cnt_steps = 0;
+        lastRecordedHourIndex = 0;
+        syncState = SYNC_IDLE;
+        const char *msg = "RST:OK";
+        if (Bluefruit.connected()) {
+            timeChar.notify((uint8_t *)msg, strlen(msg));
+        }
+        DBG_INFO("Factory reset complete\n");
     }
 
     if (realtimeActive && imu_is_low_power()) {
@@ -89,14 +118,14 @@ void loop() {
         static unsigned long last_print = 0;
         if (millis() - last_print >= SENSOR_PRINT_INTERVAL_MS) {
             last_print = millis();
-            long total = activity.cnt_total;
-            int sp = total > 0 ? (int)(activity.cnt_sleep * 100L / total) : 0;
-            int wp = total > 0 ? (int)(activity.cnt_walk  * 100L / total) : 0;
-            int rp = total > 0 ? (int)(activity.cnt_run   * 100L / total) : 0;
-            DBG_INFO("motion=%.2f  %s%s  S=%d%% W=%d%% R=%d%% steps=%ld n=%ld\n",
+            long ss = activity.cnt_sleep / IMU_SAMPLE_RATE_HZ;
+            long ws = activity.cnt_walk  / IMU_SAMPLE_RATE_HZ;
+            long rs = activity.cnt_run   / IMU_SAMPLE_RATE_HZ;
+            long ts = activity.cnt_total / IMU_SAMPLE_RATE_HZ;
+            DBG_INFO("motion=%.2f  %s%s  S=%lds W=%lds R=%lds (%lds) steps=%ld\n",
                      motion, imu_activity_label(motion, activity.is_sleeping),
                      imu_is_low_power() ? " [LP]" : "",
-                     sp, wp, rp, activity.cnt_steps, total);
+                     ss, ws, rs, ts, activity.cnt_steps);
         }
 
         ble_send_realtime(motion);

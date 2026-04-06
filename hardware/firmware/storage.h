@@ -22,4 +22,6 @@ bool storage_save_last_sync(uint16_t year, uint8_t month, uint8_t day,
 bool storage_load_last_sync(uint16_t *year, uint8_t *month, uint8_t *day,
                             uint8_t *hour, uint8_t *minute, uint8_t *second);
 
+void storage_factory_reset(void);
+
 #endif /* STORAGE_H */

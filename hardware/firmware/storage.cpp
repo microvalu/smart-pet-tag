@@ -188,3 +188,10 @@ bool storage_load_last_sync(uint16_t *year, uint8_t *month, uint8_t *day,
 
     return true;
 }
+
+void storage_factory_reset(void) {
+    InternalFS.remove(HOUR_LOG_PATH);
+    InternalFS.remove(LAST_SYNC_PATH);
+    s_full_warned = false;
+    DBG_INFO("Storage: factory reset (kept calibration)\n");
+}

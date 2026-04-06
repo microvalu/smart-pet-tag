@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:intl/intl.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
@@ -14,10 +13,11 @@ import 'package:smart_pet_tag/widgets/date_navigator.dart';
 import 'package:smart_pet_tag/widgets/daily_goal_card.dart';
 import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
 import 'package:smart_pet_tag/screens/sync_screen.dart';
+import 'package:smart_pet_tag/widgets/tag_connection_sheet.dart';
+import 'package:smart_pet_tag/widgets/calibration_sheet.dart';
 
 class PetDetailScreen extends StatefulWidget {
   final Pet pet;
-  final BluetoothDevice? device;
   final BleService bleService;
   final StorageService storageService;
   final AutoSyncService? autoSyncService;
@@ -27,7 +27,6 @@ class PetDetailScreen extends StatefulWidget {
     required this.bleService,
     required this.storageService,
     super.key,
-    this.device,
     this.autoSyncService,
   });
 
@@ -52,6 +51,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     super.initState();
     _pet = widget.pet;
     _loadData();
+    _checkCalibration();
     _autoSyncSub = widget.autoSyncService?.events.listen(_onAutoSyncEvent);
   }
 
@@ -75,6 +75,41 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       _lastSyncTime = await widget.storageService.getLastSyncTime(_pet.id!);
       await _loadActivitiesForDate(_displayDate);
     } catch (_) {}
+  }
+
+  Future<void> _checkCalibration() async {
+    if (_pet.isCalibrated) return;
+
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+
+    final connected = await TagConnectionSheet.show(
+      context: context,
+      tagId: _pet.tagId,
+      bleService: widget.bleService,
+    );
+
+    if (connected != true || !mounted) return;
+
+    final autoSync = widget.autoSyncService;
+    final wasRunning = autoSync?.isRunning ?? false;
+    if (wasRunning) autoSync?.stop();
+
+    try {
+      if (!mounted) return;
+      final calResult = await CalibrationSheet.show(
+        context: context,
+        bleService: widget.bleService,
+      );
+
+      if (calResult == true && _pet.id != null) {
+        final calibrated = _pet.copyWith(calibratedAt: DateTime.now());
+        await widget.storageService.updatePet(calibrated);
+        if (mounted) setState(() => _pet = calibrated);
+      }
+    } finally {
+      if (wasRunning) autoSync?.start();
+    }
   }
 
   Future<void> _loadData() async {
@@ -170,30 +205,21 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
 
   int _calculateGoalPercentage() {
     if (_todayActivities.isEmpty) return 0;
-
-    // Calculate total active time (walk + run counts as play)
-    double totalActive = 0;
-    for (final activity in _todayActivities) {
-      totalActive += (activity.walk + activity.run);
+    int activeSeconds = 0;
+    for (final a in _todayActivities) {
+      activeSeconds += a.walkSec + a.runSec;
     }
-
-    // Assume goal is 2 hours (120 minutes) of active time per day
-    // Each hour record contributes proportionally
-    final totalMinutes = _todayActivities.length * 60;
-    final activeMinutes = (totalActive * totalMinutes).round();
-
-    // 120 minutes goal = 100%
+    final activeMinutes = activeSeconds / 60.0;
     return ((activeMinutes / 120) * 100).clamp(0, 100).round();
   }
 
-  int _calculateMinutes(double Function(ActivityHour) selector) {
+  int _sumMinutes(int Function(ActivityHour) selector) {
     if (_todayActivities.isEmpty) return 0;
-    double total = 0;
-    for (final activity in _todayActivities) {
-      total += selector(activity);
+    int totalSec = 0;
+    for (final a in _todayActivities) {
+      totalSec += selector(a);
     }
-    // Each activity record represents 1 hour, convert percentage to minutes
-    return (total * 60).round();
+    return (totalSec / 60).round();
   }
 
   int get _totalSteps {
@@ -227,11 +253,16 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   }
 
   Future<void> _syncPet() async {
+    final connected = await TagConnectionSheet.show(
+      context: context,
+      tagId: _pet.tagId,
+      bleService: widget.bleService,
+    );
+    if (connected != true || !mounted) return;
+
     final autoSync = widget.autoSyncService;
     final wasAutoSyncRunning = autoSync?.isRunning ?? false;
-    if (wasAutoSyncRunning) {
-      autoSync?.stop();
-    }
+    if (wasAutoSyncRunning) autoSync?.stop();
 
     try {
       final result = await Navigator.push<bool>(
@@ -239,7 +270,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         MaterialPageRoute<bool>(
           builder: (context) => SyncScreen(
             pet: _pet,
-            device: widget.device,
             bleService: widget.bleService,
             storageService: widget.storageService,
           ),
@@ -250,9 +280,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         await _loadData();
       }
     } finally {
-      if (wasAutoSyncRunning) {
-        autoSync?.start();
-      }
+      if (wasAutoSyncRunning) autoSync?.start();
     }
   }
 
@@ -264,6 +292,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       builder: (context) => EditProfileSheet(
         pet: _pet,
         storageService: widget.storageService,
+        bleService: widget.bleService,
         onSaved: (updatedPet) {
           setState(() {
             _pet = updatedPet;
@@ -302,14 +331,23 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         ),
         centerTitle: true,
         actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.settings_outlined,
-              color: AppColors.textSecondary,
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: StreamBuilder<bool>(
+              stream: widget.bleService.connectionStateStream,
+              builder: (context, snap) {
+                final connected = snap.data == true &&
+                    widget.bleService.connectedDevice?.remoteId.str == _pet.tagId;
+                return Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: connected ? AppColors.success : AppColors.warning,
+                  ),
+                );
+              },
             ),
-            onPressed: () {
-              // TODO: Pet settings
-            },
           ),
         ],
       ),
@@ -389,9 +427,9 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     const SizedBox(height: 16),
                     DailyGoalCard(
                       goalPercentage: _calculateGoalPercentage(),
-                      sleepMinutes: _calculateMinutes((a) => a.sleep + a.rest),
-                      walkMinutes: _calculateMinutes((a) => a.walk),
-                      runMinutes: _calculateMinutes((a) => a.run),
+                      sleepMinutes: _sumMinutes((a) => a.sleepSec + a.restSec),
+                      walkMinutes: _sumMinutes((a) => a.walkSec),
+                      runMinutes: _sumMinutes((a) => a.runSec),
                       totalSteps: _totalSteps,
                       petType: _pet.petType,
                     ),

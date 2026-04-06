@@ -95,7 +95,7 @@ class ActivityLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        _buildLegendItem('Sleep', sleep, AppColors.activityRest),
+        _buildLegendItem('Rest', sleep, AppColors.activityRest),
         _buildLegendItem('Active', active, AppColors.activityPlay),
       ],
     );
@@ -305,7 +305,7 @@ class ActivitySummaryCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _buildStatItem(
-                'Sleep',
+                'Rest',
                 sleep,
                 AppColors.activityRest,
                 Icons.nightlight_round,

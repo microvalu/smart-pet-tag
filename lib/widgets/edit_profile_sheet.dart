@@ -8,19 +8,23 @@ import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/utils/age_validator.dart';
 import 'package:smart_pet_tag/utils/pet_image_utils.dart';
+import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/widgets/app_snackbars.dart';
 import 'package:smart_pet_tag/widgets/pet_image_picker.dart';
 import 'package:smart_pet_tag/widgets/pet_type_chip.dart';
+import 'package:smart_pet_tag/widgets/tag_connection_sheet.dart';
 
 /// Bottom sheet for editing pet profile.
 class EditProfileSheet extends StatefulWidget {
   final Pet pet;
   final StorageService storageService;
+  final BleService bleService;
   final void Function(Pet) onSaved;
 
   const EditProfileSheet({
     required this.pet,
     required this.storageService,
+    required this.bleService,
     required this.onSaved,
     super.key,
   });
@@ -171,6 +175,34 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     }
   }
 
+  bool _hasChanges() {
+    return _nameController.text.trim() != widget.pet.petName ||
+        _breedController.text.trim() != (widget.pet.breed ?? '') ||
+        _petType != (widget.pet.petType ?? 'dog') ||
+        _sex != (widget.pet.sex ?? 'male') ||
+        _selectedImage != null ||
+        _ageController.text.trim() != (widget.pet.ageInYearsStored?.toString() ?? widget.pet.ageInYears?.toString() ?? '');
+  }
+
+  void _showLockedInfo() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Locked'),
+        content: const Text(
+          'Pet type and sex cannot be changed after registration. '
+          'If this is a different pet, please remove and re-register.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _deletePet() async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -195,6 +227,15 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
 
     if (confirm == true) {
       try {
+        final connected = await TagConnectionSheet.show(
+          context: context,
+          tagId: widget.pet.tagId,
+          bleService: widget.bleService,
+        );
+        if (connected == true) {
+          await widget.bleService.sendResetCommand();
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
         await widget.storageService.deletePet(widget.pet.id!);
         if (mounted) {
           Navigator.pop(context);
@@ -210,8 +251,39 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 48),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_hasChanges()) {
+          final action = await showDialog<String>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Unsaved Changes'),
+              content: const Text('Would you like to save your changes?'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'discard'),
+                  child: const Text('Discard'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'save'),
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+          );
+          if (action == 'save') {
+            await _save();
+          } else if (action == 'discard') {
+            if (mounted) Navigator.pop(context);
+          }
+        } else {
+          if (mounted) Navigator.pop(context);
+        }
+      },
+      child: Container(
+        margin: const EdgeInsets.only(top: 48),
       decoration: const BoxDecoration(
         color: AppColors.card,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -238,13 +310,22 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               ),
             ),
             const SizedBox(height: 24),
-            const Text(
-              'Edit Profile',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Edit Profile',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                TextButton(
+                  onPressed: _save,
+                  child: const Text('Save'),
+                ),
+              ],
             ),
             const SizedBox(height: 24),
             Center(
@@ -305,7 +386,13 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                     label: 'Dog',
                     icon: Icons.pets,
                     isSelected: _petType == 'dog',
-                    onTap: () => setState(() => _petType = 'dog'),
+                    onTap: () {
+                      if (widget.pet.id != null) {
+                        _showLockedInfo();
+                        return;
+                      }
+                      setState(() => _petType = 'dog');
+                    },
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -314,7 +401,13 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                     label: 'Cat',
                     icon: Icons.pets,
                     isSelected: _petType == 'cat',
-                    onTap: () => setState(() => _petType = 'cat'),
+                    onTap: () {
+                      if (widget.pet.id != null) {
+                        _showLockedInfo();
+                        return;
+                      }
+                      setState(() => _petType = 'cat');
+                    },
                   ),
                 ),
               ],
@@ -336,7 +429,13 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                     label: 'Male',
                     icon: Icons.male,
                     isSelected: _sex == 'male',
-                    onTap: () => setState(() => _sex = 'male'),
+                    onTap: () {
+                      if (widget.pet.id != null) {
+                        _showLockedInfo();
+                        return;
+                      }
+                      setState(() => _sex = 'male');
+                    },
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -345,7 +444,13 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                     label: 'Female',
                     icon: Icons.female,
                     isSelected: _sex == 'female',
-                    onTap: () => setState(() => _sex = 'female'),
+                    onTap: () {
+                      if (widget.pet.id != null) {
+                        _showLockedInfo();
+                        return;
+                      }
+                      setState(() => _sex = 'female');
+                    },
                   ),
                 ),
               ],
@@ -511,6 +616,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
