@@ -15,6 +15,8 @@ import 'package:smart_pet_tag/widgets/add_pet_sheet.dart';
 import 'package:smart_pet_tag/widgets/scan_card.dart';
 import 'package:smart_pet_tag/widgets/pet_list_card.dart';
 import 'package:smart_pet_tag/screens/pet_detail_screen.dart';
+import 'package:smart_pet_tag/widgets/tag_connection_sheet.dart';
+import 'package:smart_pet_tag/widgets/calibration_sheet.dart';
 
 /// Main screen displaying the list of registered pets.
 ///
@@ -44,7 +46,9 @@ class _PetsListScreenState extends State<PetsListScreen>
   Map<int, DateTime?> _lastSyncTimes = {};
   bool _isScanning = false;
   bool _isLoading = true;
+  String? _connectedTagId;
   StreamSubscription<AutoSyncEvent>? _autoSyncSub;
+  StreamSubscription<bool>? _connSub;
 
   @override
   void initState() {
@@ -53,13 +57,26 @@ class _PetsListScreenState extends State<PetsListScreen>
     _loadPets();
     _setupScanListener();
     _setupAutoSyncListener();
+    _setupConnectionListener();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _autoSyncSub?.cancel();
+    _connSub?.cancel();
     super.dispose();
+  }
+
+  void _setupConnectionListener() {
+    _connSub = widget.bleService.connectionStateStream.listen((connected) {
+      if (!mounted) return;
+      setState(() {
+        _connectedTagId = connected
+            ? widget.bleService.connectedDevice?.remoteId.str
+            : null;
+      });
+    });
   }
 
   @override
@@ -185,7 +202,7 @@ class _PetsListScreenState extends State<PetsListScreen>
     if (existingPet != null) {
       if (mounted) {
         AppSnackBars.showWarning(context, 'This tag is already registered');
-        _navigateToPetDetail(existingPet, device);
+        _navigateToPetDetail(existingPet);
       }
       return;
     }
@@ -195,7 +212,7 @@ class _PetsListScreenState extends State<PetsListScreen>
         : '${BleConfig.deviceNamePrefix}${tagId.substring(0, 8)}';
 
     if (!mounted) return;
-    final result = await showModalBottomSheet<Pet>(
+    var newPet = await showModalBottomSheet<Pet>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -206,24 +223,68 @@ class _PetsListScreenState extends State<PetsListScreen>
       ),
     );
 
-    if (result != null && mounted) {
-      _stopScan();
-      /* Connect while tag is nearby: sends time to ROM firmware (anchor for hourly data). */
-      try {
-        await widget.bleService.connectToDevice(device);
-      } catch (_) {}
-      if (!mounted) return;
-      _navigateToPetDetail(result, device);
+    if (newPet == null || !mounted) return;
+
+    _stopScan();
+
+    // Connection gate
+    final connected = await TagConnectionSheet.show(
+      context: context,
+      tagId: tagId,
+      bleService: widget.bleService,
+    );
+
+    if (connected != true || !mounted) {
+      _navigateToPetDetail(newPet);
+      return;
     }
+
+    /* Clock was written during connect (_discoverAndSubscribe → syncTimeToTag).
+     * Record a completed sync-history row so last-sync shows registration time,
+     * not "never" until the first data download. */
+    if (newPet.id != null) {
+      final anchor = DateTime.now();
+      await widget.storageService.logSyncHistory(
+        petId: newPet.id!,
+        syncStart: anchor,
+        recordsSynced: 0,
+        status: 'completed',
+        syncEnd: anchor,
+      );
+    }
+
+    // Calibration step
+    final autoSync = widget.autoSyncService;
+    final wasRunning = autoSync?.isRunning ?? false;
+    if (wasRunning) autoSync?.stop();
+
+    try {
+      if (!mounted) return;
+      final calResult = await CalibrationSheet.show(
+        context: context,
+        bleService: widget.bleService,
+      );
+
+      if (calResult == true && newPet.id != null) {
+        final calibrated = newPet.copyWith(calibratedAt: DateTime.now());
+        await widget.storageService.updatePet(calibrated);
+        newPet = calibrated;
+      }
+    } finally {
+      if (wasRunning) autoSync?.start();
+    }
+
+    if (!mounted) return;
+    await WidgetsBinding.instance.endOfFrame;
+    _navigateToPetDetail(newPet);
   }
 
-  void _navigateToPetDetail(Pet pet, BluetoothDevice? device) {
+  void _navigateToPetDetail(Pet pet) {
     Navigator.push<void>(
       context,
       MaterialPageRoute(
         builder: (context) => PetDetailScreen(
           pet: pet,
-          device: device,
           bleService: widget.bleService,
           storageService: widget.storageService,
           autoSyncService: widget.autoSyncService,
@@ -458,7 +519,8 @@ class _PetsListScreenState extends State<PetsListScreen>
               pet: pet,
               lastSyncTime: _lastSyncTimes[pet.id],
               needsSync: _needsSync(pet.id),
-              onTap: () => _navigateToPetDetail(pet, null),
+              isConnected: _connectedTagId == pet.tagId,
+              onTap: () => _navigateToPetDetail(pet),
             ),
           );
         }, childCount: _pets.length),

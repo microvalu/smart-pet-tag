@@ -163,8 +163,9 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                         Icon(
                                           Icons.pie_chart_outline,
                                           size: 48,
-                                          color: AppColors.textMuted
-                                              .withOpacity(0.5),
+                                          color: AppColors.textMuted.withValues(
+                                            alpha: 0.5,
+                                          ),
                                         ),
                                         const SizedBox(height: 12),
                                         const Text(
@@ -188,7 +189,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                             children: [
                               _LegendItem(
                                 color: AppColors.activityRest,
-                                label: 'Sleep',
+                                label: 'Rest',
                                 value:
                                     '${(_sleepValue * 100).toStringAsFixed(1)}%',
                               ),
@@ -239,8 +240,9 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                         Icon(
                                           Icons.show_chart,
                                           size: 40,
-                                          color: AppColors.textMuted
-                                              .withOpacity(0.5),
+                                          color: AppColors.textMuted.withValues(
+                                            alpha: 0.5,
+                                          ),
                                         ),
                                         const SizedBox(height: 8),
                                         const Text(

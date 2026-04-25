@@ -118,7 +118,8 @@ class BleService {
         if (log != null) _pushDailyLogDebug(log, value);
         return log;
       }
-      if (value.length == HourRecordParser.recordSizeV1 ||
+      if (value.length == HourRecordParser.recordSizeV3 ||
+          value.length == HourRecordParser.recordSizeV1 ||
           value.length == HourRecordParser.recordSizeV0) {
         _pushHourRecordDebug(value);
       }
@@ -364,7 +365,8 @@ class BleService {
             _dailyNotifySubscription = characteristic.lastValueStream.listen((
               value,
             ) {
-              if (value.length == HourRecordParser.recordSizeV1 ||
+              if (value.length == HourRecordParser.recordSizeV3 ||
+                  value.length == HourRecordParser.recordSizeV1 ||
                   value.length == HourRecordParser.recordSizeV0) {
                 _pushHourRecordDebug(value);
               } else if (value.length == 55) {
@@ -492,7 +494,8 @@ class BleService {
     Timer? timeout;
 
     sub = _dailyCharacteristic!.onValueReceived.listen((value) {
-      if (value.length == HourRecordParser.recordSizeV1 ||
+      if (value.length == HourRecordParser.recordSizeV3 ||
+          value.length == HourRecordParser.recordSizeV1 ||
           value.length == HourRecordParser.recordSizeV0) {
         _pushHourRecordDebug(value);
 
@@ -521,6 +524,12 @@ class BleService {
       sub?.cancel();
       if (!completer.isCompleted) completer.complete(records);
     });
+
+    /* Anchor wall clock immediately before requesting data. If the tag has no
+     * valid RTC yet (e.g. fresh after factory reset, or connect-time write
+     * failed), firmware skips the partial-hour notify when flash is empty —
+     * first sync would show 0 records until the post–end-marker ACK set time. */
+    await _syncTimeToTagWithRetry();
 
     // Shared warmup for both manual sync and auto-sync:
     // after connect-time clock sync, allow firmware to close at least one
@@ -598,6 +607,55 @@ class BleService {
 
   /// Stops the current sync operation.
   Future<bool> stopSync() => sendSyncCommand(BleConfig.syncStopCommand);
+
+  /// Sends the IMU calibration command to the tag (0x04).
+  Future<bool> sendCalibrateCommand() async {
+    if (_timeCharacteristic == null) return false;
+    try {
+      await _timeCharacteristic!.write(
+        BleConfig.calibrateCommand,
+        withoutResponse: false,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Waits for the calibration result from the tag.
+  /// Returns true if "CAL:OK", false if "CAL:FAIL", null on timeout.
+  Future<bool?> waitForCalibrationResult({
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    if (_timeCharacteristic == null) return null;
+    try {
+      await _timeCharacteristic!.setNotifyValue(true);
+      final result = await _timeCharacteristic!.onValueReceived
+          .timeout(timeout)
+          .firstWhere((v) {
+            final s = String.fromCharCodes(v);
+            return s.startsWith('CAL:');
+          });
+      final s = String.fromCharCodes(result);
+      return s == 'CAL:OK';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Sends the factory reset command to the tag (0x05).
+  Future<bool> sendResetCommand() async {
+    if (_timeCharacteristic == null) return false;
+    try {
+      await _timeCharacteristic!.write(
+        BleConfig.resetCommand,
+        withoutResponse: false,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Returns device ID of connected device.
   String? getDeviceId() => _connectedDevice?.remoteId.str;

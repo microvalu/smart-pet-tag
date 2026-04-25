@@ -82,18 +82,6 @@ static uint32_t rtc_wall_unix_now(void) {
 #endif
 }
 
-/* Elapsed tag-seconds from boot, scaled by WALL_TIME_SPEEDUP.
- * Used as autonomous fallback when no valid wall-clock sync exists yet. */
-static uint32_t rtc_elapsed_tag_seconds_now(void) {
-#if WALL_TIME_SPEEDUP == 1
-    return (uint32_t)(millis() / 1000UL);
-#else
-    uint64_t scaled = ((uint64_t)millis() * (uint64_t)WALL_TIME_SPEEDUP) / 1000ULL;
-    if (scaled > UINT32_MAX) return UINT32_MAX;
-    return (uint32_t)scaled;
-#endif
-}
-
 uint32_t rtc_wall_unix_seconds(void) {
     return rtc_wall_unix_now();
 }
@@ -120,7 +108,16 @@ static void advance_clock_hour(void) {
     }
 }
 
-/* ── Pack helper (v1: direct field assignment) ────────────────────── */
+/* ── Pack helper (v3: seconds-based fields) ─────────────────────────
+ *
+ * ActivityState holds ms_sleep/ms_walk/ms_run/ms_total: each IMU sample adds
+ * wall-time ms = 1000/effective_hz (see imu_read_and_classify). Sums track
+ * real elapsed time across normal vs cycle (low-power) modes.
+ *
+ * Export seconds as measured wall time: ms_cat / 1000 (truncated), no scaling
+ * to fill a nominal hour or bucket — sleep+walk+run matches ms_total/1000
+ * apart from integer truncation.
+ */
 
 static void pack_hour_record_for_hour(HourRecord *rec,
                                       uint16_t year, uint8_t month, uint8_t day,
@@ -131,21 +128,28 @@ static void pack_hour_record_for_hour(HourRecord *rec,
     rec->day     = day;
     rec->hour    = hour;
 
-    if (use_activity && activity.cnt_total > 0) {
-        rec->sleep_pct = (uint8_t)((activity.cnt_sleep * 100L) / activity.cnt_total);
-        rec->walk_pct  = (uint8_t)((activity.cnt_walk  * 100L) / activity.cnt_total);
-        rec->run_pct   = (uint8_t)((activity.cnt_run   * 100L) / activity.cnt_total);
+    if (use_activity && activity.ms_total > 0) {
+        uint32_t s = (uint32_t)(activity.ms_sleep / 1000u);
+        uint32_t w = (uint32_t)(activity.ms_walk / 1000u);
+        uint32_t r = (uint32_t)(activity.ms_run / 1000u);
+        uint32_t t = (uint32_t)(activity.ms_total / 1000u);
+        if (s > 3600u) s = 3600u;
+        if (w > 3600u) w = 3600u;
+        if (r > 3600u) r = 3600u;
+        if (t > 3600u) t = 3600u;
+        rec->sleep_sec = (uint16_t)s;
+        rec->walk_sec  = (uint16_t)w;
+        rec->run_sec   = (uint16_t)r;
+        rec->total_sec = (uint16_t)t;
     } else {
-        rec->sleep_pct = 0;
-        rec->walk_pct  = 0;
-        rec->run_pct   = 0;
+        rec->sleep_sec = 0;
+        rec->walk_sec  = 0;
+        rec->run_sec   = 0;
+        rec->total_sec = 0;
     }
 
-    rec->steps       = use_activity && activity.cnt_total > 0
+    rec->steps       = use_activity && activity.ms_total > 0
                            ? ((activity.cnt_steps > 65535) ? 65535 : (uint16_t)activity.cnt_steps)
-                           : 0;
-    rec->pos_changes = use_activity && activity.cnt_total > 0
-                           ? ((activity.cnt_turns > 255) ? 255 : (uint8_t)activity.cnt_turns)
                            : 0;
     rec->temperature = imu_read_temperature();
     rec->battery     = battery_read_encoded();
@@ -156,11 +160,11 @@ static void pack_hour_record(HourRecord *rec) {
 }
 
 static void clear_counters(void) {
-    activity.cnt_sleep = 0;
-    activity.cnt_walk  = 0;
-    activity.cnt_run   = 0;
+    activity.ms_sleep = 0;
+    activity.ms_walk  = 0;
+    activity.ms_run   = 0;
+    activity.ms_total = 0;
     activity.cnt_turns = 0;
-    activity.cnt_total = 0;
     activity.cnt_steps = 0;
 
     memset(activity.step_buf, 0, sizeof(activity.step_buf));
@@ -191,10 +195,10 @@ void rtc_trigger_hour(void) {
     pack_hour_record(&rec);
     storage_append_hour(&rec);
 
-    DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%d%% W=%d%% R=%d%% steps=%u pos=%u T=%d°C bat=%u\n",
+    DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%us W=%us R=%us (%us) steps=%u T=%d°C bat=%u\n",
              rec.year, rec.month, rec.day, rec.hour,
-             rec.sleep_pct, rec.walk_pct, rec.run_pct,
-             rec.steps, rec.pos_changes, rec.temperature, rec.battery);
+             rec.sleep_sec, rec.walk_sec, rec.run_sec, rec.total_sec,
+             rec.steps, rec.temperature, rec.battery);
 
     clear_counters();
     advance_clock_hour();
@@ -203,13 +207,16 @@ void rtc_trigger_hour(void) {
 void rtc_pack_current_hour(HourRecord *out) {
     uint32_t u = rtc_wall_unix_now();
     if (u == 0u) {
-        pack_hour_record(out);
+        /* Invalid wall time — do not use rtc struct (year 0 / midnight junk). */
+        memset(out, 0, sizeof(*out));
+        out->version = HOUR_RECORD_VERSION;
         return;
     }
+
     RtcTime ht;
     unix_seconds_to_rtc(u, &ht);
     pack_hour_record_for_hour(out, ht.year, ht.month, ht.day, ht.hour,
-                              activity.cnt_total > 0);
+                              activity.ms_total > 0);
 }
 
 void rtc_reset_counters(void) {
@@ -229,11 +236,18 @@ static uint32_t prod_slot_to_unix(uint32_t slot_hi) {
 
 /* IMU loop does measure → classify → count. Hour rollover uses scaled wall unix
  * (`rtc_wall_unix_now`); for each fully completed hour-slot, append one row;
- * activity applies only to the newest closed slot; backfill slots get zeros. */
-static void flush_completed_hour_slots(uint32_t from, uint32_t to,
+ * activity applies only to the newest closed slot; backfill slots get zeros.
+ *
+ * The open hour (current_hour_index) must never be flushed here: RAM counters
+ * always belong to that hour. Including it caused gap backfills to pack the
+ * partial hour into flash as a full hour and clear counters, so BLE sync then
+ * skipped the partial notify (ms_total == 0). Activity is merged only on a
+ * single-slot rollover: from == to == current_hour_index - 1. */
+static bool flush_completed_hour_slots(uint32_t from, uint32_t to,
+                                       uint32_t current_hour_index,
                                        uint32_t (*slot_to_unix)(uint32_t),
                                        uint32_t *progress_slot) {
-    if (from > to) return;
+    if (from > to) return true;
 
     uint32_t limit = to - from + 1u;
     if (limit > BACKFILL_MAX_HOURS) limit = BACKFILL_MAX_HOURS;
@@ -245,59 +259,77 @@ static void flush_completed_hour_slots(uint32_t from, uint32_t to,
         unix_seconds_to_rtc(hour_unix, &ht);
 
         HourRecord rec;
-        bool use_activity = (hi == to) && (activity.cnt_total > 0);
+        bool use_activity = (hi == to) && (activity.ms_total > 0) &&
+                              (from == to) && (current_hour_index > 0u) &&
+                              (to == current_hour_index - 1u);
         pack_hour_record_for_hour(&rec, ht.year, ht.month, ht.day, ht.hour,
                                   use_activity);
         if (!storage_append_hour(&rec)) {
-            return;
+            return false;
         }
 
-        DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%d%% W=%d%% R=%d%% steps=%u "
-                 "pos=%u T=%d°C bat=%u%s\n",
+        DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%us W=%us R=%us (%us) steps=%u "
+                 "T=%d°C bat=%u%s\n",
                  rec.year, rec.month, rec.day, rec.hour,
-                 rec.sleep_pct, rec.walk_pct, rec.run_pct,
-                 rec.steps, rec.pos_changes, rec.temperature, rec.battery,
+                 rec.sleep_sec, rec.walk_sec, rec.run_sec, rec.total_sec,
+                 rec.steps, rec.temperature, rec.battery,
                  use_activity ? "" : " (backfill)");
 
         *progress_slot = hi;
         if (use_activity) clear_counters();
     }
+    return true;
 }
 
 void rtc_check_and_write_hours(void) {
     if (syncState != SYNC_IDLE) return;
 
-    uint32_t current_hour_index;
     uint32_t current_unix = rtc_wall_unix_now();
-    if (current_unix != 0) {
-        /* Synced wall-clock path (production behaviour). */
-        current_hour_index = current_unix / STORE_BUCKET_SECONDS;
-    } else {
-        /* Autonomous fallback: keep storing hourly buckets by elapsed time
-         * even before phone time sync. */
-        current_hour_index = rtc_elapsed_tag_seconds_now() / STORE_BUCKET_SECONDS;
-    }
-
-    if (lastRecordedHourIndex == 0) {
-        lastRecordedHourIndex = current_hour_index;
-        if (current_unix != 0) {
-            unix_seconds_to_rtc(current_unix, &rtc);
-        } else {
-            uint32_t pseudo_unix = current_hour_index * STORE_BUCKET_SECONDS;
-            unix_seconds_to_rtc(pseudo_unix, &rtc);
-        }
+    /* Until the phone writes a 7-byte timestamp, wall unix is invalid (year < 2020).
+     * Do not advance hour slots or map pseudo epoch seconds into the calendar — that
+     * produced 1970 / "midnight" rows and confused the first sync after factory reset. */
+    if (current_unix == 0u) {
         return;
     }
 
-    uint32_t from = lastRecordedHourIndex + 1;
-    uint32_t to = current_hour_index;
-    flush_completed_hour_slots(from, to, prod_slot_to_unix, &lastRecordedHourIndex);
+    uint32_t current_hour_index = current_unix / STORE_BUCKET_SECONDS;
+
+    if (lastRecordedHourIndex == 0) {
+        lastRecordedHourIndex = current_hour_index;
+        unix_seconds_to_rtc(current_unix, &rtc);
+        return;
+    }
+
+    /* Flush only completed hours [lastRecordedHourIndex .. current-1]. The
+     * current open hour stays in RAM until BLE sync sends it via
+     * rtc_pack_current_hour (partial) or the next rollover closes it. */
+    if (current_hour_index > 0u) {
+        uint32_t from = lastRecordedHourIndex;
+        uint32_t to = current_hour_index - 1u;
+        if (from <= to) {
+            if (flush_completed_hour_slots(from, to, current_hour_index,
+                                           prod_slot_to_unix,
+                                           &lastRecordedHourIndex)) {
+                lastRecordedHourIndex = current_hour_index;
+            }
+        }
+    }
 
     current_unix = rtc_wall_unix_now();
-    if (current_unix != 0) {
+    if (current_unix != 0u) {
         unix_seconds_to_rtc(current_unix, &rtc);
-    } else {
-        uint32_t pseudo_unix = current_hour_index * STORE_BUCKET_SECONDS;
-        unix_seconds_to_rtc(pseudo_unix, &rtc);
     }
+}
+
+void rtc_reset_for_factory_reset(void) {
+    rtc.year = 0;
+    rtc.month = 1;
+    rtc.day = 1;
+    rtc.hour = 0;
+    rtc.minute = 0;
+    rtc.second = 0;
+    millisAtSync = millis();
+    s_sync_unix_sec = 0;
+    lastRecordedHourIndex = 0;
+    DBG_INFO("RTC: reset after factory reset (wall clock invalid until next phone sync)\n");
 }

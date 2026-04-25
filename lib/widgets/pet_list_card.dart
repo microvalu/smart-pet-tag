@@ -11,6 +11,7 @@ class PetListCard extends StatelessWidget {
   final Pet pet;
   final DateTime? lastSyncTime;
   final bool needsSync;
+  final bool isConnected;
   final VoidCallback onTap;
 
   const PetListCard({
@@ -19,6 +20,7 @@ class PetListCard extends StatelessWidget {
     super.key,
     this.lastSyncTime,
     this.needsSync = false,
+    this.isConnected = false,
   });
 
   @override
@@ -38,13 +40,28 @@ class PetListCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    pet.petName,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
+                  Row(
+                    children: [
+                      Text(
+                        pet.petName,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isConnected
+                              ? AppColors.success
+                              : AppColors.warning,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -149,7 +166,7 @@ class AddTagButton extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: AppColors.textMuted.withOpacity(0.5),
+            color: AppColors.textMuted.withValues(alpha: 0.5),
             width: 1.5,
             style: BorderStyle.solid,
           ),

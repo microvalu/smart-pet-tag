@@ -26,4 +26,8 @@ void rtc_reset_counters(void);
 /* Wall unix (sync + scaled elapsed via WALL_TIME_SPEEDUP); 0 if clock not valid. */
 uint32_t rtc_wall_unix_seconds(void);
 
+/* Call after factory reset: invalidate wall clock, clear hour cursor (RAM).
+ * Flash must already have removed /last_sync.bin via storage_factory_reset(). */
+void rtc_reset_for_factory_reset(void);
+
 #endif /* RTC_H */

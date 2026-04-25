@@ -125,7 +125,7 @@ class _SplashScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            Text(AppInfo.name, style: AppTextStyles.heading2),
+            const Text(AppInfo.name, style: AppTextStyles.heading2),
             const SizedBox(height: 24),
             const SizedBox(
               width: 28,

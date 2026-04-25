@@ -37,7 +37,7 @@ class TagDailyActivityChart extends StatelessWidget {
                 if (hour < 0 || hour >= log.hours.length) return null;
                 final slot = log.hours[hour];
                 return BarTooltipItem(
-                  'Hr $hour: Sleep ${slot.sleepPercent}% · Walk ${slot.walkPercent}% · Run ${slot.runPercent}%\nTurns: ${slot.turns}',
+                  'Hr $hour: Rest ${slot.sleepPercent}% · Walk ${slot.walkPercent}% · Run ${slot.runPercent}%\nTurns: ${slot.turns}',
                   AppTextStyles.tooltip,
                 );
               },

@@ -65,7 +65,13 @@
 #define TH_WALK           0.3f
 #define TH_RUN            1.2f
 #define TH_ROLL           0.8f
-#define SLEEP_SAMPLE_CNT  50
+/* Wall-time low-motion before "sleeping" posture (was 50 samples @ 25 Hz ≈ 2 s). */
+#define SLEEP_STILL_MS    2000U
+
+/* MPU6050 cycle-mode effective rate when IMU_LP_WAKE_CTRL=0 (datasheet ~1.25 Hz). */
+#ifndef IMU_CYCLE_SAMPLE_RATE_HZ
+#define IMU_CYCLE_SAMPLE_RATE_HZ  1.25f
+#endif
 
 /* ── Step detection (windowed peak, dynamic threshold) ────────────── */
 #define STEP_WINDOW_SAMPLES   (IMU_SAMPLE_RATE_HZ * 2)    /* 2-second sliding window for stable amplitude */
@@ -147,7 +153,11 @@
 #define BLE_CMD_REALTIME_OFF          0x03
 #define BLE_CMD_REALTIME_ON_ASCII     '2'
 #define BLE_CMD_REALTIME_OFF_ASCII    '3'
+#define BLE_CMD_CALIBRATE             0x04
+#define BLE_CMD_FACTORY_RESET         0x05
 #define BLE_TIME_SYNC_LEN             7
+#define CALIBRATION_DURATION_MS       5000UL
+#define CALIBRATION_PATH              "/calib.bin"
 
 /* ── Storage ─────────────────────────────────────────────────────── */
 #define HOUR_LOG_PATH        "/hours.bin"

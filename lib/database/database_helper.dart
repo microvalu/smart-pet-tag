@@ -47,6 +47,7 @@ class DatabaseHelper {
           sex TEXT,
           birthDate TEXT,
           ageInYearsStored INTEGER,
+          calibratedAt TEXT,
           createdAt TEXT NOT NULL,
           updatedAt TEXT NOT NULL
         )
@@ -61,6 +62,8 @@ class DatabaseHelper {
           rest REAL NOT NULL,
           walk REAL NOT NULL,
           run REAL NOT NULL,
+          totalMinutes INTEGER NOT NULL DEFAULT 60,
+          dataVersion INTEGER NOT NULL DEFAULT 2,
           steps INTEGER,
           posChanges INTEGER,
           temperature INTEGER,
@@ -139,6 +142,31 @@ class DatabaseHelper {
       final petExisting = petColumns.map((c) => c['name'] as String).toSet();
       if (!petExisting.contains('breed')) {
         await db.execute('ALTER TABLE pets ADD COLUMN breed TEXT');
+      }
+    }
+    if (oldVersion < 7) {
+      final petColumns = await db.rawQuery('PRAGMA table_info(pets)');
+      final petExisting = petColumns.map((c) => c['name'] as String).toSet();
+      if (!petExisting.contains('calibratedAt')) {
+        await db.execute('ALTER TABLE pets ADD COLUMN calibratedAt TEXT');
+      }
+    }
+    if (oldVersion < 8) {
+      final columns = await db.rawQuery('PRAGMA table_info(activity_data)');
+      final existing = columns.map((c) => c['name'] as String).toSet();
+      if (!existing.contains('totalMinutes')) {
+        await db.execute(
+          'ALTER TABLE activity_data ADD COLUMN totalMinutes INTEGER NOT NULL DEFAULT 60',
+        );
+      }
+    }
+    if (oldVersion < 9) {
+      final columns = await db.rawQuery('PRAGMA table_info(activity_data)');
+      final existing = columns.map((c) => c['name'] as String).toSet();
+      if (!existing.contains('dataVersion')) {
+        await db.execute(
+          'ALTER TABLE activity_data ADD COLUMN dataVersion INTEGER NOT NULL DEFAULT 2',
+        );
       }
     }
   }

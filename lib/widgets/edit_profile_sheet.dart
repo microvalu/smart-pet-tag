@@ -8,19 +8,23 @@ import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/utils/age_validator.dart';
 import 'package:smart_pet_tag/utils/pet_image_utils.dart';
+import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/widgets/app_snackbars.dart';
 import 'package:smart_pet_tag/widgets/pet_image_picker.dart';
 import 'package:smart_pet_tag/widgets/pet_type_chip.dart';
+import 'package:smart_pet_tag/widgets/tag_connection_sheet.dart';
 
 /// Bottom sheet for editing pet profile.
 class EditProfileSheet extends StatefulWidget {
   final Pet pet;
   final StorageService storageService;
+  final BleService bleService;
   final void Function(Pet) onSaved;
 
   const EditProfileSheet({
     required this.pet,
     required this.storageService,
+    required this.bleService,
     required this.onSaved,
     super.key,
   });
@@ -119,6 +123,34 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     }
   }
 
+  bool get _isLocked => widget.pet.id != null;
+
+  Widget _buildLockedLabel(String text) {
+    return Row(
+      children: [
+        Text(
+          text,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        if (_isLocked) ...[
+          const SizedBox(width: 6),
+          GestureDetector(
+            onTap: _showLockedInfo,
+            child: const Icon(
+              Icons.lock_outline,
+              size: 14,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Future<void> _save() async {
     if (_nameController.text.trim().isEmpty) {
       AppSnackBars.showError(context, 'Pet name cannot be empty');
@@ -171,13 +203,97 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     }
   }
 
+  bool _hasChanges() {
+    return _nameController.text.trim() != widget.pet.petName ||
+        _breedController.text.trim() != (widget.pet.breed ?? '') ||
+        _petType != (widget.pet.petType ?? 'dog') ||
+        _sex != (widget.pet.sex ?? 'male') ||
+        _selectedImage != null ||
+        _ageController.text.trim() !=
+            (widget.pet.ageInYearsStored?.toString() ??
+                widget.pet.ageInYears?.toString() ??
+                '');
+  }
+
+  void _showLockedInfo() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Locked'),
+        content: const Text(
+          'Pet type and sex cannot be changed after registration. '
+          'If this is a different pet, please remove and re-register.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _deletePet() async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Pet'),
-        content: Text(
-          'Are you sure you want to delete ${widget.pet.petName}? This will also delete all activity data.',
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: AppColors.error, size: 24),
+            SizedBox(width: 8),
+            Text('Delete Pet'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Are you sure you want to delete ${widget.pet.petName}?',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'This will:',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 6),
+            const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('  •  ', style: TextStyle(color: AppColors.error)),
+                Expanded(
+                  child: Text(
+                    'Reset and erase all data stored on the tag',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('  •  ', style: TextStyle(color: AppColors.error)),
+                Expanded(
+                  child: Text(
+                    'Delete all activity history from this app',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'This action cannot be undone.',
+              style: TextStyle(
+                color: AppColors.error,
+                fontWeight: FontWeight.w500,
+                fontSize: 13,
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -187,329 +303,389 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Delete'),
+            child: const Text('Delete & Reset Tag'),
           ),
         ],
       ),
     );
 
-    if (confirm == true) {
-      try {
-        await widget.storageService.deletePet(widget.pet.id!);
+    if (confirm != true || !mounted) return;
+
+    try {
+      final connected = await TagConnectionSheet.show(
+        context: context,
+        tagId: widget.pet.tagId,
+        bleService: widget.bleService,
+      );
+      if (connected != true) {
         if (mounted) {
-          Navigator.pop(context);
-          Navigator.pop(context, true);
+          AppSnackBars.showError(
+            context,
+            'Could not connect to tag. Deletion requires a connection to reset the tag.',
+          );
         }
-      } catch (e) {
-        if (mounted) {
-          AppSnackBars.showError(context, 'Error deleting pet: $e');
-        }
+        return;
+      }
+
+      await widget.bleService.sendResetCommand();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+
+      await widget.storageService.deletePet(widget.pet.id!);
+      if (mounted) {
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) {
+        AppSnackBars.showError(context, 'Error deleting pet: $e');
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 48),
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.only(
-          left: 24,
-          right: 24,
-          top: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_hasChanges()) {
+          final action = await showDialog<String>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Unsaved Changes'),
+              content: const Text('Would you like to save your changes?'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'discard'),
+                  child: const Text('Discard'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'save'),
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+          );
+          if (action == 'save') {
+            await _save();
+          } else if (action == 'discard') {
+            if (context.mounted) Navigator.pop(context);
+          }
+        } else {
+          if (context.mounted) Navigator.pop(context);
+        }
+      },
+      child: Container(
+        margin: const EdgeInsets.only(top: 48),
+        decoration: const BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.divider,
-                  borderRadius: BorderRadius.circular(2),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.only(
+            left: 24,
+            right: 24,
+            top: 16,
+            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.divider,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 24),
-            const Text(
-              'Edit Profile',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Center(
-              child: PetImagePicker(
-                onImagePicked: (x) => setState(() => _selectedImage = x),
-                initialImagePath: widget.pet.imagePath,
-                selectedImage: _selectedImage,
-                fallbackLetter: widget.pet.petName.isNotEmpty
-                    ? widget.pet.petName[0].toUpperCase()
-                    : '?',
-              ),
-            ),
-            const SizedBox(height: 24),
-            KeyedSubtree(
-              key: _nameFieldKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    'Name',
+                    'Edit Profile',
                     style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textSecondary,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _nameController,
-                    focusNode: _nameFocusNode,
-                    decoration: InputDecoration(
-                      hintText: 'Enter pet name',
-                      filled: true,
-                      fillColor: AppColors.surface,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
+                  TextButton(onPressed: _save, child: const Text('Save')),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Pet Type',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
+              const SizedBox(height: 24),
+              Center(
+                child: PetImagePicker(
+                  onImagePicked: (x) => setState(() => _selectedImage = x),
+                  initialImagePath: widget.pet.imagePath,
+                  selectedImage: _selectedImage,
+                  fallbackLetter: widget.pet.petName.isNotEmpty
+                      ? widget.pet.petName[0].toUpperCase()
+                      : '?',
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: PetTypeChip(
-                    label: 'Dog',
-                    icon: Icons.pets,
-                    isSelected: _petType == 'dog',
-                    onTap: () => setState(() => _petType = 'dog'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: PetTypeChip(
-                    label: 'Cat',
-                    icon: Icons.pets,
-                    isSelected: _petType == 'cat',
-                    onTap: () => setState(() => _petType = 'cat'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Sex',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: PetTypeChip(
-                    label: 'Male',
-                    icon: Icons.male,
-                    isSelected: _sex == 'male',
-                    onTap: () => setState(() => _sex = 'male'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: PetTypeChip(
-                    label: 'Female',
-                    icon: Icons.female,
-                    isSelected: _sex == 'female',
-                    onTap: () => setState(() => _sex = 'female'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            KeyedSubtree(
-              key: _breedFieldKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Breed (Optional)',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _breedController,
-                    focusNode: _breedFocusNode,
-                    decoration: InputDecoration(
-                      hintText: 'e.g. Golden Retriever',
-                      filled: true,
-                      fillColor: AppColors.surface,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
+              const SizedBox(height: 24),
+              KeyedSubtree(
+                key: _nameFieldKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Name',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _nameController,
+                      focusNode: _nameFocusNode,
+                      decoration: InputDecoration(
+                        hintText: 'Enter pet name',
+                        filled: true,
+                        fillColor: AppColors.surface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            KeyedSubtree(
-              key: _ageFieldKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Age (years)',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textSecondary,
+              const SizedBox(height: 16),
+              _buildLockedLabel('Pet Type'),
+              const SizedBox(height: 8),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _isLocked ? _showLockedInfo : null,
+                child: Opacity(
+                  opacity: _isLocked ? 0.5 : 1.0,
+                  child: IgnorePointer(
+                    ignoring: _isLocked,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: PetTypeChip(
+                            label: 'Dog',
+                            icon: Icons.pets,
+                            isSelected: _petType == 'dog',
+                            onTap: () => setState(() => _petType = 'dog'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: PetTypeChip(
+                            label: 'Cat',
+                            icon: Icons.pets,
+                            isSelected: _petType == 'cat',
+                            onTap: () => setState(() => _petType = 'cat'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _ageController,
-                    focusNode: _ageFocusNode,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(2),
+                ),
+              ),
+              const SizedBox(height: 16),
+              _buildLockedLabel('Sex'),
+              const SizedBox(height: 8),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _isLocked ? _showLockedInfo : null,
+                child: Opacity(
+                  opacity: _isLocked ? 0.5 : 1.0,
+                  child: IgnorePointer(
+                    ignoring: _isLocked,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: PetTypeChip(
+                            label: 'Male',
+                            icon: Icons.male,
+                            isSelected: _sex == 'male',
+                            onTap: () => setState(() => _sex = 'male'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: PetTypeChip(
+                            label: 'Female',
+                            icon: Icons.female,
+                            isSelected: _sex == 'female',
+                            onTap: () => setState(() => _sex = 'female'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              KeyedSubtree(
+                key: _breedFieldKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Breed (Optional)',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _breedController,
+                      focusNode: _breedFocusNode,
+                      decoration: InputDecoration(
+                        hintText: 'e.g. Golden Retriever',
+                        filled: true,
+                        fillColor: AppColors.surface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              KeyedSubtree(
+                key: _ageFieldKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Age (years)',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _ageController,
+                      focusNode: _ageFocusNode,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(2),
+                      ],
+                      decoration: InputDecoration(
+                        hintText: 'e.g. 3',
+                        filled: true,
+                        fillColor: AppColors.surface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Birth Date (optional)',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: _selectBirthDate,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _birthDate != null
+                              ? DateFormat('MMMM d, yyyy').format(_birthDate!)
+                              : 'Select birth date',
+                          style: TextStyle(
+                            color: _birthDate != null
+                                ? AppColors.textPrimary
+                                : AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.calendar_today,
+                        color: AppColors.textMuted,
+                        size: 20,
+                      ),
                     ],
-                    decoration: InputDecoration(
-                      hintText: 'e.g. 3',
-                      filled: true,
-                      fillColor: AppColors.surface,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
                   ),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Birth Date (optional)',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
+              const SizedBox(height: 16),
+              const Text(
+                'Tag Name',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textSecondary,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            GestureDetector(
-              onTap: _selectBirthDate,
-              child: Container(
+              const SizedBox(height: 8),
+              Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 14,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: AppColors.surface.withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(
-                        _birthDate != null
-                            ? DateFormat('MMMM d, yyyy').format(_birthDate!)
-                            : 'Select birth date',
-                        style: TextStyle(
-                          color: _birthDate != null
-                              ? AppColors.textPrimary
-                              : AppColors.textMuted,
-                        ),
+                        widget.pet.tagName,
+                        style: const TextStyle(color: AppColors.textMuted),
                       ),
                     ),
                     const Icon(
-                      Icons.calendar_today,
+                      Icons.lock,
                       color: AppColors.textMuted,
-                      size: 20,
+                      size: 16,
                     ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Tag Name',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: AppColors.surface.withOpacity(0.5),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.pet.tagName,
-                      style: const TextStyle(color: AppColors.textMuted),
-                    ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: _deletePet,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    side: const BorderSide(color: AppColors.error),
                   ),
-                  const Icon(Icons.lock, color: AppColors.textMuted, size: 16),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _save,
-                child: const Text('Save Changes'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: _deletePet,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.error,
-                  side: const BorderSide(color: AppColors.error),
+                  child: const Text('Delete Pet'),
                 ),
-                child: const Text('Delete Pet'),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

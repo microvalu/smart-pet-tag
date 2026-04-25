@@ -114,6 +114,10 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
         realtimeActive = true;
     } else if (cmd == BLE_CMD_REALTIME_OFF || cmd == BLE_CMD_REALTIME_OFF_ASCII) {
         realtimeActive = false;
+    } else if (cmd == BLE_CMD_CALIBRATE) {
+        calibrationRequested = true;
+    } else if (cmd == BLE_CMD_FACTORY_RESET) {
+        resetRequested = true;
     }
 }
 
@@ -182,7 +186,8 @@ void ble_execute_sync(void) {
 
     /* Send current in-progress hour so the app always has fresh data,
      * even if no full hour has closed yet. Counters are NOT reset. */
-    if (activity.cnt_total > 0 && Bluefruit.connected()) {
+    if (activity.ms_total > 0 && Bluefruit.connected() &&
+        rtc_wall_unix_seconds() != 0u) {
         HourRecord current;
         rtc_pack_current_hour(&current);
         dataChar.notify(&current, sizeof(current));

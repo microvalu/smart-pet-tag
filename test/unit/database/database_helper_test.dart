@@ -47,7 +47,7 @@ void main() {
 
     test('creates pets table with correct schema', () async {
       final db = await databaseHelper.database;
-      final tableInfo = await db.rawQuery("PRAGMA table_info(pets)");
+      final tableInfo = await db.rawQuery('PRAGMA table_info(pets)');
 
       expect(tableInfo.length, greaterThan(0));
 
@@ -65,7 +65,7 @@ void main() {
 
     test('creates activity_data table with correct schema', () async {
       final db = await databaseHelper.database;
-      final tableInfo = await db.rawQuery("PRAGMA table_info(activity_data)");
+      final tableInfo = await db.rawQuery('PRAGMA table_info(activity_data)');
 
       expect(tableInfo.length, greaterThan(0));
 
@@ -88,7 +88,7 @@ void main() {
 
     test('creates sync_history table with correct schema', () async {
       final db = await databaseHelper.database;
-      final tableInfo = await db.rawQuery("PRAGMA table_info(sync_history)");
+      final tableInfo = await db.rawQuery('PRAGMA table_info(sync_history)');
 
       expect(tableInfo.length, greaterThan(0));
 

@@ -1,7 +1,9 @@
 /*
  * types.h - Data structures for PET-TRACKER-ROM firmware
  *
- * HourRecord v1: 14-byte timestamped hourly summary.
+ * HourRecord v1: 14-byte timestamped hourly summary (pct fields, pos_changes).
+ * HourRecord v2: (transitional, never shipped)
+ * HourRecord v3: 18-byte timestamped hourly summary (seconds fields, total_sec).
  *   Appended to flash every hour, sent on sync, cleared on ACK.
  *   Versioned for forward/backward compatibility during OTA transitions.
  */
@@ -12,10 +14,10 @@
 #include <stdint.h>
 #include "config.h"
 
-/* ── HourRecord v1 (14 bytes, versioned) ─────────────────────────── */
+/* ── HourRecord v3 (18 bytes, versioned) ─────────────────────────── */
 
-#define HOUR_RECORD_VERSION 1
-#define HOUR_RECORD_SIZE   14
+#define HOUR_RECORD_VERSION 3
+#define HOUR_RECORD_SIZE   18
 
 struct __attribute__((packed)) HourRecord {
     uint8_t  version;        /* 1B  format version                              */
@@ -23,17 +25,21 @@ struct __attribute__((packed)) HourRecord {
     uint8_t  month;          /* 1B  1-12                                        */
     uint8_t  day;            /* 1B  1-31                                        */
     uint8_t  hour;           /* 1B  0-23                                        */
-    uint8_t  sleep_pct;      /* 1B  0-100                                       */
-    uint8_t  walk_pct;       /* 1B  0-100                                       */
-    uint8_t  run_pct;        /* 1B  0-100 (stored explicitly, no derivation)    */
+    uint16_t sleep_sec;      /* 2B  0-3600                                      */
+    uint16_t walk_sec;       /* 2B  0-3600                                      */
+    uint16_t run_sec;        /* 2B  0-3600                                      */
     uint16_t steps;          /* 2B  0-65535                                     */
-    uint8_t  pos_changes;    /* 1B  0-255 (uncapped position changes)           */
+    uint16_t total_sec;      /* 2B  0-3600                                      */
     int8_t   temperature;    /* 1B  signed °C (MPU6050 die temperature)         */
     uint8_t  battery;        /* 1B  voltage in 10mV steps above 2.0V            */
 };
 
 _Static_assert(sizeof(HourRecord) == HOUR_RECORD_SIZE,
-               "HourRecord must be exactly 14 bytes");
+               "HourRecord must be exactly 18 bytes");
+
+typedef struct __attribute__((packed)) {
+    float gx, gy, gz;
+} CalibData;
 
 /* ── Software clock ──────────────────────────────────────────────── */
 
@@ -52,11 +58,12 @@ typedef struct {
     float   gravity_avg;
     int16_t last_static_x;
     bool    is_sleeping;
-    int     sleep_timer;
-    long    cnt_sleep;
-    long    cnt_walk;
-    long    cnt_run;
-    long    cnt_total;
+    uint32_t sleep_timer_ms; /* low-motion wall time toward is_sleeping */
+    /* Per-hour activity: wall-time ms (each sample adds 1000/hz ms for current mode). */
+    uint32_t ms_sleep;
+    uint32_t ms_walk;
+    uint32_t ms_run;
+    uint32_t ms_total;
     long    cnt_turns;
 
     /* step detection (windowed peak with dynamic threshold) */

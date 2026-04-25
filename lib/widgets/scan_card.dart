@@ -41,7 +41,7 @@ class ScanCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(UiConfig.radiusXLarge),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.15),
+              color: Colors.black.withValues(alpha: 0.15),
               blurRadius: 20,
               offset: const Offset(0, -4),
             ),
@@ -123,7 +123,7 @@ class ScanCard extends StatelessWidget {
           Icon(
             Icons.bluetooth_searching,
             size: 40,
-            color: AppColors.textMuted.withOpacity(0.5),
+            color: AppColors.textMuted.withValues(alpha: 0.5),
           ),
           const SizedBox(height: UiConfig.paddingSmall),
           const Text(
@@ -185,7 +185,7 @@ class _ScanResultCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(UiConfig.radiusLarge),
               border: Border.all(
                 color: isRegistered
-                    ? AppColors.success.withOpacity(0.3)
+                    ? AppColors.success.withValues(alpha: 0.3)
                     : AppColors.divider,
               ),
             ),

@@ -33,6 +33,12 @@ class Pet {
   /// Age in years (user-provided, approximate). Used when birth date is unknown.
   final int? ageInYearsStored;
 
+  /// Timestamp when the tag's accelerometer was last calibrated.
+  final DateTime? calibratedAt;
+
+  /// Whether the tag has been calibrated.
+  bool get isCalibrated => calibratedAt != null;
+
   /// Record creation timestamp.
   final DateTime createdAt;
 
@@ -54,6 +60,7 @@ class Pet {
     this.sex,
     this.birthDate,
     this.ageInYearsStored,
+    this.calibratedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) : createdAt = createdAt ?? DateTime.now(),
@@ -85,6 +92,7 @@ class Pet {
     'sex': sex,
     'birthDate': birthDate?.toIso8601String(),
     'ageInYearsStored': ageInYearsStored,
+    'calibratedAt': calibratedAt?.toIso8601String(),
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -103,6 +111,9 @@ class Pet {
         ? DateTime.parse(map['birthDate'] as String)
         : null,
     ageInYearsStored: map['ageInYearsStored'] as int?,
+    calibratedAt: map['calibratedAt'] != null
+        ? DateTime.parse(map['calibratedAt'] as String)
+        : null,
     createdAt: DateTime.parse(map['createdAt'] as String),
     updatedAt: DateTime.parse(map['updatedAt'] as String),
   );
@@ -119,6 +130,7 @@ class Pet {
     String? sex,
     DateTime? birthDate,
     int? ageInYearsStored,
+    DateTime? calibratedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Pet(
@@ -132,6 +144,7 @@ class Pet {
     sex: sex ?? this.sex,
     birthDate: birthDate ?? this.birthDate,
     ageInYearsStored: ageInYearsStored ?? this.ageInYearsStored,
+    calibratedAt: calibratedAt ?? this.calibratedAt,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -153,6 +166,9 @@ class Pet {
         ? DateTime.parse(json['birthDate'] as String)
         : null,
     ageInYearsStored: json['ageInYearsStored'] as int?,
+    calibratedAt: json['calibratedAt'] != null
+        ? DateTime.parse(json['calibratedAt'] as String)
+        : null,
     createdAt: json['createdAt'] != null
         ? DateTime.parse(json['createdAt'] as String)
         : null,

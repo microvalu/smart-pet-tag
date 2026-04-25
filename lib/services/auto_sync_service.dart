@@ -90,6 +90,7 @@ class AutoSyncService {
   /// When [silent] is true, events are emitted but the banner should not show.
   Future<void> syncPetNow(Pet pet, {bool silent = false}) async {
     if (pet.id == null) return;
+    if (!pet.isCalibrated) return;
     if (_syncing) return;
 
     try {
@@ -143,6 +144,7 @@ class AutoSyncService {
     final needsSync = <Pet>[];
     for (final pet in pets) {
       if (pet.id == null) continue;
+      if (!pet.isCalibrated) continue;
       final lastSync = await _storageService.getLastSyncTime(pet.id!);
       if (lastSync == null ||
           DateTime.now().difference(lastSync) > _needsSyncThreshold) {
@@ -191,7 +193,9 @@ class AutoSyncService {
     final pets = await _storageService.getAllPets();
     if (pets.isEmpty) return;
 
-    final tagIds = {for (final p in pets) p.tagId: p};
+    final calibrated = pets.where((p) => p.isCalibrated).toList();
+    if (calibrated.isEmpty) return;
+    final tagIds = {for (final p in calibrated) p.tagId: p};
 
     _eventController.add(const AutoSyncEvent(status: AutoSyncStatus.scanning));
 
@@ -270,6 +274,7 @@ class AutoSyncService {
     bool silent = false,
   }) async {
     if (_syncing) return;
+    if (!pet.isCalibrated) return;
     _syncing = true;
 
     try {

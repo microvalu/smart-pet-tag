@@ -309,7 +309,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
             ),
           ),
           const SizedBox(height: UiConfig.paddingLarge),
-          Text('Ready to sync', style: AppTextStyles.heading2),
+          const Text('Ready to sync', style: AppTextStyles.heading2),
           const SizedBox(height: UiConfig.paddingSmall),
           Text(
             'Keep your phone near ${widget.pet.petName}\'s tag',

@@ -14,7 +14,7 @@ Map<ActivityFilter, ActivityMeta> getActivityMeta(String? petType) {
   final walkIcon = petType == 'cat' ? MdiIcons.cat : MdiIcons.dogSide;
   return {
     ActivityFilter.sleep: (
-      label: 'Sleep',
+      label: 'Rest',
       icon: Icons.nightlight_round,
       color: AppColors.activitySleep,
     ),
@@ -111,8 +111,8 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
   Widget _buildBarChart(Map<ActivityFilter, ActivityMeta> meta) {
     final selectedMeta = meta[_selected]!;
     final isSteps = _selected == ActivityFilter.steps;
-    final maxY = isSteps ? _maxSteps() : 100.0;
-    final interval = isSteps ? _stepsInterval(maxY) : 25.0;
+    final maxY = isSteps ? _maxSteps() : 60.0;
+    final interval = isSteps ? _stepsInterval(maxY) : 15.0;
 
     final groups = <BarChartGroupData>[];
     for (int h = 0; h < 24; h++) {
@@ -136,7 +136,7 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
                 if (value == 0 || value == maxY) return const SizedBox.shrink();
                 final label = isSteps
                     ? '${value.toInt()}'
-                    : '${value.toInt()}%';
+                    : '${value.toInt()}m';
                 return Text(label, style: AppTextStyles.axisLabel);
               },
             ),
@@ -178,7 +178,7 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
               final val = _valueForActivity(data);
               final label = isSteps
                   ? '${val.toInt()} steps'
-                  : '${selectedMeta.label} ${val.round()}%';
+                  : '${selectedMeta.label} ${val.round()} min';
               return BarTooltipItem(
                 '${_formatHourFull(h)}  $label',
                 AppTextStyles.tooltip,
@@ -193,11 +193,11 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
   double _valueForActivity(ActivityHour data) {
     switch (_selected) {
       case ActivityFilter.sleep:
-        return (data.sleep + data.rest) * 100;
+        return (data.sleepSec + data.restSec) / 60.0;
       case ActivityFilter.walk:
-        return data.walk * 100;
+        return data.walkSec / 60.0;
       case ActivityFilter.run:
-        return data.run * 100;
+        return data.runSec / 60.0;
       case ActivityFilter.steps:
         return (data.steps ?? 0).toDouble();
     }
