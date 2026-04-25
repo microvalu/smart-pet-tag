@@ -164,7 +164,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                           Icons.pie_chart_outline,
                                           size: 48,
                                           color: AppColors.textMuted
-                                              .withOpacity(0.5),
+                                              .withValues(alpha: 0.5),
                                         ),
                                         const SizedBox(height: 12),
                                         const Text(
@@ -240,7 +240,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                           Icons.show_chart,
                                           size: 40,
                                           color: AppColors.textMuted
-                                              .withOpacity(0.5),
+                                              .withValues(alpha: 0.5),
                                         ),
                                         const SizedBox(height: 8),
                                         const Text(

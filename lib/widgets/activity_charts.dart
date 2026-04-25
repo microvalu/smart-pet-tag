@@ -38,7 +38,7 @@ class ActivityPieChart extends StatelessWidget {
             Icon(
               Icons.pie_chart_outline,
               size: 48,
-              color: AppColors.textMuted.withOpacity(0.5),
+              color: AppColors.textMuted.withValues(alpha: 0.5),
             ),
             const SizedBox(height: 12),
             const Text(
@@ -151,7 +151,7 @@ class HourlyBarChart extends StatelessWidget {
             Icon(
               Icons.bar_chart,
               size: 40,
-              color: AppColors.textMuted.withOpacity(0.5),
+              color: AppColors.textMuted.withValues(alpha: 0.5),
             ),
             const SizedBox(height: 8),
             const Text(
@@ -343,7 +343,7 @@ class ActivitySummaryCard extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
+            color: color.withValues(alpha: 0.1),
             shape: BoxShape.circle,
           ),
           child: Icon(icon, color: color, size: 24),

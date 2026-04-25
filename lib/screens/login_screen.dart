@@ -76,9 +76,9 @@ class _LoginScreenState extends State<LoginScreen> {
           child: const Icon(Icons.pets, size: 52, color: AppColors.primaryDark),
         ),
         const SizedBox(height: UiConfig.paddingLarge),
-        Text(AppInfo.name, style: AppTextStyles.heading1),
+        const Text(AppInfo.name, style: AppTextStyles.heading1),
         const SizedBox(height: 8),
-        Text(AppInfo.tagline, style: AppTextStyles.bodyMedium),
+        const Text(AppInfo.tagline, style: AppTextStyles.bodyMedium),
       ],
     );
   }
@@ -101,7 +101,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg',
                     width: 20,
                     height: 20,
-                    errorBuilder: (_, __, ___) =>
+                    errorBuilder: (context, error, stackTrace) =>
                         const Icon(Icons.g_mobiledata, size: 24),
                   ),
             label: Text(_loading ? 'Signing in...' : 'Continue with Google'),
@@ -125,7 +125,7 @@ class _LoginScreenState extends State<LoginScreen> {
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.error.withOpacity(0.08),
+              color: AppColors.error.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(UiConfig.radiusSmall),
             ),
             child: Row(

@@ -368,10 +368,10 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
           if (action == 'save') {
             await _save();
           } else if (action == 'discard') {
-            if (mounted) Navigator.pop(context);
+            if (context.mounted) Navigator.pop(context);
           }
         } else {
-          if (mounted) Navigator.pop(context);
+          if (context.mounted) Navigator.pop(context);
         }
       },
       child: Container(
@@ -653,7 +653,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                   vertical: 14,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.surface.withOpacity(0.5),
+                  color: AppColors.surface.withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(

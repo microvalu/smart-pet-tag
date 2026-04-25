@@ -309,7 +309,7 @@ void main() {
 
   group('ActivityHour.fromHourRecord', () {
     test('maps firmware seconds to 0.0-1.0 fractions', () {
-      final rec = HourRecordParsed(
+      const rec = HourRecordParsed(
         version: 3,
         year: 2026,
         month: 3,
@@ -337,7 +337,7 @@ void main() {
     });
 
     test('derives rest when seconds sum to less than total', () {
-      final rec = HourRecordParsed(
+      const rec = HourRecordParsed(
         version: 3,
         year: 2026,
         month: 3,
@@ -355,7 +355,7 @@ void main() {
     });
 
     test('clamps rest to 0 when seconds exceed total', () {
-      final rec = HourRecordParsed(
+      const rec = HourRecordParsed(
         version: 3,
         year: 2026,
         month: 3,
@@ -373,7 +373,7 @@ void main() {
     });
 
     test('computes correct timestamp from date fields', () {
-      final rec = HourRecordParsed(
+      const rec = HourRecordParsed(
         version: 3,
         year: 2026,
         month: 3,

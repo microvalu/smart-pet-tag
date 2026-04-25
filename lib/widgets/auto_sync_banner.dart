@@ -98,7 +98,7 @@ class _AutoSyncBannerState extends State<AutoSyncBanner>
       case AutoSyncStatus.done:
         return AppColors.successLight;
       case AutoSyncStatus.failed:
-        return AppColors.error.withOpacity(0.1);
+        return AppColors.error.withValues(alpha: 0.1);
       default:
         return AppColors.primaryLight;
     }

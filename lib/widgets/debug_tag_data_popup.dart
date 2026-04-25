@@ -310,13 +310,13 @@ class _DailyLogCard extends StatelessWidget {
               style: TextStyle(fontSize: 10, color: AppColors.textMuted),
             ),
             const SizedBox(height: 4),
-            Row(
+            const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 _LegendDot(AppColors.activityRest, 'Rest'),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 _LegendDot(AppColors.activityPottering, 'Walk'),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 _LegendDot(AppColors.activityPlay, 'Run'),
               ],
             ),

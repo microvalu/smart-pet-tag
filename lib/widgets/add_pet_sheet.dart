@@ -322,7 +322,7 @@ class _AddPetSheetState extends State<AddPetSheet> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
+                  const Text(
                     'How old is your pet?',
                     style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                   ),

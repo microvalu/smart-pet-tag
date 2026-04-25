@@ -166,7 +166,7 @@ class AddTagButton extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: AppColors.textMuted.withOpacity(0.5),
+            color: AppColors.textMuted.withValues(alpha: 0.5),
             width: 1.5,
             style: BorderStyle.solid,
           ),
