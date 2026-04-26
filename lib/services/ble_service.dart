@@ -31,6 +31,10 @@ class BleService {
   static const int _maxTagDataDebugEntries = 200;
   final List<Map<String, dynamic>> _lastTagDataDebug = [];
 
+  /// Only one ROM sync at a time; otherwise (e.g. auto + manual) each run
+  /// writes the clock twice, and the tag logs "RTC: synced" per write.
+  Future<List<ActivityHour>>? _romSyncInFlight;
+
   /// Stream of activity records received during sync.
   Stream<ActivityHour> get activityDataStream => _activityDataController.stream;
 
@@ -484,21 +488,30 @@ class BleService {
   /// Used by AutoSyncService for hands-free syncing. Returns the list of
   /// [ActivityHour] records received, or empty on failure/timeout.
   Future<List<ActivityHour>> performRomSync(int petId) async {
-    if (_timeCharacteristic == null || _dailyCharacteristic == null) return [];
+    if (_romSyncInFlight != null) {
+      return _romSyncInFlight!;
+    }
+    return _romSyncInFlight = _performRomSyncBody(petId);
+  }
 
-    final records = <ActivityHour>[];
-    final completer = Completer<List<ActivityHour>>();
-    var receivedEndMarker = false;
+  Future<List<ActivityHour>> _performRomSyncBody(int petId) async {
+    try {
+      if (_timeCharacteristic == null || _dailyCharacteristic == null) {
+        return [];
+      }
 
-    StreamSubscription<List<int>>? sub;
-    Timer? timeout;
+      final records = <ActivityHour>[];
+      final completer = Completer<List<ActivityHour>>();
+      var receivedEndMarker = false;
 
-    sub = _dailyCharacteristic!.onValueReceived.listen((value) {
-      if (value.length == HourRecordParser.recordSizeV3 ||
-          value.length == HourRecordParser.recordSizeV1 ||
-          value.length == HourRecordParser.recordSizeV0) {
-        _pushHourRecordDebug(value);
+      StreamSubscription<List<int>>? sub;
+      Timer? timeout;
 
+      await _dailyCharacteristic!.setNotifyValue(true);
+      await Future<void>.delayed(BleConfig.notifySetupDelay);
+
+      sub = _dailyCharacteristic!.onValueReceived.listen((value) {
+        if (value.isEmpty) return;
         if (HourRecordParser.isEndMarkerBytes(value)) {
           receivedEndMarker = true;
           sub?.cancel();
@@ -506,54 +519,60 @@ class BleService {
           if (!completer.isCompleted) completer.complete(records);
           return;
         }
-
-        final parsed = HourRecordParser.parse(value);
-        if (parsed != null && !parsed.isEndMarker) {
-          try {
-            records.add(ActivityHour.fromHourRecord(parsed, petId));
-          } on ArgumentError catch (e, st) {
-            debugPrint('BleService: skipped bad HourRecord: $e\n$st');
+        if (value.length == HourRecordParser.recordSizeV3 ||
+            value.length == HourRecordParser.recordSizeV1 ||
+            value.length == HourRecordParser.recordSizeV0) {
+          _pushHourRecordDebug(value);
+          final parsed = HourRecordParser.parse(value);
+          if (parsed != null && !parsed.isEndMarker) {
+            try {
+              records.add(ActivityHour.fromHourRecord(parsed, petId));
+            } on ArgumentError catch (e, st) {
+              debugPrint('BleService: skipped bad HourRecord: $e\n$st');
+            }
           }
         }
-      }
-    });
+      });
 
-    timeout = Timer(BleConfig.syncTimeout, () {
-      sub?.cancel();
-      if (!completer.isCompleted) completer.complete(records);
-    });
+      timeout = Timer(BleConfig.syncTimeout, () {
+        sub?.cancel();
+        if (!completer.isCompleted) completer.complete(records);
+      });
 
-    /* Anchor wall clock before requesting data. If this fails, do not read ROM
+      /* Anchor wall clock before requesting data. If this fails, do not read ROM
      * hours — records could carry invalid years and the app must not invent
      * timestamps (e.g. “today at hour 0” = false midnight on first sync). */
-    if (!await _syncTimeToTagWithRetry()) {
-      await sub.cancel();
-      timeout.cancel();
-      return [];
+      if (!await _syncTimeToTagWithRetry()) {
+        await sub.cancel();
+        timeout.cancel();
+        return [];
+      }
+
+      // Shared warmup: allow firmware to close a bucket in bench mode (WALL_TIME_SPEEDUP).
+      await Future<void>.delayed(BleConfig.romPreSyncDelay);
+
+      try {
+        await _timeCharacteristic!.write(
+          BleConfig.romSyncCommand,
+          withoutResponse: false,
+        );
+      } catch (_) {
+        await sub.cancel();
+        timeout.cancel();
+        return [];
+      }
+
+      final result = await completer.future;
+
+      /* Tag waits for 7-byte time ACK after end marker (including 0 hour rows). */
+      if (receivedEndMarker) {
+        await _syncTimeToTagWithRetry();
+      }
+
+      return result;
+    } finally {
+      _romSyncInFlight = null;
     }
-
-    // Shared warmup: allow firmware to close a bucket in bench mode (WALL_TIME_SPEEDUP).
-    await Future<void>.delayed(BleConfig.romPreSyncDelay);
-
-    try {
-      await _timeCharacteristic!.write(
-        BleConfig.romSyncCommand,
-        withoutResponse: false,
-      );
-    } catch (_) {
-      await sub.cancel();
-      timeout.cancel();
-      return [];
-    }
-
-    final result = await completer.future;
-
-    /* Tag waits for 7-byte time ACK after end marker (including 0 hour rows). */
-    if (receivedEndMarker) {
-      await _syncTimeToTagWithRetry();
-    }
-
-    return result;
   }
 
   /// Disconnects from the current device.
@@ -629,10 +648,7 @@ class BleService {
           .first
           .timeout(timeout);
 
-      await chr.write(
-        BleConfig.calibrateCommand,
-        withoutResponse: false,
-      );
+      await chr.write(BleConfig.calibrateCommand, withoutResponse: false);
 
       final result = await resultFuture;
       return String.fromCharCodes(result) == 'CAL:OK';

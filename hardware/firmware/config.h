@@ -153,8 +153,7 @@
 #define DEBUG_LEVEL_INFO    3
 #define DEBUG_LEVEL_VERBOSE 4
 
-/* Production default: ERROR. For live motion / RTC logs on serial:
- *   --build-property 'compiler.cpp.extra_flags=-DDEBUG_LEVEL=3' */
+/* Default: UART DBG_* off except errors. Bench: -DDEBUG_LEVEL=3 (INFO). */
 #ifndef DEBUG_LEVEL
 #define DEBUG_LEVEL DEBUG_LEVEL_ERROR
 #endif
