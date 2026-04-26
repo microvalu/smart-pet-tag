@@ -236,15 +236,15 @@ static uint32_t prod_slot_to_unix(uint32_t slot_hi) {
 
 /* IMU loop does measure → classify → count. Hour rollover uses scaled wall unix
  * (`rtc_wall_unix_now`); for each fully completed hour-slot, append one row;
- * activity applies only to the newest closed slot; backfill slots get zeros.
+ * activity for the in-RAM period is written on the last slot in this batch
+ * (see use_activity). Earlier slots are backfill zeros.
  *
  * The open hour (current_hour_index) must never be flushed here: RAM counters
  * always belong to that hour. Including it caused gap backfills to pack the
  * partial hour into flash as a full hour and clear counters, so BLE sync then
- * skipped the partial notify (ms_total == 0). Activity is merged only on a
- * single-slot rollover: from == to == current_hour_index - 1. */
+ * skipped the partial notify (ms_total == 0). Requiring (from==to) used to
+ * mean multi-hour flushes only wrote zeros even when the tag had been moving. */
 static bool flush_completed_hour_slots(uint32_t from, uint32_t to,
-                                       uint32_t current_hour_index,
                                        uint32_t (*slot_to_unix)(uint32_t),
                                        uint32_t *progress_slot) {
     if (from > to) return true;
@@ -259,9 +259,7 @@ static bool flush_completed_hour_slots(uint32_t from, uint32_t to,
         unix_seconds_to_rtc(hour_unix, &ht);
 
         HourRecord rec;
-        bool use_activity = (hi == to) && (activity.ms_total > 0) &&
-                              (from == to) && (current_hour_index > 0u) &&
-                              (to == current_hour_index - 1u);
+        bool use_activity = (hi == to) && (activity.ms_total > 0u);
         pack_hour_record_for_hour(&rec, ht.year, ht.month, ht.day, ht.hour,
                                   use_activity);
         if (!storage_append_hour(&rec)) {
@@ -307,8 +305,7 @@ void rtc_check_and_write_hours(void) {
         uint32_t from = lastRecordedHourIndex;
         uint32_t to = current_hour_index - 1u;
         if (from <= to) {
-            if (flush_completed_hour_slots(from, to, current_hour_index,
-                                           prod_slot_to_unix,
+            if (flush_completed_hour_slots(from, to, prod_slot_to_unix,
                                            &lastRecordedHourIndex)) {
                 lastRecordedHourIndex = current_hour_index;
             }

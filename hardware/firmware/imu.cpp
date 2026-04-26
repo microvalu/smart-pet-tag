@@ -11,6 +11,10 @@ using namespace Adafruit_LittleFS_Namespace;
 
 static volatile bool _data_ready = false;
 static bool _low_power = false;
+#if POWER_IMU_USE_INTERRUPT
+/* Last successful imu_read_and_classify; drives stall fallback below. */
+static uint32_t s_last_imu_ok_ms = 0;
+#endif
 
 /* Effective sample rate at this moment (for wall-time weighting per sample). */
 static float imu_effective_sample_rate_hz(void) {
@@ -93,6 +97,7 @@ imu_err_t imu_init(void) {
 
     pinMode(MPU_INT_PIN, INPUT_PULLDOWN);
     attachInterrupt(digitalPinToInterrupt(MPU_INT_PIN), data_ready_isr, RISING);
+    s_last_imu_ok_ms = millis() - 3000u;
 #endif
 
     DBG_INFO("IMU: MPU6050 ready @ %d Hz, DLPF=%d, gyro off\n",
@@ -105,12 +110,22 @@ imu_err_t imu_init(void) {
 bool imu_data_ready(void) {
 #if POWER_IMU_USE_INTERRUPT
     if (_data_ready) return true;
-    /* INT low ⇒ no data-ready (e.g. CPU woke for BLE). Skip I2C — saves bus
-     * power vs polling INT_STATUS on every softdevice wake. */
+
+    uint32_t now = millis();
+    float hz = imu_effective_sample_rate_hz();
+    if (hz < 0.5f) hz = 0.5f;
+    uint32_t expect_ms = (uint32_t)(1000.0f / hz + 0.5f);
+    if (expect_ms < 2u) expect_ms = 2u;
+    /* No successful read in ~1.5 sample periods: poll anyway (stuck / missed
+     * INT, INT not wired) so ms_total still advances. */
+    uint32_t stall_ms = expect_ms + expect_ms / 2u + 50u;
+    if ((uint32_t)(now - s_last_imu_ok_ms) >= stall_ms) {
+        return true;
+    }
+
     if (digitalRead(MPU_INT_PIN) == LOW) {
         return false;
     }
-    /* INT asserted but ISR missed: confirm via INT_STATUS (e.g. tight timing). */
     uint8_t status;
     if (mpu_read_reg(MPU_INT_STATUS, &status) && (status & 0x01)) {
         return true;
@@ -173,11 +188,17 @@ imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
     Wire.beginTransmission(MPU_ADDR);
     Wire.write(MPU_ACCEL_REG);
     if (Wire.endTransmission(false) != 0) {
+#if POWER_IMU_USE_INTERRUPT
+        s_last_imu_ok_ms = millis();
+#endif
         return IMU_ERR_COMM;
     }
 
     uint8_t got = Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)6, (uint8_t)true);
     if (got < 6) {
+#if POWER_IMU_USE_INTERRUPT
+        s_last_imu_ok_ms = millis();
+#endif
         return IMU_ERR_COMM;
     }
 
@@ -233,6 +254,9 @@ imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
     /* ── Step detection ────────────────────────────────────────── */
     step_detect(state, motion);
 
+#if POWER_IMU_USE_INTERRUPT
+    s_last_imu_ok_ms = millis();
+#endif
     return IMU_OK;
 }
 
