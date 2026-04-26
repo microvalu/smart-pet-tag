@@ -15,8 +15,7 @@ class BleService {
   BluetoothCharacteristic? _syncCharacteristic;
   BluetoothCharacteristic?
   _dailyCharacteristic; // ROM tag: HourRecord (14B) or legacy daily log (55B)
-  BluetoothCharacteristic?
-  _timeCharacteristic; // ROM tag: time sync / real-time
+  BluetoothCharacteristic? _timeCharacteristic; // ROM tag: time sync + commands
   StreamSubscription<List<int>>? _dailyNotifySubscription;
   final Map<String, String> _deviceNameCache = {};
 
@@ -50,7 +49,7 @@ class BleService {
   /// True if the connected device exposes the ROM data characteristic.
   bool get hasRomDailyCharacteristic => _dailyCharacteristic != null;
 
-  /// True if the connected device exposes the ROM time/real-time characteristic.
+  /// True if the connected device exposes the ROM time characteristic.
   bool get hasRomTimeCharacteristic => _timeCharacteristic != null;
 
   /// Sends current device date/time to the tag (ROM tag only).
@@ -525,10 +524,9 @@ class BleService {
       if (!completer.isCompleted) completer.complete(records);
     });
 
-    /* Anchor wall clock immediately before requesting data. If the tag has no
-     * valid RTC yet (e.g. fresh after factory reset, or connect-time write
-     * failed), firmware skips the partial-hour notify when flash is empty —
-     * first sync would show 0 records until the post–end-marker ACK set time. */
+    /* Anchor wall clock before requesting data. Firmware only sends completed
+     * hours from flash (no in-progress row); a brand-new tag may return 0
+     * records until the first full hour is closed and stored. */
     await _syncTimeToTagWithRetry();
 
     // Shared warmup for both manual sync and auto-sync:
@@ -549,8 +547,7 @@ class BleService {
 
     final result = await completer.future;
 
-    /* Tag waits for 7-byte time ACK after end marker even if flash had
-     * zero records or only zero-activity rows. */
+    /* Tag waits for 7-byte time ACK after end marker (including 0 hour rows). */
     if (receivedEndMarker) {
       await _syncTimeToTagWithRetry();
     }

@@ -105,7 +105,12 @@ imu_err_t imu_init(void) {
 bool imu_data_ready(void) {
 #if POWER_IMU_USE_INTERRUPT
     if (_data_ready) return true;
-    /* Fallback: poll INT_STATUS via I2C when INT pin may not be wired */
+    /* INT low ⇒ no data-ready (e.g. CPU woke for BLE). Skip I2C — saves bus
+     * power vs polling INT_STATUS on every softdevice wake. */
+    if (digitalRead(MPU_INT_PIN) == LOW) {
+        return false;
+    }
+    /* INT asserted but ISR missed: confirm via INT_STATUS (e.g. tight timing). */
     uint8_t status;
     if (mpu_read_reg(MPU_INT_STATUS, &status) && (status & 0x01)) {
         return true;

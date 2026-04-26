@@ -164,15 +164,14 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
     _checkCtrl.forward();
 
     if (records.isEmpty) {
-      final minsLeft = 60 - DateTime.now().minute;
-      _setStatus('Recording — sync again in ~$minsLeft min');
-    } else {
-      final full = records.length - 1;
-      final mins = DateTime.now().minute;
       _setStatus(
-        full == 0
-            ? 'Synced $mins min of current hour'
-            : 'Synced $full hr${full > 1 ? 's' : ''} + $mins min',
+        'No completed hours on the tag yet — keep it on your pet; '
+        'a full hour must finish before data appears. Sync again later.',
+      );
+    } else {
+      final n = records.length;
+      _setStatus(
+        n == 1 ? 'Synced 1 completed hour' : 'Synced $n completed hours',
       );
     }
 

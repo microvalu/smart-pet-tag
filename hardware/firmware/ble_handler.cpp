@@ -7,8 +7,6 @@
 #include "globals.h"
 #include "rtc.h"
 #include "storage.h"
-#include "imu.h"
-#include "power.h"
 #include "debug.h"
 
 /* ── Standard BLE services ───────────────────────────────────────── */
@@ -59,7 +57,6 @@ static void on_connect(uint16_t conn_hdl) {
 
 static void on_disconnect(uint16_t conn_hdl, uint8_t reason) {
     (void)conn_hdl;
-    realtimeActive = false;
     if (syncState == SYNC_WAIT_ACK) {
         syncState = SYNC_IDLE;
         DBG_WARN("BLE: disconnected during sync (reason=0x%02X), reset to idle\n", reason);
@@ -110,10 +107,6 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
 
     if (cmd == BLE_CMD_SYNC_REQUEST) {
         syncRequested = true;
-    } else if (cmd == BLE_CMD_REALTIME_ON || cmd == BLE_CMD_REALTIME_ON_ASCII) {
-        realtimeActive = true;
-    } else if (cmd == BLE_CMD_REALTIME_OFF || cmd == BLE_CMD_REALTIME_OFF_ASCII) {
-        realtimeActive = false;
     } else if (cmd == BLE_CMD_CALIBRATE) {
         calibrationRequested = true;
     } else if (cmd == BLE_CMD_FACTORY_RESET) {
@@ -184,16 +177,9 @@ void ble_execute_sync(void) {
 
     int sent = storage_send_all();
 
-    /* Send current in-progress hour so the app always has fresh data,
-     * even if no full hour has closed yet. Counters are NOT reset. */
-    if (activity.ms_total > 0 && Bluefruit.connected() &&
-        rtc_wall_unix_seconds() != 0u) {
-        HourRecord current;
-        rtc_pack_current_hour(&current);
-        dataChar.notify(&current, sizeof(current));
-        sent++;
-        delay(SYNC_NOTIFY_DELAY_MS);
-    }
+    /* Only completed hours (from flash) are sent — no in-progress / partial
+     * hour. If flash is empty, the app may receive 0 records before the end
+     * marker; user keeps wearing the tag until a full hour closes. */
 
     /* End marker: 14 zero bytes */
     HourRecord end;
@@ -204,22 +190,6 @@ void ble_execute_sync(void) {
 
     syncState = SYNC_WAIT_ACK;
     DBG_INFO("Sync: %d record(s) sent, waiting for ACK\n", sent);
-}
-
-/* ── Realtime stream ─────────────────────────────────────────────── */
-
-void ble_send_realtime(float motion) {
-    if (!realtimeActive || !Bluefruit.connected()) return;
-
-    static unsigned long last_send = 0;
-    if (millis() - last_send < REALTIME_INTERVAL_MS) return;
-    last_send = millis();
-
-    char buf[64];
-    int n = snprintf(buf, sizeof(buf), "M:%.2f,S:%s",
-                     motion, imu_activity_label(motion, activity.is_sleeping));
-    if (n > 0)
-        timeChar.notify((uint8_t *)buf, (uint16_t)n);
 }
 
 /* ── Identity accessors ──────────────────────────────────────────── */

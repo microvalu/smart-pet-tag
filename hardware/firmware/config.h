@@ -123,8 +123,11 @@
 
 /* ── Timing intervals ─────────────────────────────────────────────── */
 #define LOOP_DELAY_MS            10
-#define REALTIME_INTERVAL_MS     200UL
 #define SENSOR_PRINT_INTERVAL_MS 2000UL
+/* Pacing between BLE hour notifications during sync. Does not run when idle;
+ * cost is a few 50ms delays while the radio is already active — negligible
+ * next to connection TX; lowering it speeds sync, raising it marginally eases
+ * the stack if notifies drop. */
 #define SYNC_NOTIFY_DELAY_MS     50
 
 /* ── Power management ─────────────────────────────────────────────── */
@@ -132,9 +135,16 @@
 #define POWER_IMU_USE_INTERRUPT  true       /* wake MCU on MPU data-ready */
 #define POWER_DC_DC_ENABLE       true       /* enable nRF52 DC-DC converter */
 
-/* ── IMU low-power (stillness detection) ─────────────────────────── */
-#define IMU_STILL_ENTER_MS       30000UL   /* 30s of continuous stillness → cycle mode */
-#define IMU_LP_WAKE_CTRL         0         /* cycle-mode wake freq: 0=1.25Hz 1=5Hz 2=20Hz 3=40Hz */
+/* ── IMU low-power (stillness detection) ───────────────────────────
+ * After this many ms below walk threshold, enter MPU cycle (LP) mode.
+ * Shorter = faster path to ~1.25Hz samples & longer battery when idle;
+ * too short can oscillate 25Hz↔LP if motion is borderline — 20s is a
+ * practical default (was 30s). */
+#define IMU_STILL_ENTER_MS       20000UL
+
+/* Cycle-mode wake rate when LP: keep 0 for best battery (datasheet ~1.25Hz).
+ * Values 1–3 step up to 5/20/40Hz — more wakes, more drain. */
+#define IMU_LP_WAKE_CTRL         0
 
 /* ── Debug ────────────────────────────────────────────────────────── */
 #define DEBUG_LEVEL_NONE    0
@@ -143,16 +153,13 @@
 #define DEBUG_LEVEL_INFO    3
 #define DEBUG_LEVEL_VERBOSE 4
 
+/* Production: ERROR only (INFO/VERBOSE compile out). Use DEBUG_LEVEL_VERBOSE for dev. */
 #ifndef DEBUG_LEVEL
-#define DEBUG_LEVEL DEBUG_LEVEL_VERBOSE
+#define DEBUG_LEVEL DEBUG_LEVEL_ERROR
 #endif
 
 /* ── BLE command bytes (written to time characteristic) ───────────── */
 #define BLE_CMD_SYNC_REQUEST          0x01
-#define BLE_CMD_REALTIME_ON           0x02
-#define BLE_CMD_REALTIME_OFF          0x03
-#define BLE_CMD_REALTIME_ON_ASCII     '2'
-#define BLE_CMD_REALTIME_OFF_ASCII    '3'
 #define BLE_CMD_CALIBRATE             0x04
 #define BLE_CMD_FACTORY_RESET         0x05
 #define BLE_TIME_SYNC_LEN             7

@@ -1,5 +1,5 @@
 /*
- * ble_handler.h - BLE service setup, sync protocol, realtime stream
+ * ble_handler.h - BLE service and sync protocol
  */
 
 #ifndef BLE_HANDLER_H
@@ -7,7 +7,6 @@
 
 void        ble_init(void);
 void        ble_execute_sync(void);
-void        ble_send_realtime(float motion);
 
 /// Unique BLE name derived from chip ID, e.g. "PET-ROM-A3F7".
 const char* ble_get_device_name(void);

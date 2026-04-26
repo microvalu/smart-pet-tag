@@ -151,10 +151,14 @@ class _AutoSyncBannerState extends State<AutoSyncBanner>
         subtitle = 'Keep the app open, this won\'t take long';
       case AutoSyncStatus.done:
         final n = _event.recordsSynced;
-        title = n > 0
-            ? 'Synced $n record${n == 1 ? '' : 's'} from $name'
-            : 'Up to date with $name';
-        subtitle = null;
+        if (n > 0) {
+          title = 'Synced $n hour${n == 1 ? '' : 's'} from $name';
+          subtitle = null;
+        } else {
+          title = 'No completed hours from $name yet';
+          subtitle =
+              'The tag only uploads finished hours — try again after your pet has worn it';
+        }
       case AutoSyncStatus.failed:
         title = 'Sync failed for $name';
         subtitle = null;

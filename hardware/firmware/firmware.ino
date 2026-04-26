@@ -99,11 +99,6 @@ void loop() {
         DBG_INFO("Factory reset complete\n");
     }
 
-    if (realtimeActive && imu_is_low_power()) {
-        imu_exit_low_power();
-        still_since_ms = millis();
-    }
-
     if (imu_data_ready()) {
         float motion = 0.0f;
         imu_read_and_classify(&activity, &motion);
@@ -111,7 +106,7 @@ void loop() {
         if (motion > TH_WALK) {
             still_since_ms = millis();
             if (imu_is_low_power()) imu_exit_low_power();
-        } else if (!imu_is_low_power() && !realtimeActive &&
+        } else if (!imu_is_low_power() &&
                    (millis() - still_since_ms >= IMU_STILL_ENTER_MS)) {
             imu_enter_low_power();
         }
@@ -128,8 +123,6 @@ void loop() {
                      imu_is_low_power() ? " [LP]" : "",
                      ss, ws, rs, ts, activity.cnt_steps);
         }
-
-        ble_send_realtime(motion);
     }
 
     power_idle_until_event();

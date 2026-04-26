@@ -25,7 +25,6 @@ ActivityState activity = {
 };
 
 volatile bool         syncRequested  = false;
-volatile bool         realtimeActive = false;
 volatile sync_state_t syncState      = SYNC_IDLE;
 volatile bool calibrationRequested = false;
 volatile bool resetRequested       = false;

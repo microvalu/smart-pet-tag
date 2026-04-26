@@ -110,8 +110,8 @@ App              Tag
 |---|---|
 | `0x01` | Sync request |
 | 7 bytes | Timestamp (+ sync ACK if pending) |
-| `0x02` | Realtime ON |
-| `0x03` | Realtime OFF |
+| `0x04` | Calibrate |
+| `0x05` | Factory reset |
 
 ## Power budget estimate
 
@@ -151,7 +151,7 @@ For verbose serial logging, keep or raise `DEBUG_LEVEL` in `config.h`.
 | `imu.cpp/h` | MPU6050 driver + activity classifier |
 | `rtc.cpp/h` | Software clock + hourly packing |
 | `storage.cpp/h` | LittleFS flash log |
-| `ble_handler.cpp/h` | BLE service + sync + realtime |
+| `ble_handler.cpp/h` | BLE service + sync |
 | `power.cpp/h` | Sleep, DC-DC, power management |
 | `debug.cpp/h` | Filtered serial logging |
 
