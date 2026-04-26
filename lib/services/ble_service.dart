@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
@@ -508,13 +509,11 @@ class BleService {
 
         final parsed = HourRecordParser.parse(value);
         if (parsed != null && !parsed.isEndMarker) {
-          records.add(
-            ActivityHour.fromHourRecord(
-              parsed,
-              petId,
-              referenceDate: DateTime.now(),
-            ),
-          );
+          try {
+            records.add(ActivityHour.fromHourRecord(parsed, petId));
+          } on ArgumentError catch (e, st) {
+            debugPrint('BleService: skipped bad HourRecord: $e\n$st');
+          }
         }
       }
     });
@@ -524,14 +523,16 @@ class BleService {
       if (!completer.isCompleted) completer.complete(records);
     });
 
-    /* Anchor wall clock before requesting data. Firmware only sends completed
-     * hours from flash (no in-progress row); a brand-new tag may return 0
-     * records until the first full hour is closed and stored. */
-    await _syncTimeToTagWithRetry();
+    /* Anchor wall clock before requesting data. If this fails, do not read ROM
+     * hours — records could carry invalid years and the app must not invent
+     * timestamps (e.g. “today at hour 0” = false midnight on first sync). */
+    if (!await _syncTimeToTagWithRetry()) {
+      await sub.cancel();
+      timeout.cancel();
+      return [];
+    }
 
-    // Shared warmup for both manual sync and auto-sync:
-    // after connect-time clock sync, allow firmware to close at least one
-    // accelerated hour in test mode before requesting data.
+    // Shared warmup: allow firmware to close a bucket in bench mode (WALL_TIME_SPEEDUP).
     await Future<void>.delayed(BleConfig.romPreSyncDelay);
 
     try {
@@ -540,7 +541,7 @@ class BleService {
         withoutResponse: false,
       );
     } catch (_) {
-      sub.cancel();
+      await sub.cancel();
       timeout.cancel();
       return [];
     }

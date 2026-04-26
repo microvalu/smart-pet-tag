@@ -112,23 +112,19 @@ class ActivityHour {
     );
   }
 
-  factory ActivityHour.fromHourRecord(
-    HourRecordParsed rec,
-    int petId, {
-    DateTime? referenceDate,
-  }) {
+  factory ActivityHour.fromHourRecord(HourRecordParsed rec, int petId) {
     final total = rec.totalSec;
     final restSec = (total - rec.sleepSec - rec.walkSec - rec.runSec).clamp(
       0,
       3600,
     );
-    final DateTime dt;
     if (rec.year < 2020) {
-      final ref = referenceDate ?? DateTime.now();
-      dt = DateTime(ref.year, ref.month, ref.day, rec.hour);
-    } else {
-      dt = DateTime(rec.year, rec.month, rec.day, rec.hour);
+      throw ArgumentError(
+        'HourRecord has no valid wall time (year ${rec.year}). '
+        'Sync 7-byte time to the tag first; do not map to a fake local midnight.',
+      );
     }
+    final dt = DateTime(rec.year, rec.month, rec.day, rec.hour);
     return ActivityHour(
       petId: petId,
       timestamp: dt.millisecondsSinceEpoch ~/ 1000,

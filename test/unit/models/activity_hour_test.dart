@@ -393,5 +393,25 @@ void main() {
       expect(dt.day, 15);
       expect(dt.hour, 14);
     });
+
+    test(
+      'rejects year before 2020 — avoids fake local midnight on bad wall time',
+      () {
+        const rec = HourRecordParsed(
+          version: 3,
+          year: 0,
+          month: 1,
+          day: 1,
+          hour: 0,
+          sleepSec: 100,
+          walkSec: 0,
+          runSec: 0,
+        );
+        expect(
+          () => ActivityHour.fromHourRecord(rec, 1),
+          throwsA(isA<ArgumentError>()),
+        );
+      },
+    );
   });
 }
