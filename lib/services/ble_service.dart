@@ -606,36 +606,36 @@ class BleService {
   /// Stops the current sync operation.
   Future<bool> stopSync() => sendSyncCommand(BleConfig.syncStopCommand);
 
-  /// Sends the IMU calibration command to the tag (0x04).
-  Future<bool> sendCalibrateCommand() async {
-    if (_timeCharacteristic == null) return false;
+  /// IMU calibration: enable notify, subscribe, then send 0x04.
+  /// Order matters — the tag may notify `CAL:OK`/`CAL:FAIL` quickly after the
+  /// write, so the listener must be active before the write.
+  ///
+  /// Returns `true` for `CAL:OK`, `false` for `CAL:FAIL`, `null` on
+  /// missing characteristic, write error, or timeout.
+  Future<bool?> requestImuCalibration({
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final chr = _timeCharacteristic;
+    if (chr == null) return null;
     try {
-      await _timeCharacteristic!.write(
+      await chr.setNotifyValue(true);
+      await Future<void>.delayed(BleConfig.notifySetupDelay);
+
+      final resultFuture = chr.onValueReceived
+          .where((v) {
+            if (v.isEmpty) return false;
+            return String.fromCharCodes(v).startsWith('CAL:');
+          })
+          .first
+          .timeout(timeout);
+
+      await chr.write(
         BleConfig.calibrateCommand,
         withoutResponse: false,
       );
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
 
-  /// Waits for the calibration result from the tag.
-  /// Returns true if "CAL:OK", false if "CAL:FAIL", null on timeout.
-  Future<bool?> waitForCalibrationResult({
-    Duration timeout = const Duration(seconds: 10),
-  }) async {
-    if (_timeCharacteristic == null) return null;
-    try {
-      await _timeCharacteristic!.setNotifyValue(true);
-      final result = await _timeCharacteristic!.onValueReceived
-          .timeout(timeout)
-          .firstWhere((v) {
-            final s = String.fromCharCodes(v);
-            return s.startsWith('CAL:');
-          });
-      final s = String.fromCharCodes(result);
-      return s == 'CAL:OK';
+      final result = await resultFuture;
+      return String.fromCharCodes(result) == 'CAL:OK';
     } catch (_) {
       return null;
     }

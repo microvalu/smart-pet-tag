@@ -8,6 +8,7 @@
 #include "rtc.h"
 #include "storage.h"
 #include "debug.h"
+#include "power.h"
 
 /* ── Standard BLE services ───────────────────────────────────────── */
 

@@ -60,19 +60,7 @@ class _CalibrationSheetState extends State<CalibrationSheet> {
       }
     });
 
-    final sent = await widget.bleService.sendCalibrateCommand();
-    if (!sent) {
-      _timer?.cancel();
-      if (mounted) {
-        setState(() {
-          _state = _CalibState.failed;
-          _progress = 0;
-        });
-      }
-      return;
-    }
-
-    final result = await widget.bleService.waitForCalibrationResult(
+    final result = await widget.bleService.requestImuCalibration(
       timeout: const Duration(seconds: 10),
     );
 

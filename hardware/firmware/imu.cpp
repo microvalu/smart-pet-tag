@@ -306,10 +306,15 @@ bool imu_calibrate(void) {
     float sx = 0, sy = 0, sz = 0;
     int n = 0;
     unsigned long start = millis();
+    /* Poll at IMU rate — do not use imu_data_ready() here. During a short
+     * still period the INT line / ISR gating can stay false, yielding 0
+     * samples and failed calibration (see "only 0 samples" in the log). */
+    uint32_t sampleMs = 1000UL / (uint32_t)IMU_SAMPLE_RATE_HZ;
+    if (sampleMs < 1U) sampleMs = 1U;
 
     while (millis() - start < CALIBRATION_DURATION_MS) {
-        if (!imu_data_ready()) { delay(1); continue; }
-        _data_ready = false;
+        delay((unsigned int)sampleMs);
+        _data_ready = false; /* do not let a stale flag confuse the main loop */
 
         Wire.beginTransmission(MPU_ADDR);
         Wire.write(MPU_ACCEL_REG);
