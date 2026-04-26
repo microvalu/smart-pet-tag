@@ -31,8 +31,6 @@ class BleService {
   static const int _maxTagDataDebugEntries = 200;
   final List<Map<String, dynamic>> _lastTagDataDebug = [];
 
-  /// Only one ROM sync at a time; otherwise (e.g. auto + manual) each run
-  /// writes the clock twice, and the tag logs "RTC: synced" per write.
   Future<List<ActivityHour>>? _romSyncInFlight;
 
   /// Stream of activity records received during sync.
@@ -399,7 +397,6 @@ class BleService {
       }
     }
 
-    /* Phone clock → tag anchor (firmware rtc_record_sync_point). Every connect, including registration. */
     if (_timeCharacteristic != null) {
       await Future<void>.delayed(BleConfig.notifySetupDelay);
       await _syncTimeToTagWithRetry();
@@ -482,16 +479,9 @@ class BleService {
     _syncProgressController.add({'type': 'batch', 'count': batch.length});
   }
 
-  /// Runs the ROM tag sync protocol: send 0x01, collect HourRecords via
-  /// notifications, send timestamp ACK, return parsed records.
-  ///
-  /// Used by AutoSyncService for hands-free syncing. Returns the list of
-  /// [ActivityHour] records received, or empty on failure/timeout.
-  Future<List<ActivityHour>> performRomSync(int petId) async {
-    if (_romSyncInFlight != null) {
-      return _romSyncInFlight!;
-    }
-    return _romSyncInFlight = _performRomSyncBody(petId);
+  /// ROM path: 0x01, hour notifies, 7B time after end; empty list on failure.
+  Future<List<ActivityHour>> performRomSync(int petId) {
+    return _romSyncInFlight ??= _performRomSyncBody(petId);
   }
 
   Future<List<ActivityHour>> _performRomSyncBody(int petId) async {
@@ -539,16 +529,12 @@ class BleService {
         if (!completer.isCompleted) completer.complete(records);
       });
 
-      /* Anchor wall clock before requesting data. If this fails, do not read ROM
-     * hours — records could carry invalid years and the app must not invent
-     * timestamps (e.g. “today at hour 0” = false midnight on first sync). */
       if (!await _syncTimeToTagWithRetry()) {
         await sub.cancel();
         timeout.cancel();
         return [];
       }
 
-      // Shared warmup: allow firmware to close a bucket in bench mode (WALL_TIME_SPEEDUP).
       await Future<void>.delayed(BleConfig.romPreSyncDelay);
 
       try {
@@ -564,7 +550,6 @@ class BleService {
 
       final result = await completer.future;
 
-      /* Tag waits for 7-byte time ACK after end marker (including 0 hour rows). */
       if (receivedEndMarker) {
         await _syncTimeToTagWithRetry();
       }
@@ -625,12 +610,7 @@ class BleService {
   /// Stops the current sync operation.
   Future<bool> stopSync() => sendSyncCommand(BleConfig.syncStopCommand);
 
-  /// IMU calibration: enable notify, subscribe, then send 0x04.
-  /// Order matters — the tag may notify `CAL:OK`/`CAL:FAIL` quickly after the
-  /// write, so the listener must be active before the write.
-  ///
-  /// Returns `true` for `CAL:OK`, `false` for `CAL:FAIL`, `null` on
-  /// missing characteristic, write error, or timeout.
+  /// [null] = failed; true/false = CAL:OK / CAL:FAIL. Listen is armed before 0x04.
   Future<bool?> requestImuCalibration({
     Duration timeout = const Duration(seconds: 10),
   }) async {

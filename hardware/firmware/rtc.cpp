@@ -234,16 +234,7 @@ static uint32_t prod_slot_to_unix(uint32_t slot_hi) {
     return slot_hi * STORE_BUCKET_SECONDS;
 }
 
-/* IMU loop does measure → classify → count. Hour rollover uses scaled wall unix
- * (`rtc_wall_unix_now`); for each fully completed hour-slot, append one row;
- * activity for the in-RAM period is written on the last slot in this batch
- * (see use_activity). Earlier slots are backfill zeros.
- *
- * The open hour (current_hour_index) must never be flushed here: RAM counters
- * always belong to that hour. Including it caused gap backfills to pack the
- * partial hour into flash as a full hour and clear counters, so BLE sync then
- * skipped the partial notify (ms_total == 0). Requiring (from==to) used to
- * mean multi-hour flushes only wrote zeros even when the tag had been moving. */
+/* Last index in the batch [from..to] takes RAM activity; earlier rows backfill. */
 static bool flush_completed_hour_slots(uint32_t from, uint32_t to,
                                        uint32_t (*slot_to_unix)(uint32_t),
                                        uint32_t *progress_slot) {
@@ -283,9 +274,6 @@ void rtc_check_and_write_hours(void) {
     if (syncState != SYNC_IDLE) return;
 
     uint32_t current_unix = rtc_wall_unix_now();
-    /* Until the phone writes a 7-byte timestamp, wall unix is invalid (year < 2020).
-     * Do not advance hour slots or map pseudo epoch seconds into the calendar — that
-     * produced 1970 / "midnight" rows and confused the first sync after factory reset. */
     if (current_unix == 0u) {
         return;
     }
@@ -298,9 +286,6 @@ void rtc_check_and_write_hours(void) {
         return;
     }
 
-    /* Flush only completed hours [lastRecordedHourIndex .. current-1]. The
-     * current open hour stays in RAM until BLE sync sends it via
-     * rtc_pack_current_hour (partial) or the next rollover closes it. */
     if (current_hour_index > 0u) {
         uint32_t from = lastRecordedHourIndex;
         uint32_t to = current_hour_index - 1u;

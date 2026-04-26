@@ -52,7 +52,8 @@ static void on_connect(uint16_t conn_hdl) {
     if (mv >= 2000) pct = 100;
     else if (mv > 1600) pct = (uint8_t)(((mv - 1600) * 100UL) / 400);
     blebas.write(pct);
-
+    syncState = SYNC_IDLE;
+    syncRequested = false;
     DBG_INFO("BLE: connected (hdl=%u), battery=%umV (%u%%)\n", conn_hdl, mv, pct);
 }
 
@@ -60,10 +61,8 @@ static void on_disconnect(uint16_t conn_hdl, uint8_t reason) {
     (void)conn_hdl;
     if (syncState == SYNC_WAIT_ACK) {
         syncState = SYNC_IDLE;
-        DBG_WARN("BLE: disconnected during sync (reason=0x%02X), reset to idle\n", reason);
-    } else {
-        DBG_INFO("BLE: disconnected (reason=0x%02X)\n", reason);
     }
+    DBG_INFO("BLE: disconnected (reason=0x%02X)\n", reason);
 }
 
 /* ── Time-characteristic write callback ──────────────────────────── */
@@ -83,16 +82,8 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
         uint8_t minute = data[5], second = data[6];
 
         rtc_set_time(year, month, day, hour, minute, second);
-
-        /* Persist so RTC starts correctly after power cycle */
         storage_save_last_sync(year, month, day, hour, minute, second);
-
-        /* Wall time = s_sync_unix_sec + scaled elapsed (see rtc_record_sync_point) */
         rtc_record_sync_point();
-
-        /* Always re-seed hour cursor to match the new wall-clock anchor.
-         * If we don't, a sped-up lastRecordedHourIndex from WALL_TIME_SPEEDUP
-         * ends up ahead of the freshly-reset wall clock → no hours close. */
         rtc_set_last_recorded_hour(year, month, day, hour);
 
         if (syncState == SYNC_WAIT_ACK) {
@@ -172,21 +163,12 @@ void ble_execute_sync(void) {
     }
 
     DBG_INFO("Sync: sending...\n");
-
-    /* Flush any completed hours that the main loop hasn't written yet. */
     rtc_check_and_write_hours();
-
     int sent = storage_send_all();
-
-    /* Only completed hours (from flash) are sent — no in-progress / partial
-     * hour. If flash is empty, the app may receive 0 records before the end
-     * marker; user keeps wearing the tag until a full hour closes. */
-
-    /* End marker: 14 zero bytes */
     HourRecord end;
     memset(&end, 0, sizeof(end));
     if (Bluefruit.connected()) {
-        dataChar.notify(&end, sizeof(end));
+        (void)dataChar.notify(&end, sizeof(end));
     }
 
     syncState = SYNC_WAIT_ACK;

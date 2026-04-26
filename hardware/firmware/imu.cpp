@@ -116,8 +116,7 @@ bool imu_data_ready(void) {
     if (hz < 0.5f) hz = 0.5f;
     uint32_t expect_ms = (uint32_t)(1000.0f / hz + 0.5f);
     if (expect_ms < 2u) expect_ms = 2u;
-    /* No successful read in ~1.5 sample periods: poll anyway (stuck / missed
-     * INT, INT not wired) so ms_total still advances. */
+    /* Poll if no good read for ~1.5 sample periods (missed INT / wiring). */
     uint32_t stall_ms = expect_ms + expect_ms / 2u + 50u;
     if ((uint32_t)(now - s_last_imu_ok_ms) >= stall_ms) {
         return true;
@@ -330,15 +329,13 @@ bool imu_calibrate(void) {
     float sx = 0, sy = 0, sz = 0;
     int n = 0;
     unsigned long start = millis();
-    /* Poll at IMU rate — do not use imu_data_ready() here. During a short
-     * still period the INT line / ISR gating can stay false, yielding 0
-     * samples and failed calibration (see "only 0 samples" in the log). */
+    /* Time-based poll; imu_data_ready() can stay false during cal. */
     uint32_t sampleMs = 1000UL / (uint32_t)IMU_SAMPLE_RATE_HZ;
     if (sampleMs < 1U) sampleMs = 1U;
 
     while (millis() - start < CALIBRATION_DURATION_MS) {
         delay((unsigned int)sampleMs);
-        _data_ready = false; /* do not let a stale flag confuse the main loop */
+        _data_ready = false;
 
         Wire.beginTransmission(MPU_ADDR);
         Wire.write(MPU_ACCEL_REG);
