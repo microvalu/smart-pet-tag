@@ -1,12 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
-import 'package:smart_pet_tag/models/tag_daily_log.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
-import 'package:smart_pet_tag/widgets/tag_daily_activity_chart.dart';
 
-/// Debug popup that shows raw and parsed data from the tag (tag → app).
-/// Supports ROM tags: 55-byte daily log with "Read from tag" and parsed hour view.
+/// Debug popup that shows raw and parsed `HourRecord` v4 data from the tag.
 class DebugTagDataPopup extends StatefulWidget {
   final BleService bleService;
 
@@ -57,7 +54,7 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
 
   Future<void> _readFromTag() async {
     if (!widget.bleService.isConnected ||
-        !widget.bleService.hasRomDailyCharacteristic) {
+        !widget.bleService.hasRomDataCharacteristic) {
       return;
     }
     setState(() {
@@ -88,7 +85,7 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
   Widget build(BuildContext context) {
     final canReadFromTag =
         widget.bleService.isConnected &&
-        widget.bleService.hasRomDailyCharacteristic;
+        widget.bleService.hasRomDataCharacteristic;
 
     return Dialog(
       backgroundColor: AppColors.background,
@@ -184,15 +181,6 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                       itemBuilder: (context, index) {
                         final e = _entries[index];
                         final type = e['type'] as String?;
-                        if (type == 'daily_log') {
-                          final log = e['dailyLog'] as TagDailyLog?;
-                          if (log == null) return const SizedBox.shrink();
-                          return _DailyLogCard(
-                            log: log,
-                            time: e['time'] as String? ?? '',
-                            raw: e['raw'] as String? ?? '',
-                          );
-                        }
                         if (type == 'hour_record') {
                           return _HourRecordCard(
                             time: e['time'] as String? ?? '',
@@ -248,123 +236,6 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                         );
                       },
                     ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DailyLogCard extends StatelessWidget {
-  const _DailyLogCard({
-    required this.log,
-    required this.time,
-    required this.raw,
-  });
-
-  final TagDailyLog log;
-  final String time;
-  final String raw;
-
-  @override
-  Widget build(BuildContext context) {
-    final timeShort = time.length > 19 ? time.substring(11, 19) : time;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.divider, width: 1),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  timeShort,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textMuted,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${log.dateString} ${log.timeString}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Activity (Rest · Walk · Run %)',
-              style: TextStyle(fontSize: 10, color: AppColors.textMuted),
-            ),
-            const SizedBox(height: 4),
-            const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _LegendDot(AppColors.activityRest, 'Rest'),
-                SizedBox(width: 12),
-                _LegendDot(AppColors.activityPottering, 'Walk'),
-                SizedBox(width: 12),
-                _LegendDot(AppColors.activityPlay, 'Run'),
-              ],
-            ),
-            const SizedBox(height: 6),
-            TagDailyActivityChart(log: log, height: 160),
-            const SizedBox(height: 8),
-            const Text(
-              'Hours (rest% · walk% · turns)',
-              style: TextStyle(fontSize: 10, color: AppColors.textMuted),
-            ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 4,
-              runSpacing: 2,
-              children: List.generate(24, (i) {
-                final slot = log.hours[i];
-                return Tooltip(
-                  message:
-                      'Hr $i: Rest ${slot.sleepPercent}% Walk ${slot.walkPercent} Run ${slot.runPercent}% Turns ${slot.turns}',
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.background,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      '${i.toString().padLeft(2)}:${slot.sleepPercent.toString().padLeft(2)}/${slot.walkPercent.toString().padLeft(2)}/${slot.runPercent.toString().padLeft(2)}/${slot.turns}',
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontFamily: 'monospace',
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            ),
-            const SizedBox(height: 6),
-            SelectableText(
-              raw,
-              style: const TextStyle(
-                fontSize: 10,
-                fontFamily: 'monospace',
-                color: AppColors.textMuted,
-              ),
             ),
           ],
         ),
@@ -464,32 +335,3 @@ class _HourRecordCard extends StatelessWidget {
   }
 }
 
-class _LegendDot extends StatelessWidget {
-  const _LegendDot(this.color, this.label);
-
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.divider),
-          ),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
-        ),
-      ],
-    );
-  }
-}

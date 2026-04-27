@@ -58,14 +58,10 @@ class DatabaseHelper {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           petId INTEGER NOT NULL,
           timestamp INTEGER NOT NULL,
-          sleep REAL NOT NULL,
-          rest REAL NOT NULL,
-          walk REAL NOT NULL,
-          run REAL NOT NULL,
-          totalMinutes INTEGER NOT NULL DEFAULT 60,
-          dataVersion INTEGER NOT NULL DEFAULT 2,
-          steps INTEGER,
-          posChanges INTEGER,
+          activeSec INTEGER NOT NULL,
+          restSec INTEGER NOT NULL,
+          totalSec INTEGER NOT NULL,
+          activityIndex INTEGER NOT NULL,
           temperature INTEGER,
           batteryMv INTEGER,
           syncedAt TEXT,
@@ -169,6 +165,105 @@ class DatabaseHelper {
         );
       }
     }
+    if (oldVersion < 10) {
+      await _migrateToMlp(db);
+    }
+  }
+
+  /// MLP migration (schema v10).
+  ///
+  /// Rewrites `activity_data` from the old (sleep, rest, walk, run, steps, ...)
+  /// shape into the MLP (activeSec, restSec, totalSec, activityIndex) shape.
+  /// Historical rows are folded with the bridge defined in `docs/mlp-spec.md`:
+  ///   activeSec     := walkSec + runSec
+  ///   restSec       := sleepSec + restSec
+  ///   totalSec      := totalMinutes (or 3600 if missing)
+  ///   activityIndex := round(activeSec * 100 / max(totalSec, 1))
+  ///
+  /// Walk/run/steps/sleep/posChanges/dataVersion/totalMinutes columns are
+  /// dropped — there is no legacy view after v10.
+  Future<void> _migrateToMlp(Database db) async {
+    await db.execute('''
+      CREATE TABLE activity_data_v10 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        petId INTEGER NOT NULL,
+        timestamp INTEGER NOT NULL,
+        activeSec INTEGER NOT NULL,
+        restSec INTEGER NOT NULL,
+        totalSec INTEGER NOT NULL,
+        activityIndex INTEGER NOT NULL,
+        temperature INTEGER,
+        batteryMv INTEGER,
+        syncedAt TEXT,
+        FOREIGN KEY (petId) REFERENCES pets (id) ON DELETE CASCADE,
+        UNIQUE(petId, timestamp)
+      )
+    ''');
+
+    final cols = await db.rawQuery('PRAGMA table_info(activity_data)');
+    final has = cols.map((c) => c['name'] as String).toSet();
+
+    final rows = await db.query('activity_data');
+    for (final row in rows) {
+      final dv = (row['dataVersion'] as int?) ?? 2;
+
+      final double rawSleep = (row['sleep'] as num?)?.toDouble() ?? 0;
+      final double rawRest = (row['rest'] as num?)?.toDouble() ?? 0;
+      final double rawWalk = (row['walk'] as num?)?.toDouble() ?? 0;
+      final double rawRun = (row['run'] as num?)?.toDouble() ?? 0;
+      final rawTotal = row['totalMinutes'] as int?;
+
+      int sleepSec, restSec, walkSec, runSec, totalSec;
+      if (dv >= 3) {
+        sleepSec = rawSleep.round();
+        restSec = rawRest.round();
+        walkSec = rawWalk.round();
+        runSec = rawRun.round();
+        totalSec = rawTotal ?? 3600;
+      } else if (rawTotal != null) {
+        sleepSec = (rawSleep * 60).round();
+        restSec = (rawRest * 60).round();
+        walkSec = (rawWalk * 60).round();
+        runSec = (rawRun * 60).round();
+        totalSec = rawTotal * 60;
+      } else {
+        sleepSec = (rawSleep * 3600).round();
+        restSec = (rawRest * 3600).round();
+        walkSec = (rawWalk * 3600).round();
+        runSec = (rawRun * 3600).round();
+        totalSec = 3600;
+      }
+
+      final activeSec = (walkSec + runSec).clamp(0, 3600);
+      final newRestSec = (sleepSec + restSec).clamp(0, 3600);
+      final clampedTotal = totalSec.clamp(0, 3600);
+      final activityIndex = clampedTotal > 0
+          ? ((activeSec * 100 + clampedTotal ~/ 2) ~/ clampedTotal).clamp(0, 100)
+          : 0;
+
+      await db.insert(
+        'activity_data_v10',
+        {
+          'petId': row['petId'],
+          'timestamp': row['timestamp'],
+          'activeSec': activeSec,
+          'restSec': newRestSec,
+          'totalSec': clampedTotal,
+          'activityIndex': activityIndex,
+          'temperature': has.contains('temperature') ? row['temperature'] : null,
+          'batteryMv': has.contains('batteryMv') ? row['batteryMv'] : null,
+          'syncedAt': has.contains('syncedAt') ? row['syncedAt'] : null,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+
+    await db.execute('DROP TABLE activity_data');
+    await db.execute('ALTER TABLE activity_data_v10 RENAME TO activity_data');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_activity_pet_timestamp '
+      'ON activity_data(petId, timestamp)',
+    );
   }
 
   /// Closes the database connection.

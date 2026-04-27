@@ -1,11 +1,13 @@
 /*
- * PET-TRACKER-ROM  v2.2.0
+ * PET-TRACKER-ROM  v3.0.0  (MLP)
  *
- * Every sample  : measure → classify → count
- * Every hour   : close completed hour → append 14 B to flash → clear counters
+ * Every sample  : measure → classify (active vs rest, single threshold)
+ * Every hour   : close completed hour → append 15 B v4 record to flash
  *                (hour cadence: WALL_TIME_SPEEDUP scales wall unix vs real time)
  * On sync      : send all hours → end marker → timestamp ACK → clear log
  * Between reads: sleep (MCU draws ~5 µA instead of ~3 mA)
+ *
+ * No walk, no run, no steps, no sleep on the wire — see docs/mlp-spec.md.
  */
 
 #include "config.h"
@@ -84,12 +86,9 @@ void loop() {
         resetRequested = false;
         storage_factory_reset();
         rtc_reset_for_factory_reset();
-        activity.ms_sleep = 0;
-        activity.ms_walk  = 0;
-        activity.ms_run   = 0;
-        activity.cnt_turns = 0;
-        activity.ms_total = 0;
-        activity.cnt_steps = 0;
+        activity.ms_active = 0;
+        activity.ms_rest   = 0;
+        activity.ms_total  = 0;
         lastRecordedHourIndex = 0;
         syncState = SYNC_IDLE;
         const char *msg = "RST:OK";
@@ -103,7 +102,7 @@ void loop() {
         float motion = 0.0f;
         imu_read_and_classify(&activity, &motion);
 
-        if (motion > TH_WALK) {
+        if (motion > TH_ACTIVE) {
             still_since_ms = millis();
             if (imu_is_low_power()) imu_exit_low_power();
         } else if (!imu_is_low_power() &&
@@ -114,14 +113,13 @@ void loop() {
         static unsigned long last_print = 0;
         if (millis() - last_print >= SENSOR_PRINT_INTERVAL_MS) {
             last_print = millis();
-            long ss = (long)(activity.ms_sleep / 1000u);
-            long ws = (long)(activity.ms_walk / 1000u);
-            long rs = (long)(activity.ms_run / 1000u);
+            long as = (long)(activity.ms_active / 1000u);
+            long rs = (long)(activity.ms_rest / 1000u);
             long ts = (long)(activity.ms_total / 1000u);
-            DBG_INFO("motion=%.2f  %s%s  S=%lds W=%lds R=%lds (%lds) steps=%ld\n",
-                     motion, imu_activity_label(motion, activity.is_sleeping),
+            DBG_INFO("motion=%.2f  %s%s  A=%lds R=%lds (%lds)\n",
+                     motion, imu_activity_label(motion),
                      imu_is_low_power() ? " [LP]" : "",
-                     ss, ws, rs, ts, activity.cnt_steps);
+                     as, rs, ts);
         }
     }
 

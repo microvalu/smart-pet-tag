@@ -73,13 +73,13 @@ void main() {
     });
   });
 
-  group('HourRecord contract', () {
-    test('HOUR_RECORD_VERSION is 3', () {
-      expect(configDefines['HOUR_RECORD_VERSION'], 3);
+  group('HourRecord contract (MLP v4)', () {
+    test('HOUR_RECORD_VERSION is 4', () {
+      expect(configDefines['HOUR_RECORD_VERSION'], 4);
     });
 
-    test('HOUR_RECORD_SIZE is 18 bytes', () {
-      expect(configDefines['HOUR_RECORD_SIZE'], 18);
+    test('HOUR_RECORD_SIZE is 15 bytes', () {
+      expect(configDefines['HOUR_RECORD_SIZE'], 15);
     });
   });
 

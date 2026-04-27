@@ -40,17 +40,15 @@ abstract final class AppColors {
   static const Color ring = Color(0xFF6366F1);
   static const Color divider = Color(0xFFE5E7EB);
 
-  // --- Activity categories ---
-  static const Color activitySleep = Color(0xFF6366F1);
-  static const Color activityWalk = Color(0xFF10B981);
-  static const Color activityRun = Color(0xFFF59E0B);
-  static const Color activitySteps = Color(0xFFEC4899);
+  // --- Activity categories (MLP) ---
+  /// REST: low-motion wall time (binary classifier output).
+  static const Color activityRest = Color(0xFF6366F1);
 
-  // Legacy aliases
-  static const Color activityRest = activitySleep;
-  static const Color activityPottering = activityWalk;
-  static const Color activityPlay = activityRun;
-  static const Color activityActive = activityRun;
+  /// ACTIVE: above-threshold motion wall time.
+  static const Color activityActive = Color(0xFFF59E0B);
+
+  /// Activity index hero color (matches `ring`).
+  static const Color activityIndex = Color(0xFF10B981);
 
   // --- Charts ---
   static const Color chartLine = Color(0xFF6366F1);

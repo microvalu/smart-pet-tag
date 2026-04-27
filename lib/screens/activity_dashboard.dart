@@ -24,11 +24,12 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
   DateTime _selectedDate = DateTime.now();
   List<ActivityHour> _activities = [];
   Map<String, dynamic> _dayStats = {
-    'sleep': 0.0,
-    'rest': 0.0,
-    'walk': 0.0,
-    'run': 0.0,
-    'totalSteps': 0,
+    'activeFraction': 0.0,
+    'restFraction': 0.0,
+    'activeSec': 0,
+    'restSec': 0,
+    'totalSec': 0,
+    'activityIndex': 0,
     'avgTemperature': null,
     'latestBatteryMv': null,
   };
@@ -100,13 +101,11 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
     _loadActivityData();
   }
 
-  double get _sleepValue =>
-      ((_dayStats['sleep'] ?? 0.0) as num).toDouble() +
-      ((_dayStats['rest'] ?? 0.0) as num).toDouble();
+  double get _restValue =>
+      ((_dayStats['restFraction'] ?? 0.0) as num).toDouble();
   double get _activeValue =>
-      ((_dayStats['walk'] ?? 0.0) as num).toDouble() +
-      ((_dayStats['run'] ?? 0.0) as num).toDouble();
-  int get _totalSteps => (_dayStats['totalSteps'] as int?) ?? 0;
+      ((_dayStats['activeFraction'] ?? 0.0) as num).toDouble();
+  int get _activityIndex => (_dayStats['activityIndex'] as int?) ?? 0;
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +178,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                     ),
                                   )
                                 : ActivityPieChart(
-                                    sleep: _sleepValue,
+                                    rest: _restValue,
                                     active: _activeValue,
                                   ),
                           ),
@@ -191,20 +190,19 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                 color: AppColors.activityRest,
                                 label: 'Rest',
                                 value:
-                                    '${(_sleepValue * 100).toStringAsFixed(1)}%',
+                                    '${(_restValue * 100).toStringAsFixed(1)}%',
                               ),
                               _LegendItem(
-                                color: AppColors.activityPlay,
+                                color: AppColors.activityActive,
                                 label: 'Active',
                                 value:
                                     '${(_activeValue * 100).toStringAsFixed(1)}%',
                               ),
-                              if (_totalSteps > 0)
-                                _LegendItem(
-                                  color: AppColors.ring,
-                                  label: 'Steps',
-                                  value: '$_totalSteps',
-                                ),
+                              _LegendItem(
+                                color: AppColors.activityIndex,
+                                label: 'Index',
+                                value: '$_activityIndex',
+                              ),
                             ],
                           ),
                         ],

@@ -6,10 +6,10 @@
 #define CONFIG_H
 
 /* ── Firmware version ─────────────────────────────────────────────── */
-#define FW_VERSION_MAJOR  2
-#define FW_VERSION_MINOR  2
+#define FW_VERSION_MAJOR  3
+#define FW_VERSION_MINOR  0
 #define FW_VERSION_PATCH  0
-#define FW_VERSION_STR    "2.2.0"
+#define FW_VERSION_STR    "3.0.0"
 
 /* ── BLE ──────────────────────────────────────────────────────────── */
 #define DEVICE_NAME_PREFIX "PET-"
@@ -61,23 +61,17 @@
 #define IMU_SAMPLE_DIV       (uint8_t)((1000 / IMU_SAMPLE_RATE_HZ) - 1)
 #define IMU_DLPF_MODE        3             /* ~44 Hz bandwidth, 4.9 ms delay */
 
-/* ── Activity classification thresholds (in g) ────────────────────── */
-#define TH_WALK           0.3f
-#define TH_RUN            1.2f
-#define TH_ROLL           0.8f
-/* Wall-time low-motion before "sleeping" posture (was 50 samples @ 25 Hz ≈ 2 s). */
-#define SLEEP_STILL_MS    2000U
+/* ── Activity classification (in g) ────────────────────────────────
+ *
+ * MLP classifier is binary: motion above TH_ACTIVE → ACTIVE, otherwise REST.
+ * No walk/run separation, no step detector — see docs/mlp-spec.md.
+ */
+#define TH_ACTIVE         0.3f
 
 /* MPU6050 cycle-mode effective rate when IMU_LP_WAKE_CTRL=0 (datasheet ~1.25 Hz). */
 #ifndef IMU_CYCLE_SAMPLE_RATE_HZ
 #define IMU_CYCLE_SAMPLE_RATE_HZ  1.25f
 #endif
-
-/* ── Step detection (windowed peak, dynamic threshold) ────────────── */
-#define STEP_WINDOW_SAMPLES   (IMU_SAMPLE_RATE_HZ * 2)    /* 2-second sliding window for stable amplitude */
-#define STEP_MAX_RATE_HZ      6                            /* walk ~3Hz, trot ~5Hz, capped at 6Hz */
-#define STEP_MIN_SAMPLES      (IMU_SAMPLE_RATE_HZ / STEP_MAX_RATE_HZ)  /* debounce: 4 samples @ 25 Hz (160ms) */
-#define STEP_AMP_GATE         0.5f                         /* min peak-to-peak g in window to count steps */
 
 /* ── Temperature sentinel ────────────────────────────────────────── */
 #define IMU_TEMP_ERROR        (-128)         /* returned on I2C read failure */

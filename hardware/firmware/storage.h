@@ -1,7 +1,7 @@
 /*
  * storage.h - Append-only hour log on internal flash
  *
- * Every hour a 14-byte HourRecord is appended to /hours.bin.
+ * Every hour a 15-byte HourRecord (v4 MLP) is appended to /hours.bin.
  * On sync the whole file is batch-read and sent.  On ACK it is deleted.
  */
 

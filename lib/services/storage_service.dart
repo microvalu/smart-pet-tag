@@ -224,10 +224,11 @@ class StorageService {
     return DateTime.parse(results.first['syncEnd'] as String);
   }
 
-  /// Calculates average activity statistics for a date range.
+  /// MLP activity stats over a date range.
   ///
-  /// Returns map with 'sleep', 'rest', 'walk', 'run', 'totalSteps',
-  /// 'avgTemperature', 'latestBatteryMv' keys.
+  /// Returns map with `activeFraction` / `restFraction` (mean over hours),
+  /// `activeSec` / `restSec` (totals), `activityIndex` (mean), and
+  /// `avgTemperature` / `latestBatteryMv`.
   Future<Map<String, dynamic>> getActivityStats(
     int petId,
     DateTime startDate,
@@ -241,44 +242,51 @@ class StorageService {
 
     if (activities.isEmpty) {
       return {
-        'sleep': 0.0,
-        'rest': 0.0,
-        'walk': 0.0,
-        'run': 0.0,
-        'totalSteps': 0,
+        'activeFraction': 0.0,
+        'restFraction': 0.0,
+        'activeSec': 0,
+        'restSec': 0,
+        'totalSec': 0,
+        'activityIndex': 0,
         'avgTemperature': null,
         'latestBatteryMv': null,
       };
     }
 
-    double totalSleep = 0, totalRest = 0, totalWalk = 0, totalRun = 0;
-    int totalSteps = 0;
+    double sumActiveFrac = 0;
+    double sumRestFrac = 0;
+    int totalActive = 0;
+    int totalRest = 0;
+    int totalSec = 0;
+    int sumIndex = 0;
     double tempSum = 0;
     int tempCount = 0;
     int? latestBatteryMv;
 
-    for (final activity in activities) {
-      totalSleep += activity.sleep;
-      totalRest += activity.rest;
-      totalWalk += activity.walk;
-      totalRun += activity.run;
-      totalSteps += activity.steps ?? 0;
-      if (activity.temperature != null) {
-        tempSum += activity.temperature!.toDouble();
+    for (final a in activities) {
+      sumActiveFrac += a.activeFraction;
+      sumRestFrac += a.restFraction;
+      totalActive += a.activeSec;
+      totalRest += a.restSec;
+      totalSec += a.totalSec;
+      sumIndex += a.activityIndex;
+      if (a.temperature != null) {
+        tempSum += a.temperature!.toDouble();
         tempCount++;
       }
-      if (activity.batteryMv != null) {
-        latestBatteryMv = activity.batteryMv;
+      if (a.batteryMv != null) {
+        latestBatteryMv = a.batteryMv;
       }
     }
 
-    final count = activities.length;
+    final n = activities.length;
     return {
-      'sleep': totalSleep / count,
-      'rest': totalRest / count,
-      'walk': totalWalk / count,
-      'run': totalRun / count,
-      'totalSteps': totalSteps,
+      'activeFraction': sumActiveFrac / n,
+      'restFraction': sumRestFrac / n,
+      'activeSec': totalActive,
+      'restSec': totalRest,
+      'totalSec': totalSec,
+      'activityIndex': (sumIndex / n).round(),
       'avgTemperature': tempCount > 0 ? tempSum / tempCount : null,
       'latestBatteryMv': latestBatteryMv,
     };

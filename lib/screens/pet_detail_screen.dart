@@ -203,16 +203,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     return null;
   }
 
-  int _calculateGoalPercentage() {
-    if (_todayActivities.isEmpty) return 0;
-    int activeSeconds = 0;
-    for (final a in _todayActivities) {
-      activeSeconds += a.walkSec + a.runSec;
-    }
-    final activeMinutes = activeSeconds / 60.0;
-    return ((activeMinutes / 120) * 100).clamp(0, 100).round();
-  }
-
   int _sumMinutes(int Function(ActivityHour) selector) {
     if (_todayActivities.isEmpty) return 0;
     int totalSec = 0;
@@ -222,12 +212,18 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     return (totalSec / 60).round();
   }
 
-  int get _totalSteps {
-    int sum = 0;
+  /// Day-level activity index: round(sum(activeSec) * 100 / sum(totalSec)).
+  /// This is the canonical MLP day score; see `docs/mlp-spec.md`.
+  int get _dayActivityIndex {
+    if (_todayActivities.isEmpty) return 0;
+    int activeSec = 0;
+    int totalSec = 0;
     for (final a in _todayActivities) {
-      sum += a.steps ?? 0;
+      activeSec += a.activeSec;
+      totalSec += a.totalSec;
     }
-    return sum;
+    if (totalSec <= 0) return 0;
+    return ((activeSec * 100 + totalSec ~/ 2) ~/ totalSec).clamp(0, 100);
   }
 
   String _formatLastSync() {
@@ -448,11 +444,9 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     // Daily Goal Card
                     const SizedBox(height: 16),
                     DailyGoalCard(
-                      goalPercentage: _calculateGoalPercentage(),
-                      sleepMinutes: _sumMinutes((a) => a.sleepSec + a.restSec),
-                      walkMinutes: _sumMinutes((a) => a.walkSec),
-                      runMinutes: _sumMinutes((a) => a.runSec),
-                      totalSteps: _totalSteps,
+                      activityIndex: _dayActivityIndex,
+                      activeMinutes: _sumMinutes((a) => a.activeSec),
+                      restMinutes: _sumMinutes((a) => a.restSec),
                       petType: _pet.petType,
                     ),
 

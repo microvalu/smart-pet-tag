@@ -5,23 +5,10 @@ unsigned long millisAtSync          = 0;
 uint32_t      lastRecordedHourIndex = 0;
 
 ActivityState activity = {
-    .gravity_avg         = 1.0f,
-    .last_static_x       = 0,
-    .is_sleeping         = false,
-    .sleep_timer_ms      = 0,
-    .ms_sleep            = 0,
-    .ms_walk             = 0,
-    .ms_run              = 0,
-    .ms_total            = 0,
-    .cnt_turns           = 0,
-    .cnt_steps           = 0,
-    .step_buf            = {0},
-    .step_buf_idx        = 0,
-    .step_buf_full       = false,
-    .step_dyn_min        = 0.0f,
-    .step_dyn_max        = 0.0f,
-    .step_above_threshold = false,
-    .step_debounce       = 0
+    .gravity_avg = 1.0f,
+    .ms_active   = 0,
+    .ms_rest     = 0,
+    .ms_total    = 0,
 };
 
 volatile bool         syncRequested  = false;

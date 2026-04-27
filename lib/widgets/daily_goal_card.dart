@@ -2,20 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
 
+/// Daily goal card — MLP edition.
+///
+/// Displays the canonical day-level activity index (0..100) and the two
+/// underlying buckets: minutes ACTIVE and minutes REST. There is intentionally
+/// no "goal", "step", "walk" or "run" surface here; see `docs/mlp-spec.md`.
 class DailyGoalCard extends StatelessWidget {
-  final int goalPercentage;
-  final int sleepMinutes;
-  final int walkMinutes;
-  final int runMinutes;
-  final int? totalSteps;
+  final int activityIndex;
+  final int activeMinutes;
+  final int restMinutes;
   final String? petType;
 
   const DailyGoalCard({
-    required this.goalPercentage,
-    required this.sleepMinutes,
-    required this.walkMinutes,
-    required this.runMinutes,
-    this.totalSteps,
+    required this.activityIndex,
+    required this.activeMinutes,
+    required this.restMinutes,
     this.petType,
     super.key,
   });
@@ -23,10 +24,8 @@ class DailyGoalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meta = getActivityMeta(petType);
-    final sleepM = meta[ActivityFilter.sleep]!;
-    final walkM = meta[ActivityFilter.walk]!;
-    final runM = meta[ActivityFilter.run]!;
-    final stepsM = meta[ActivityFilter.steps]!;
+    final activeM = meta[ActivityFilter.active]!;
+    final restM = meta[ActivityFilter.rest]!;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -41,7 +40,7 @@ class DailyGoalCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Daily Goal',
+                    'Activity Index',
                     style: TextStyle(
                       fontSize: 14,
                       color: AppColors.textSecondary,
@@ -49,11 +48,18 @@ class DailyGoalCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '$goalPercentage%',
+                    '$activityIndex',
                     style: const TextStyle(
                       fontSize: 48,
                       fontWeight: FontWeight.bold,
                       color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const Text(
+                    'out of 100',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
                     ),
                   ),
                 ],
@@ -62,13 +68,13 @@ class DailyGoalCard extends StatelessWidget {
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(
-                  color: AppColors.ring.withValues(alpha: 0.1),
+                  color: AppColors.activityIndex.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.ring, width: 2),
+                  border: Border.all(color: AppColors.activityIndex, width: 2),
                 ),
                 child: const Icon(
                   Icons.show_chart,
-                  color: AppColors.ring,
+                  color: AppColors.activityIndex,
                   size: 28,
                 ),
               ),
@@ -83,38 +89,30 @@ class DailyGoalCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _ActivityItem(
-                icon: stepsM.icon,
-                iconColor: stepsM.color,
-                label: stepsM.label,
-                value: totalSteps != null
-                    ? (totalSteps! >= 1000
-                          ? '${(totalSteps! / 1000).toStringAsFixed(1)}k'
-                          : '$totalSteps')
-                    : '—',
+                icon: activeM.icon,
+                iconColor: activeM.color,
+                label: activeM.label,
+                value: _formatMinutes(activeMinutes),
               ),
               _ActivityItem(
-                icon: walkM.icon,
-                iconColor: walkM.color,
-                label: walkM.label,
-                value: '${walkMinutes}m',
-              ),
-              _ActivityItem(
-                icon: runM.icon,
-                iconColor: runM.color,
-                label: runM.label,
-                value: '${runMinutes}m',
-              ),
-              _ActivityItem(
-                icon: sleepM.icon,
-                iconColor: sleepM.color,
-                label: sleepM.label,
-                value: '${sleepMinutes}m',
+                icon: restM.icon,
+                iconColor: restM.color,
+                label: restM.label,
+                value: _formatMinutes(restMinutes),
               ),
             ],
           ),
         ],
       ),
     );
+  }
+
+  static String _formatMinutes(int minutes) {
+    if (minutes < 60) return '${minutes}m';
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (m == 0) return '${h}h';
+    return '${h}h ${m}m';
   }
 }
 
