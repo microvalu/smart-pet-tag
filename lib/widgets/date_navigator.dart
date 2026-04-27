@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 
 /// Date navigation bar with previous/next day buttons.
@@ -65,15 +66,18 @@ class DateNavigator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: UiConfig.paddingCompact,
+        vertical: UiConfig.paddingSmall + UiConfig.paddingMicro,
+      ),
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(UiConfig.radiusXLarge),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+            color: Colors.black.withValues(alpha: UiShadow.cardAlpha),
+            blurRadius: UiShadow.cardBlurRadius,
+            offset: UiShadow.cardOffset,
           ),
         ],
       ),
@@ -98,8 +102,7 @@ class DateNavigator extends StatelessWidget {
                   ? 'Today, ${DateFormat('MMM d').format(selectedDate)}'
                   : DateFormat('EEE, MMM d').format(selectedDate),
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 15,
+              style: AppTextStyles.bodyMedium.copyWith(
                 fontWeight: FontWeight.w600,
                 color: AppColors.textPrimary,
               ),

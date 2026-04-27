@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/widgets/status_badge.dart';
@@ -28,12 +29,12 @@ class PetListCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: UiInsets.cardCompact,
         decoration: AppDecorations.card,
         child: Row(
           children: [
             _buildPetPhoto(),
-            const SizedBox(width: 16),
+            const SizedBox(width: UiConfig.paddingMedium),
 
             // Pet info
             Expanded(
@@ -44,11 +45,7 @@ class PetListCard extends StatelessWidget {
                     children: [
                       Text(
                         pet.petName,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
+                        style: AppTextStyles.appBarTitle,
                       ),
                       const SizedBox(width: 6),
                       Container(
@@ -63,18 +60,15 @@ class PetListCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: UiConfig.paddingXSmall),
                   Text(
                     _formatLastSync(),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                    ),
+                    style: AppTextStyles.bodyMedium,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: UiConfig.paddingSmall),
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
+                    spacing: UiConfig.paddingSmall,
+                    runSpacing: UiConfig.paddingXSmall,
                     children: [
                       const StatusBadge(type: StatusBadgeType.onTrack),
                       if (needsSync)
@@ -89,7 +83,7 @@ class PetListCard extends StatelessWidget {
             const Icon(
               Icons.chevron_right,
               color: AppColors.textMuted,
-              size: 24,
+              size: UiConfig.iconLarge,
             ),
           ],
         ),
@@ -103,10 +97,10 @@ class PetListCard extends StatelessWidget {
       height: 80,
       decoration: BoxDecoration(
         color: AppColors.primaryLight,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(UiConfig.radiusLarge),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(UiConfig.radiusLarge),
         child: pet.imagePath != null && File(pet.imagePath!).existsSync()
             ? Image.file(
                 File(pet.imagePath!),
@@ -117,11 +111,7 @@ class PetListCard extends StatelessWidget {
             : Center(
                 child: Text(
                   pet.petName.isNotEmpty ? pet.petName[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
-                  ),
+                  style: AppTextStyles.metric.copyWith(color: AppColors.primary),
                 ),
               ),
       ),
@@ -162,9 +152,9 @@ class AddTagButton extends StatelessWidget {
     return GestureDetector(
       onTap: isScanning ? null : onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.symmetric(vertical: UiConfig.paddingMedium),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(UiConfig.radiusLarge),
           border: Border.all(
             color: AppColors.textMuted.withValues(alpha: 0.5),
             width: 1.5,
@@ -184,12 +174,15 @@ class AddTagButton extends StatelessWidget {
                 ),
               )
             else
-              const Icon(Icons.add, color: AppColors.textMuted, size: 20),
+              const Icon(
+                Icons.add,
+                color: AppColors.textMuted,
+                size: UiConfig.iconMedium,
+              ),
             const SizedBox(width: 8),
             Text(
               isScanning ? 'Scanning...' : 'Add another tag',
-              style: const TextStyle(
-                fontSize: 15,
+              style: AppTextStyles.bodyMedium.copyWith(
                 color: AppColors.textMuted,
                 fontWeight: FontWeight.w500,
               ),

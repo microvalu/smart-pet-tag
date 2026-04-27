@@ -1,11 +1,16 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 
-/// A circular profile photo with a colored ring border.
+/// Circular pet avatar that doubles as the daily **Motion Index** ring.
 ///
-/// Used in the pet detail screen to display the pet's photo
-/// with an accent ring around it.
+/// When [progress] is null, the widget renders a solid coloured border
+/// (legacy behaviour, used elsewhere in the app). When [progress] is
+/// supplied (0..1), the border becomes a two-tone arc — a faint track
+/// for the unfilled portion and [progressColor] for the filled portion —
+/// so identity, score visualisation, and score number can all live in a
+/// single hero element.
 class ProfilePhotoRing extends StatelessWidget {
   final String? imagePath;
   final String fallbackText;
@@ -13,7 +18,12 @@ class ProfilePhotoRing extends StatelessWidget {
   final Color ringColor;
   final double ringWidth;
   final VoidCallback? onEditTap;
-  final int? batteryPercentage;
+
+  /// Optional 0..1 fraction. Drawing an arc instead of a solid ring.
+  final double? progress;
+
+  /// Colour of the filled arc when [progress] is provided.
+  final Color progressColor;
 
   const ProfilePhotoRing({
     required this.fallbackText,
@@ -23,79 +33,80 @@ class ProfilePhotoRing extends StatelessWidget {
     this.ringColor = AppColors.ring,
     this.ringWidth = 4,
     this.onEditTap,
-    this.batteryPercentage,
+    this.progress,
+    this.progressColor = AppColors.activityIndex,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        // Ring border
-        Container(
-          width: size + ringWidth * 2,
-          height: size + ringWidth * 2,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: ringColor, width: ringWidth),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(ringWidth),
-            child: ClipOval(child: _buildImage()),
-          ),
-        ),
+    final outer = size + ringWidth * 2;
 
-        // Edit button (bottom right)
-        if (onEditTap != null)
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: GestureDetector(
-              onTap: onEditTap,
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.1),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+    return SizedBox(
+      width: outer,
+      height: outer,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (progress != null)
+            SizedBox.expand(
+              child: CustomPaint(
+                painter: _RingProgressPainter(
+                  progress: progress!.clamp(0.0, 1.0),
+                  trackColor: AppColors.divider,
+                  fillColor: progressColor,
+                  strokeWidth: ringWidth,
                 ),
-                child: const Icon(Icons.edit, color: Colors.white, size: 18),
+              ),
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: ringColor, width: ringWidth),
               ),
             ),
+
+          Padding(
+            padding: EdgeInsets.all(ringWidth + 2),
+            child: ClipOval(child: _buildImage()),
           ),
 
-        // Battery indicator (top right)
-        if (batteryPercentage != null)
-          Positioned(
-            right: -8,
-            top: 8,
-            child: _BatteryIndicator(percentage: batteryPercentage!),
-          ),
-      ],
+          if (onEditTap != null)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: GestureDetector(
+                onTap: onEditTap,
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.background, width: 2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.1),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(Icons.edit, color: Colors.white, size: 16),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
   Widget _buildImage() {
     if (imagePath != null && File(imagePath!).existsSync()) {
-      return Image.file(
-        File(imagePath!),
-        fit: BoxFit.cover,
-        width: size,
-        height: size,
-      );
+      return Image.file(File(imagePath!), fit: BoxFit.cover);
     }
 
     return Container(
-      width: size,
-      height: size,
       color: AppColors.primaryLight,
       child: Center(
         child: Text(
@@ -111,53 +122,53 @@ class ProfilePhotoRing extends StatelessWidget {
   }
 }
 
-class _BatteryIndicator extends StatelessWidget {
-  final int percentage;
+class _RingProgressPainter extends CustomPainter {
+  final double progress;
+  final Color trackColor;
+  final Color fillColor;
+  final double strokeWidth;
 
-  const _BatteryIndicator({required this.percentage});
+  _RingProgressPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.fillColor,
+    required this.strokeWidth,
+  });
 
   @override
-  Widget build(BuildContext context) {
-    final color = percentage > 20 ? AppColors.success : AppColors.error;
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final center = rect.center;
+    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            percentage > 80
-                ? Icons.battery_full
-                : percentage > 50
-                ? Icons.battery_5_bar
-                : percentage > 20
-                ? Icons.battery_3_bar
-                : Icons.battery_alert,
-            size: 14,
-            color: color,
-          ),
-          const SizedBox(width: 2),
-          Text(
-            '$percentage%',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
-      ),
+    final track = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(center, radius, track);
+
+    if (progress <= 0) return;
+
+    final fill = Paint()
+      ..color = fillColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      2 * math.pi * progress,
+      false,
+      fill,
     );
   }
+
+  @override
+  bool shouldRepaint(covariant _RingProgressPainter old) =>
+      old.progress != progress ||
+      old.fillColor != fillColor ||
+      old.trackColor != trackColor ||
+      old.strokeWidth != strokeWidth;
 }

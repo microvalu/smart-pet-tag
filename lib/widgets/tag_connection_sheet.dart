@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 
@@ -135,9 +136,11 @@ class _TagConnectionSheetState extends State<TagConnectionSheet>
       margin: const EdgeInsets.only(top: 80),
       decoration: const BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(UiConfig.radiusXLarge),
+        ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      padding: UiInsets.sheetBody,
       child: SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -148,11 +151,11 @@ class _TagConnectionSheetState extends State<TagConnectionSheet>
                 height: 4,
                 decoration: BoxDecoration(
                   color: AppColors.divider,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(UiConfig.radiusHandle),
                 ),
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: UiConfig.paddingXLarge),
             ScaleTransition(
               scale: _state == _ConnState.scanning
                   ? _pulse
@@ -183,24 +186,24 @@ class _TagConnectionSheetState extends State<TagConnectionSheet>
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(
+              height: UiConfig.paddingLarge - UiConfig.paddingXSmall,
+            ),
             Text(
               _statusText,
-              style: const TextStyle(
-                fontSize: 16,
+              style: AppTextStyles.bodyLarge.copyWith(
                 fontWeight: FontWeight.w500,
-                color: AppColors.textPrimary,
               ),
               textAlign: TextAlign.center,
             ),
             if (_state == _ConnState.scanning) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: UiConfig.paddingSmall),
               const Text(
                 'Keep your phone near the tag',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                style: AppTextStyles.bodyMedium,
               ),
             ],
-            const SizedBox(height: 24),
+            const SizedBox(height: UiConfig.paddingLarge),
             if (_state == _ConnState.failed)
               SizedBox(
                 width: double.infinity,

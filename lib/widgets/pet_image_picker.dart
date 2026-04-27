@@ -1,7 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
+import 'package:image_picker/image_picker.dart';
 
 /// Shows a bottom sheet with options to pick an image from gallery or camera.
 /// Calls [onImagePicked] with the selected [XFile] when user chooses.
@@ -91,15 +92,13 @@ class PetImagePicker extends StatelessWidget {
                 ? (fallbackLetter.isNotEmpty && fallbackLetter != '?'
                       ? Text(
                           fallbackLetter,
-                          style: const TextStyle(
-                            fontSize: 36,
-                            fontWeight: FontWeight.bold,
+                          style: AppTextStyles.metric.copyWith(
                             color: AppColors.primary,
                           ),
                         )
                       : const Icon(
                           Icons.add_a_photo,
-                          size: 40,
+                          size: UiConfig.iconXLarge,
                           color: AppColors.primary,
                         ))
                 : null,
@@ -108,14 +107,14 @@ class PetImagePicker extends StatelessWidget {
             right: 0,
             bottom: 0,
             child: Container(
-              padding: const EdgeInsets.all(6),
+              padding: const EdgeInsets.all(UiConfig.paddingSlim),
               decoration: const BoxDecoration(
                 color: AppColors.primary,
                 shape: BoxShape.circle,
               ),
               child: const Icon(
                 Icons.camera_alt,
-                size: 16,
+                size: UiConfig.iconSmall,
                 color: Colors.white,
               ),
             ),

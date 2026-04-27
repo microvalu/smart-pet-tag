@@ -13,7 +13,7 @@ abstract final class ActivityConfig {
 /// Activity display labels for the MLP binary classifier.
 ///
 /// The tag emits exactly two motion states — `Active` and `Rest` — plus a
-/// scalar `Activity Index` (0..100). There is no walk, run, step, sleep,
+/// scalar `Motion Index` (0..100). There is no walk, run, step, sleep,
 /// pottering, or play surface in the user-facing app. See `docs/mlp-spec.md`.
 abstract final class ActivityLabels {
   /// Low-motion wall time (binary classifier output).
@@ -23,5 +23,5 @@ abstract final class ActivityLabels {
   static const String active = 'Active';
 
   /// Hero scalar score, 0..100.
-  static const String activityIndex = 'Activity Index';
+  static const String activityIndex = 'Motion Index';
 }

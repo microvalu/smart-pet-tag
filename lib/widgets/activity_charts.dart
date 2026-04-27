@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 
@@ -59,22 +60,14 @@ class ActivityPieChart extends StatelessWidget {
             title: rest > 0.05 ? '${(rest * 100).toStringAsFixed(0)}%' : '',
             color: AppColors.activityRest,
             radius: 50,
-            titleStyle: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
+            titleStyle: AppTextStyles.chipLabel.copyWith(color: Colors.white),
           ),
           PieChartSectionData(
             value: active * 100,
             title: active > 0.05 ? '${(active * 100).toStringAsFixed(0)}%' : '',
             color: AppColors.activityActive,
             radius: 50,
-            titleStyle: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
+            titleStyle: AppTextStyles.chipLabel.copyWith(color: Colors.white),
           ),
         ],
         sectionsSpace: 2,
@@ -104,7 +97,7 @@ class ActivityLegend extends StatelessWidget {
 
   Widget _buildLegendItem(String label, double value, Color color) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: UiConfig.paddingSlim),
       child: Row(
         children: [
           Container(
@@ -112,21 +105,16 @@ class ActivityLegend extends StatelessWidget {
             height: 14,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: UiConfig.paddingCompact),
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 14,
-              ),
+              style: AppTextStyles.bodyLarge,
             ),
           ),
           Text(
             '${(value * 100).toStringAsFixed(1)}%',
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 14,
+            style: AppTextStyles.bodyMedium.copyWith(
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -136,7 +124,7 @@ class ActivityLegend extends StatelessWidget {
   }
 }
 
-/// Per-hour bar chart of the activity index (0..100).
+/// Per-hour bar chart of the Motion Index (0..100).
 class HourlyBarChart extends StatelessWidget {
   final List<ActivityHour> activities;
 
@@ -207,10 +195,7 @@ class HourlyBarChart extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         child: Text(
                           text,
-                          style: const TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: 10,
-                          ),
+                          style: AppTextStyles.axisLabel,
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -228,10 +213,7 @@ class HourlyBarChart extends StatelessWidget {
               getTitlesWidget: (value, meta) {
                 return Text(
                   '${value.toInt()}',
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 10,
-                  ),
+                  style: AppTextStyles.axisLabel,
                 );
               },
             ),
@@ -280,20 +262,16 @@ class ActivitySummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: UiInsets.card,
       decoration: AppDecorations.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-            ),
+            style: AppTextStyles.activityValue,
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: UiConfig.paddingLarge),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
@@ -311,7 +289,7 @@ class ActivitySummaryCard extends StatelessWidget {
               ),
               if (activityIndex != null)
                 _buildStatItem(
-                  'Index',
+                  'Motion',
                   activityIndex!.toDouble(),
                   AppColors.activityIndex,
                   Icons.show_chart,
@@ -334,25 +312,24 @@ class ActivitySummaryCard extends StatelessWidget {
     return Column(
       children: [
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: UiInsets.cardCompact,
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.1),
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, color: color, size: 24),
+          child: Icon(icon, color: color, size: UiConfig.iconLarge),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: UiConfig.paddingSmall),
         Text(
           isIndex ? '${value.toInt()}' : '${(value * 100).toStringAsFixed(0)}%',
-          style: TextStyle(
-            fontSize: 16,
+          style: AppTextStyles.bodyLarge.copyWith(
             fontWeight: FontWeight.bold,
             color: color,
           ),
         ),
         Text(
           label,
-          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          style: AppTextStyles.activityLabel,
         ),
       ],
     );

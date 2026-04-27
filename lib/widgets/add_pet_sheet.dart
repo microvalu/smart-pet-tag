@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
@@ -133,8 +134,14 @@ class _AddPetSheetState extends State<AddPetSheet> {
       }
 
       if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
+        final mediaQuery = MediaQuery.of(context);
         Navigator.pop(context, savedPet);
-        AppSnackBars.showSuccess(context, '${savedPet.petName} added!');
+        AppSnackBars.showSuccessWithMessenger(
+          messenger,
+          mediaQuery,
+          '${savedPet.petName} added!',
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -148,17 +155,19 @@ class _AddPetSheetState extends State<AddPetSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(top: 48),
+      margin: const EdgeInsets.only(top: UiConfig.paddingLarge * 2),
       decoration: const BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(UiConfig.radiusXLarge),
+        ),
       ),
       child: SingleChildScrollView(
         padding: EdgeInsets.only(
-          left: 24,
-          right: 24,
-          top: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+          left: UiConfig.paddingLarge,
+          right: UiConfig.paddingLarge,
+          top: UiConfig.paddingMedium,
+          bottom: MediaQuery.of(context).viewInsets.bottom + UiConfig.paddingLarge,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -170,32 +179,32 @@ class _AddPetSheetState extends State<AddPetSheet> {
                 height: 4,
                 decoration: BoxDecoration(
                   color: AppColors.divider,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(UiConfig.radiusHandle),
                 ),
               ),
             ),
-            const SizedBox(height: 24),
-            const Text(
+            const SizedBox(height: UiConfig.paddingLarge),
+            Text(
               'Set up your pet',
-              style: TextStyle(
-                fontSize: 22,
+              style: AppTextStyles.heading3.copyWith(
                 fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: UiConfig.paddingSmall),
             Text(
               'Tag: ${widget.tagName}',
-              style: const TextStyle(fontSize: 14, color: AppColors.textMuted),
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textMuted,
+              ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: UiConfig.paddingLarge),
             Center(
               child: PetImagePicker(
                 onImagePicked: (x) => setState(() => _selectedImage = x),
                 selectedImage: _selectedImage,
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: UiConfig.paddingLarge),
             KeyedSubtree(
               key: _nameFieldKey,
               child: Column(
@@ -203,13 +212,9 @@ class _AddPetSheetState extends State<AddPetSheet> {
                 children: [
                   const Text(
                     'Name',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textSecondary,
-                    ),
+                    style: AppTextStyles.fieldLabel,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: UiConfig.paddingSmall),
                   TextField(
                     controller: _nameController,
                     focusNode: _nameFocusNode,
@@ -218,43 +223,41 @@ class _AddPetSheetState extends State<AddPetSheet> {
                       filled: true,
                       fillColor: AppColors.surface,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
                         borderSide: BorderSide.none,
                       ),
                       enabledBorder: _nameError
                           ? OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
                               borderSide: const BorderSide(
                                 color: AppColors.error,
                               ),
                             )
                           : OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
                               borderSide: BorderSide.none,
                             ),
                     ),
                   ),
                   if (_nameError)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 4),
+                    Padding(
+                      padding: const EdgeInsets.only(top: UiConfig.paddingXSmall),
                       child: Text(
                         'Please enter a pet name',
-                        style: TextStyle(color: AppColors.error, fontSize: 12),
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.error,
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: UiConfig.paddingMedium),
             const Text(
               'Pet type',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
-              ),
+              style: AppTextStyles.fieldLabel,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: UiConfig.paddingSmall),
             Row(
               children: [
                 Expanded(
@@ -265,7 +268,7 @@ class _AddPetSheetState extends State<AddPetSheet> {
                     onTap: () => setState(() => _petType = 'dog'),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: UiConfig.paddingCompact),
                 Expanded(
                   child: PetTypeChip(
                     label: 'Cat',
@@ -276,16 +279,12 @@ class _AddPetSheetState extends State<AddPetSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: UiConfig.paddingMedium),
             const Text(
               'Sex',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
-              ),
+              style: AppTextStyles.fieldLabel,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: UiConfig.paddingSmall),
             Row(
               children: [
                 Expanded(
@@ -296,7 +295,7 @@ class _AddPetSheetState extends State<AddPetSheet> {
                     onTap: () => setState(() => _sex = 'male'),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: UiConfig.paddingCompact),
                 Expanded(
                   child: PetTypeChip(
                     label: 'Female',
@@ -307,7 +306,7 @@ class _AddPetSheetState extends State<AddPetSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: UiConfig.paddingMedium),
             KeyedSubtree(
               key: _ageFieldKey,
               child: Column(
@@ -315,18 +314,14 @@ class _AddPetSheetState extends State<AddPetSheet> {
                 children: [
                   const Text(
                     'Age (years)',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textSecondary,
-                    ),
+                    style: AppTextStyles.fieldLabel,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: UiConfig.paddingXSmall),
                   const Text(
                     'How old is your pet?',
-                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                    style: AppTextStyles.bodySmall,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: UiConfig.paddingSmall),
                   TextField(
                     controller: _ageController,
                     focusNode: _ageFocusNode,
@@ -340,34 +335,36 @@ class _AddPetSheetState extends State<AddPetSheet> {
                       filled: true,
                       fillColor: AppColors.surface,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
                         borderSide: BorderSide.none,
                       ),
                       enabledBorder: _ageError
                           ? OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
                               borderSide: const BorderSide(
                                 color: AppColors.error,
                               ),
                             )
                           : OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
                               borderSide: BorderSide.none,
                             ),
                     ),
                   ),
                   if (_ageError)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 4),
+                    Padding(
+                      padding: const EdgeInsets.only(top: UiConfig.paddingXSmall),
                       child: Text(
                         'Please enter a valid age',
-                        style: TextStyle(color: AppColors.error, fontSize: 12),
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.error,
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: UiConfig.paddingLarge),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
@@ -375,9 +372,11 @@ class _AddPetSheetState extends State<AddPetSheet> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: UiConfig.paddingButtonVertical,
+                  ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
                   ),
                 ),
                 child: _isSaving

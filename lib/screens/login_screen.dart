@@ -71,13 +71,13 @@ class _LoginScreenState extends State<LoginScreen> {
           height: 100,
           decoration: BoxDecoration(
             color: AppColors.primaryLight,
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(UiConfig.radiusHero),
           ),
           child: const Icon(Icons.pets, size: 52, color: AppColors.primaryDark),
         ),
         const SizedBox(height: UiConfig.paddingLarge),
         const Text(AppInfo.name, style: AppTextStyles.heading1),
-        const SizedBox(height: 8),
+        const SizedBox(height: UiConfig.paddingSmall),
         const Text(AppInfo.tagline, style: AppTextStyles.bodyMedium),
       ],
     );
@@ -112,8 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
               ),
-              textStyle: const TextStyle(
-                fontSize: 16,
+              textStyle: AppTextStyles.bodyLarge.copyWith(
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -123,7 +122,7 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(height: UiConfig.paddingMedium),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(12),
+            padding: UiInsets.cardCompact,
             decoration: BoxDecoration(
               color: AppColors.error.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(UiConfig.radiusSmall),
@@ -135,7 +134,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   size: 18,
                   color: AppColors.error,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: UiConfig.paddingSmall),
                 Expanded(
                   child: Text(
                     _error!,

@@ -4,7 +4,7 @@ import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 
-/// MLP filters — binary motion split + the per-hour activity index.
+/// MLP filters — binary motion split + the per-hour Motion Index.
 enum ActivityFilter { active, rest, score }
 
 typedef ActivityMeta = ({String label, IconData icon, Color color});
@@ -22,7 +22,7 @@ Map<ActivityFilter, ActivityMeta> getActivityMeta(String? petType) {
       color: AppColors.activityRest,
     ),
     ActivityFilter.score: (
-      label: 'Index',
+      label: 'Motion',
       icon: Icons.show_chart,
       color: AppColors.activityIndex,
     ),
@@ -58,12 +58,14 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
 
     return Container(
       decoration: AppDecorations.card,
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
+      padding: UiInsets.rhythmHeader,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           _buildFilterRow(meta),
-          const SizedBox(height: 10),
+          const SizedBox(
+            height: UiConfig.paddingSmall + UiConfig.paddingMicro,
+          ),
           SizedBox(height: widget.height - 56, child: _buildBarChart(meta)),
         ],
       ),
@@ -81,14 +83,14 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
           onTap: () => setState(() => _selected = a),
           child: AnimatedContainer(
             duration: UiConfig.animationFast,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            margin: const EdgeInsets.symmetric(horizontal: UiConfig.paddingMicro),
+            padding: UiInsets.badge,
             decoration: AppDecorations.chip(color: m.color, active: active),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(m.icon, size: 14, color: color),
-                const SizedBox(width: 4),
+                const SizedBox(width: UiConfig.paddingXSmall),
                 Text(
                   m.label,
                   style: AppTextStyles.chipLabel.copyWith(color: color),
@@ -234,29 +236,26 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
 
   Widget _buildEmptyState() {
     return Container(
-      height: widget.height,
+      padding: const EdgeInsets.symmetric(
+        horizontal: UiConfig.paddingMedium,
+        vertical: UiConfig.paddingButtonVertical,
+      ),
       decoration: AppDecorations.card,
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.bar_chart_rounded,
-              size: 40,
-              color: AppColors.textMuted.withValues(alpha: 0.5),
+      child: Row(
+        children: [
+          Icon(
+            Icons.bar_chart_rounded,
+            size: 22,
+            color: AppColors.textMuted.withValues(alpha: 0.7),
+          ),
+          const SizedBox(width: UiConfig.paddingSmall + UiConfig.paddingMicro),
+          const Expanded(
+            child: Text(
+              'No activity yet — sync your tag to populate this chart.',
+              style: AppTextStyles.bodyMedium,
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'No activity data yet',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 14),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Sync your tag to see activity',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

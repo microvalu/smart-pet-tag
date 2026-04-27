@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 
 /// Badge type for different status indicators.
@@ -17,21 +18,20 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: UiInsets.badge,
       decoration: BoxDecoration(
         color: _backgroundColor,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(UiConfig.radiusXLarge),
         border: Border.all(color: _borderColor, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(_icon, size: 14, color: _textColor),
-          const SizedBox(width: 4),
+          const SizedBox(width: UiConfig.paddingXSmall),
           Text(
             customText ?? _defaultText,
-            style: TextStyle(
-              fontSize: 12,
+            style: AppTextStyles.bodySmall.copyWith(
               fontWeight: FontWeight.w500,
               color: _textColor,
             ),
@@ -119,10 +119,10 @@ class BatteryBadge extends StatelessWidget {
     final color = pct > 20 ? AppColors.success : AppColors.error;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: UiInsets.badge,
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(UiConfig.radiusXLarge),
         border: Border.all(color: color.withValues(alpha: 0.3), width: 1),
       ),
       child: Row(
@@ -139,14 +139,10 @@ class BatteryBadge extends StatelessWidget {
             size: 16,
             color: color,
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: UiConfig.paddingXSmall),
           Text(
             '$pct%',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
+            style: AppTextStyles.chipLabel.copyWith(color: color),
           ),
         ],
       ),

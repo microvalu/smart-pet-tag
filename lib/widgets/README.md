@@ -15,7 +15,7 @@ Walk / run / steps / sleep are intentionally absent.
 - `HourlyBarChart` - Bar chart for hourly breakdown
   - One bar per hour, height = activityIndex (0..100)
 - `ActivitySummaryCard` - Summary card with icons
-  - Active minutes, Rest minutes, Activity Index
+  - Active minutes, Rest minutes, Motion Index
 - `ActivityLegend` - Legend for the two pie slices
 
 **Usage:**
@@ -30,7 +30,7 @@ ActivityPieChart(
 **Colors:**
 - Active: Amber (#F59E0B)
 - Rest:   Indigo (#6366F1)
-- Activity Index hero: Emerald (#10B981)
+- Motion Index hero: Emerald (#10B981)
 
 See `docs/mlp-spec.md` for the canonical model.
 

@@ -331,7 +331,7 @@ class _PetsListScreenState extends State<PetsListScreen>
                               )
                             : null,
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: UiConfig.paddingCompact),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -469,7 +469,9 @@ class _PetsListScreenState extends State<PetsListScreen>
 
   Widget _buildEmptyState() {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 48),
+      padding: const EdgeInsets.symmetric(
+        vertical: UiConfig.paddingLarge * 2,
+      ),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

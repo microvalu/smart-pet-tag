@@ -316,7 +316,10 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
     final connected = _isConnected;
     final color = connected ? AppColors.success : AppColors.textMuted;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: UiConfig.paddingMedium,
+        vertical: UiConfig.paddingSlim,
+      ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(UiConfig.radiusXLarge),
@@ -331,11 +334,10 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
             size: 14,
             color: color,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: UiConfig.paddingSlim),
           Text(
             connected ? 'Connected' : 'Searching…',
-            style: TextStyle(
-              fontSize: 13,
+            style: AppTextStyles.bodyMedium.copyWith(
               fontWeight: FontWeight.w500,
               color: color,
             ),
@@ -381,8 +383,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
         child: Center(
           child: Text(
             _progress.recordsSynced > 0 ? '${_progress.recordsSynced}' : '…',
-            style: TextStyle(
-              fontSize: 20,
+            style: AppTextStyles.heading3.copyWith(
               fontWeight: FontWeight.bold,
               color: _progress.recordsSynced > 0
                   ? AppColors.textPrimary
@@ -410,16 +411,14 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
             40,
             done ? AppColors.success : AppColors.primary,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: UiConfig.paddingMedium),
           Text(
             done ? 'Done' : 'Recording…',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
+            style: AppTextStyles.activityValue.copyWith(
               color: done ? AppColors.success : AppColors.primary,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: UiConfig.paddingMicro),
           Text(
             done
                 ? _summary(count, mins)
@@ -442,16 +441,14 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
           36,
           AppColors.error,
         ),
-        const SizedBox(height: 16),
-        const Text(
+        const SizedBox(height: UiConfig.paddingMedium),
+        Text(
           'Sync failed',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
+          style: AppTextStyles.activityValue.copyWith(
             color: AppColors.error,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: UiConfig.paddingXSmall),
         Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: UiConfig.paddingLarge,
@@ -492,14 +489,18 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
         onPressed: onTap,
         style: TextButton.styleFrom(
           foregroundColor: color,
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(
+            vertical: UiConfig.paddingButtonVertical,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
           ),
         ),
         child: Text(
           label,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          style: AppTextStyles.bodyLarge.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );

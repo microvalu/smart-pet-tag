@@ -116,7 +116,7 @@ class _SplashScreen extends StatelessWidget {
               height: 88,
               decoration: BoxDecoration(
                 color: AppColors.primaryLight,
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(UiConfig.radiusXXLarge),
               ),
               child: const Icon(
                 Icons.pets,
@@ -124,9 +124,9 @@ class _SplashScreen extends StatelessWidget {
                 color: AppColors.primaryDark,
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: UiConfig.paddingLarge),
             const Text(AppInfo.name, style: AppTextStyles.heading2),
-            const SizedBox(height: 24),
+            const SizedBox(height: UiConfig.paddingLarge),
             const SizedBox(
               width: 28,
               height: 28,
@@ -151,7 +151,7 @@ class _ErrorScreen extends StatelessWidget {
       body: SafeArea(
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: UiInsets.card,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -160,33 +160,28 @@ class _ErrorScreen extends StatelessWidget {
                   size: 64,
                   color: AppColors.error,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: UiConfig.paddingLarge),
                 const Text(
                   'Initialization Error',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
+                  style: AppTextStyles.heading2,
                 ),
-                const SizedBox(height: 12),
-                const Text(
+                const SizedBox(height: UiConfig.paddingCompact),
+                Text(
                   'Failed to initialize the app. Please try restarting the app.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
+                  style: AppTextStyles.bodyLarge.copyWith(
                     color: AppColors.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: UiConfig.paddingXLarge),
                 ElevatedButton(
                   onPressed: () => exit(0),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 32,
-                      vertical: 16,
+                      horizontal: UiConfig.paddingXLarge,
+                      vertical: UiConfig.paddingMedium,
                     ),
                   ),
                   child: const Text('Restart App'),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 
 /// Selectable chip for pet type (dog/cat) or sex (male/female).
@@ -21,10 +22,10 @@ class PetTypeChip extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(vertical: UiConfig.paddingCompact),
         decoration: BoxDecoration(
           color: isSelected ? AppColors.primaryLight : AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
           border: Border.all(
             color: isSelected ? AppColors.primary : Colors.transparent,
             width: 2,

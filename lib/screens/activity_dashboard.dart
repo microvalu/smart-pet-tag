@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
@@ -134,7 +135,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
               onRefresh: _loadActivityData,
               color: AppColors.primary,
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
+                padding: UiInsets.card,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -147,7 +148,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
 
                     // Activity Pie Chart Card
                     Container(
-                      padding: const EdgeInsets.all(24),
+                      padding: UiInsets.card,
                       decoration: AppDecorations.card,
                       child: Column(
                         children: [
@@ -167,12 +168,12 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                           ),
                                         ),
                                         const SizedBox(height: 12),
-                                        const Text(
+                                        Text(
                                           'No data for this date',
-                                          style: TextStyle(
-                                            color: AppColors.textMuted,
-                                            fontSize: 14,
-                                          ),
+                                          style: AppTextStyles.bodyMedium
+                                              .copyWith(
+                                                color: AppColors.textMuted,
+                                              ),
                                         ),
                                       ],
                                     ),
@@ -200,7 +201,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                               ),
                               _LegendItem(
                                 color: AppColors.activityIndex,
-                                label: 'Index',
+                                label: 'Motion',
                                 value: '$_activityIndex',
                               ),
                             ],
@@ -213,17 +214,15 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
 
                     // Hourly Breakdown - Area Chart
                     Container(
-                      padding: const EdgeInsets.all(24),
+                      padding: UiInsets.card,
                       decoration: AppDecorations.card,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Hourly Breakdown',
-                            style: TextStyle(
-                              fontSize: 18,
+                            style: AppTextStyles.appBarTitle.copyWith(
                               fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 24),
@@ -243,12 +242,12 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                           ),
                                         ),
                                         const SizedBox(height: 8),
-                                        const Text(
+                                        Text(
                                           'No hourly data available',
-                                          style: TextStyle(
-                                            color: AppColors.textMuted,
-                                            fontSize: 14,
-                                          ),
+                                          style: AppTextStyles.bodyMedium
+                                              .copyWith(
+                                                color: AppColors.textMuted,
+                                              ),
                                         ),
                                       ],
                                     ),
@@ -295,17 +294,12 @@ class _LegendItem extends StatelessWidget {
           children: [
             Text(
               label,
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
+              style: AppTextStyles.activityLabel,
             ),
             Text(
               value,
-              style: const TextStyle(
-                fontSize: 14,
+              style: AppTextStyles.bodyLarge.copyWith(
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
               ),
             ),
           ],
