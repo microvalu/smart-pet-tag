@@ -469,9 +469,7 @@ class _PetsListScreenState extends State<PetsListScreen>
 
   Widget _buildEmptyState() {
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        vertical: UiConfig.paddingLarge * 2,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: UiConfig.paddingLarge * 2),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

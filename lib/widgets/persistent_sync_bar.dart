@@ -73,7 +73,9 @@ class PersistentSyncBar extends StatelessWidget {
           foregroundColor: AppColors.textSecondary,
           side: const BorderSide(color: AppColors.divider, width: 1.2),
           backgroundColor: AppColors.card,
-          padding: const EdgeInsets.symmetric(vertical: UiConfig.paddingCompact),
+          padding: const EdgeInsets.symmetric(
+            vertical: UiConfig.paddingCompact,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
           ),

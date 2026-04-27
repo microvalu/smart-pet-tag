@@ -95,10 +95,7 @@ class _StatPill extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  label,
-                  style: AppTextStyles.activityLabel,
-                ),
+                Text(label, style: AppTextStyles.activityLabel),
                 const SizedBox(height: 1),
                 Text(
                   value,

@@ -117,7 +117,9 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                   ),
                   if (canReadFromTag)
                     Padding(
-                      padding: const EdgeInsets.only(right: UiConfig.paddingSmall),
+                      padding: const EdgeInsets.only(
+                        right: UiConfig.paddingSmall,
+                      ),
                       child: TextButton.icon(
                         onPressed: _isReading ? null : _readFromTag,
                         icon: _isReading
@@ -203,7 +205,8 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(
                               horizontal: UiConfig.paddingCompact,
-                              vertical: UiConfig.paddingSmall + UiConfig.paddingMicro,
+                              vertical:
+                                  UiConfig.paddingSmall + UiConfig.paddingMicro,
                             ),
                             decoration: BoxDecoration(
                               color: AppColors.surface,
@@ -334,4 +337,3 @@ class _HourRecordCard extends StatelessWidget {
     );
   }
 }
-

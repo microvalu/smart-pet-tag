@@ -294,10 +294,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       backgroundColor: AppColors.background,
       bottomNavigationBar: _isLoading
           ? null
-          : PersistentSyncBar(
-              lastSyncTime: _lastSyncTime,
-              onSyncTap: _syncPet,
-            ),
+          : PersistentSyncBar(lastSyncTime: _lastSyncTime, onSyncTap: _syncPet),
       appBar: AppBar(
         backgroundColor: AppColors.background,
         leading: IconButton(
@@ -562,10 +559,7 @@ class _ActivityIndexHero extends StatelessWidget {
                 style: AppTextStyles.metric,
               ),
               const SizedBox(width: 4),
-              const Text(
-                '/ 100',
-                style: AppTextStyles.metricCaption,
-              ),
+              const Text('/ 100', style: AppTextStyles.metricCaption),
             ],
           ),
           const SizedBox(height: 2),
@@ -574,10 +568,7 @@ class _ActivityIndexHero extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const Text(
-                'Motion Index',
-                style: AppTextStyles.label,
-              ),
+              const Text('Motion Index', style: AppTextStyles.label),
               IconButton(
                 tooltip: 'What is Motion Index?',
                 onPressed: () => _showMotionIndexHelp(context),
@@ -632,9 +623,7 @@ class _BatteryPill extends StatelessWidget {
         vertical: UiConfig.paddingXSmall,
       ),
       decoration: BoxDecoration(
-        color: low
-            ? AppColors.errorLight
-            : AppColors.surface,
+        color: low ? AppColors.errorLight : AppColors.surface,
         borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
       ),
       child: Row(

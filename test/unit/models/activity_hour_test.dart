@@ -15,7 +15,8 @@ ActivityHour _activity({
   int? batteryMv,
   DateTime? syncedAt,
 }) {
-  final idx = activityIndex ??
+  final idx =
+      activityIndex ??
       (totalSec > 0
           ? ((activeSec * 100 + totalSec ~/ 2) ~/ totalSec).clamp(0, 100)
           : 0);

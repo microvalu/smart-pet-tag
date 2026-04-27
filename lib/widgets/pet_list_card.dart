@@ -43,10 +43,7 @@ class PetListCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        pet.petName,
-                        style: AppTextStyles.appBarTitle,
-                      ),
+                      Text(pet.petName, style: AppTextStyles.appBarTitle),
                       const SizedBox(width: 6),
                       Container(
                         width: 9,
@@ -61,10 +58,7 @@ class PetListCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: UiConfig.paddingXSmall),
-                  Text(
-                    _formatLastSync(),
-                    style: AppTextStyles.bodyMedium,
-                  ),
+                  Text(_formatLastSync(), style: AppTextStyles.bodyMedium),
                   const SizedBox(height: UiConfig.paddingSmall),
                   Wrap(
                     spacing: UiConfig.paddingSmall,
@@ -111,7 +105,9 @@ class PetListCard extends StatelessWidget {
             : Center(
                 child: Text(
                   pet.petName.isNotEmpty ? pet.petName[0].toUpperCase() : '?',
-                  style: AppTextStyles.metric.copyWith(color: AppColors.primary),
+                  style: AppTextStyles.metric.copyWith(
+                    color: AppColors.primary,
+                  ),
                 ),
               ),
       ),

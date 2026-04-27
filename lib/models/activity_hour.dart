@@ -118,7 +118,8 @@ class ActivityHour {
       activeSec: active,
       restSec: (json['restSec'] as num?)?.round() ?? (total - active),
       totalSec: total,
-      activityIndex: (json['activityIndex'] as num?)?.round() ??
+      activityIndex:
+          (json['activityIndex'] as num?)?.round() ??
           (total > 0 ? ((active * 100) / total).round().clamp(0, 100) : 0),
       syncedAt: DateTime.now(),
     );

@@ -140,10 +140,7 @@ class BatteryBadge extends StatelessWidget {
             color: color,
           ),
           const SizedBox(width: UiConfig.paddingXSmall),
-          Text(
-            '$pct%',
-            style: AppTextStyles.chipLabel.copyWith(color: color),
-          ),
+          Text('$pct%', style: AppTextStyles.chipLabel.copyWith(color: color)),
         ],
       ),
     );

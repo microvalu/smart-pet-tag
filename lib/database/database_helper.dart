@@ -238,24 +238,23 @@ class DatabaseHelper {
       final newRestSec = (sleepSec + restSec).clamp(0, 3600);
       final clampedTotal = totalSec.clamp(0, 3600);
       final activityIndex = clampedTotal > 0
-          ? ((activeSec * 100 + clampedTotal ~/ 2) ~/ clampedTotal).clamp(0, 100)
+          ? ((activeSec * 100 + clampedTotal ~/ 2) ~/ clampedTotal).clamp(
+              0,
+              100,
+            )
           : 0;
 
-      await db.insert(
-        'activity_data_v10',
-        {
-          'petId': row['petId'],
-          'timestamp': row['timestamp'],
-          'activeSec': activeSec,
-          'restSec': newRestSec,
-          'totalSec': clampedTotal,
-          'activityIndex': activityIndex,
-          'temperature': has.contains('temperature') ? row['temperature'] : null,
-          'batteryMv': has.contains('batteryMv') ? row['batteryMv'] : null,
-          'syncedAt': has.contains('syncedAt') ? row['syncedAt'] : null,
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await db.insert('activity_data_v10', {
+        'petId': row['petId'],
+        'timestamp': row['timestamp'],
+        'activeSec': activeSec,
+        'restSec': newRestSec,
+        'totalSec': clampedTotal,
+        'activityIndex': activityIndex,
+        'temperature': has.contains('temperature') ? row['temperature'] : null,
+        'batteryMv': has.contains('batteryMv') ? row['batteryMv'] : null,
+        'syncedAt': has.contains('syncedAt') ? row['syncedAt'] : null,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
 
     await db.execute('DROP TABLE activity_data');

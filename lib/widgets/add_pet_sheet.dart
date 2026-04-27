@@ -167,7 +167,8 @@ class _AddPetSheetState extends State<AddPetSheet> {
           left: UiConfig.paddingLarge,
           right: UiConfig.paddingLarge,
           top: UiConfig.paddingMedium,
-          bottom: MediaQuery.of(context).viewInsets.bottom + UiConfig.paddingLarge,
+          bottom:
+              MediaQuery.of(context).viewInsets.bottom + UiConfig.paddingLarge,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,10 +211,7 @@ class _AddPetSheetState extends State<AddPetSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Name',
-                    style: AppTextStyles.fieldLabel,
-                  ),
+                  const Text('Name', style: AppTextStyles.fieldLabel),
                   const SizedBox(height: UiConfig.paddingSmall),
                   TextField(
                     controller: _nameController,
@@ -223,25 +221,33 @@ class _AddPetSheetState extends State<AddPetSheet> {
                       filled: true,
                       fillColor: AppColors.surface,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+                        borderRadius: BorderRadius.circular(
+                          UiConfig.radiusMedium,
+                        ),
                         borderSide: BorderSide.none,
                       ),
                       enabledBorder: _nameError
                           ? OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+                              borderRadius: BorderRadius.circular(
+                                UiConfig.radiusMedium,
+                              ),
                               borderSide: const BorderSide(
                                 color: AppColors.error,
                               ),
                             )
                           : OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+                              borderRadius: BorderRadius.circular(
+                                UiConfig.radiusMedium,
+                              ),
                               borderSide: BorderSide.none,
                             ),
                     ),
                   ),
                   if (_nameError)
                     Padding(
-                      padding: const EdgeInsets.only(top: UiConfig.paddingXSmall),
+                      padding: const EdgeInsets.only(
+                        top: UiConfig.paddingXSmall,
+                      ),
                       child: Text(
                         'Please enter a pet name',
                         style: AppTextStyles.bodySmall.copyWith(
@@ -253,10 +259,7 @@ class _AddPetSheetState extends State<AddPetSheet> {
               ),
             ),
             const SizedBox(height: UiConfig.paddingMedium),
-            const Text(
-              'Pet type',
-              style: AppTextStyles.fieldLabel,
-            ),
+            const Text('Pet type', style: AppTextStyles.fieldLabel),
             const SizedBox(height: UiConfig.paddingSmall),
             Row(
               children: [
@@ -280,10 +283,7 @@ class _AddPetSheetState extends State<AddPetSheet> {
               ],
             ),
             const SizedBox(height: UiConfig.paddingMedium),
-            const Text(
-              'Sex',
-              style: AppTextStyles.fieldLabel,
-            ),
+            const Text('Sex', style: AppTextStyles.fieldLabel),
             const SizedBox(height: UiConfig.paddingSmall),
             Row(
               children: [
@@ -312,10 +312,7 @@ class _AddPetSheetState extends State<AddPetSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Age (years)',
-                    style: AppTextStyles.fieldLabel,
-                  ),
+                  const Text('Age (years)', style: AppTextStyles.fieldLabel),
                   const SizedBox(height: UiConfig.paddingXSmall),
                   const Text(
                     'How old is your pet?',
@@ -335,25 +332,33 @@ class _AddPetSheetState extends State<AddPetSheet> {
                       filled: true,
                       fillColor: AppColors.surface,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+                        borderRadius: BorderRadius.circular(
+                          UiConfig.radiusMedium,
+                        ),
                         borderSide: BorderSide.none,
                       ),
                       enabledBorder: _ageError
                           ? OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+                              borderRadius: BorderRadius.circular(
+                                UiConfig.radiusMedium,
+                              ),
                               borderSide: const BorderSide(
                                 color: AppColors.error,
                               ),
                             )
                           : OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+                              borderRadius: BorderRadius.circular(
+                                UiConfig.radiusMedium,
+                              ),
                               borderSide: BorderSide.none,
                             ),
                     ),
                   ),
                   if (_ageError)
                     Padding(
-                      padding: const EdgeInsets.only(top: UiConfig.paddingXSmall),
+                      padding: const EdgeInsets.only(
+                        top: UiConfig.paddingXSmall,
+                      ),
                       child: Text(
                         'Please enter a valid age',
                         style: AppTextStyles.bodySmall.copyWith(

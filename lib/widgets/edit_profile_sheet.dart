@@ -129,10 +129,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   Widget _buildLockedLabel(String text) {
     return Row(
       children: [
-        Text(
-          text,
-          style: AppTextStyles.fieldLabel,
-        ),
+        Text(text, style: AppTextStyles.fieldLabel),
         if (_isLocked) ...[
           const SizedBox(width: 6),
           GestureDetector(
@@ -389,7 +386,9 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
             left: UiConfig.paddingLarge,
             right: UiConfig.paddingLarge,
             top: UiConfig.paddingMedium,
-            bottom: MediaQuery.of(context).viewInsets.bottom + UiConfig.paddingLarge,
+            bottom:
+                MediaQuery.of(context).viewInsets.bottom +
+                UiConfig.paddingLarge,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -435,10 +434,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Name',
-                      style: AppTextStyles.fieldLabel,
-                    ),
+                    const Text('Name', style: AppTextStyles.fieldLabel),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _nameController,
@@ -448,7 +444,9 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                         filled: true,
                         fillColor: AppColors.surface,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+                          borderRadius: BorderRadius.circular(
+                            UiConfig.radiusMedium,
+                          ),
                           borderSide: BorderSide.none,
                         ),
                       ),
@@ -543,7 +541,9 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                         filled: true,
                         fillColor: AppColors.surface,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+                          borderRadius: BorderRadius.circular(
+                            UiConfig.radiusMedium,
+                          ),
                           borderSide: BorderSide.none,
                         ),
                       ),
@@ -557,10 +557,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Age (years)',
-                      style: AppTextStyles.fieldLabel,
-                    ),
+                    const Text('Age (years)', style: AppTextStyles.fieldLabel),
                     const SizedBox(height: UiConfig.paddingSmall),
                     TextField(
                       controller: _ageController,
@@ -575,7 +572,9 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                         filled: true,
                         fillColor: AppColors.surface,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+                          borderRadius: BorderRadius.circular(
+                            UiConfig.radiusMedium,
+                          ),
                           borderSide: BorderSide.none,
                         ),
                       ),
@@ -624,10 +623,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Tag Name',
-                style: AppTextStyles.fieldLabel,
-              ),
+              const Text('Tag Name', style: AppTextStyles.fieldLabel),
               const SizedBox(height: UiConfig.paddingSmall),
               Container(
                 padding: const EdgeInsets.symmetric(

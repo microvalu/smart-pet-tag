@@ -59,7 +59,8 @@ class MockData {
     }
 
     final tSec = totalSec ?? (aSec + rSec);
-    final idx = activityIndex ??
+    final idx =
+        activityIndex ??
         (tSec > 0 ? ((aSec * 100 + tSec ~/ 2) ~/ tSec).clamp(0, 100) : 0);
 
     return ActivityHour(

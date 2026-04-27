@@ -23,9 +23,7 @@ class DayHeaderStrip extends StatelessWidget {
 
   bool get _atFirstDate {
     final d = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
-    return !d.isAfter(
-      DateTime(_minDate.year, _minDate.month, _minDate.day),
-    );
+    return !d.isAfter(DateTime(_minDate.year, _minDate.month, _minDate.day));
   }
 
   bool get _isToday {

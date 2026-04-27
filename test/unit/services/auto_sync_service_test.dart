@@ -98,7 +98,11 @@ void main() {
     });
 
     test('preserves device-computed activity index', () {
-      final rec = _makeRecord(activeSec: 1800, restSec: 1800, activityIndex: 50);
+      final rec = _makeRecord(
+        activeSec: 1800,
+        restSec: 1800,
+        activityIndex: 50,
+      );
       final activity = ActivityHour.fromHourRecord(rec, 1);
       expect(activity.activityIndex, 50);
     });
@@ -137,7 +141,8 @@ HourRecordParsed _makeRecord({
   int? temperature,
   int? batteryEncoded,
 }) {
-  final idx = activityIndex ??
+  final idx =
+      activityIndex ??
       (totalSec > 0
           ? ((activeSec * 100 + totalSec ~/ 2) ~/ totalSec).clamp(0, 100)
           : 0);

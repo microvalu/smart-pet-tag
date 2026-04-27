@@ -23,11 +23,7 @@ class ActivityPieChart extends StatelessWidget {
   /// Active fraction (0.0-1.0).
   final double active;
 
-  const ActivityPieChart({
-    required this.rest,
-    required this.active,
-    super.key,
-  });
+  const ActivityPieChart({required this.rest, required this.active, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -106,12 +102,7 @@ class ActivityLegend extends StatelessWidget {
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: UiConfig.paddingCompact),
-          Expanded(
-            child: Text(
-              label,
-              style: AppTextStyles.bodyLarge,
-            ),
-          ),
+          Expanded(child: Text(label, style: AppTextStyles.bodyLarge)),
           Text(
             '${(value * 100).toStringAsFixed(1)}%',
             style: AppTextStyles.bodyMedium.copyWith(
@@ -211,10 +202,7 @@ class HourlyBarChart extends StatelessWidget {
               reservedSize: 32,
               interval: 25,
               getTitlesWidget: (value, meta) {
-                return Text(
-                  '${value.toInt()}',
-                  style: AppTextStyles.axisLabel,
-                );
+                return Text('${value.toInt()}', style: AppTextStyles.axisLabel);
               },
             ),
           ),
@@ -267,10 +255,7 @@ class ActivitySummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: AppTextStyles.activityValue,
-          ),
+          Text(title, style: AppTextStyles.activityValue),
           const SizedBox(height: UiConfig.paddingLarge),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -327,10 +312,7 @@ class ActivitySummaryCard extends StatelessWidget {
             color: color,
           ),
         ),
-        Text(
-          label,
-          style: AppTextStyles.activityLabel,
-        ),
+        Text(label, style: AppTextStyles.activityLabel),
       ],
     );
   }

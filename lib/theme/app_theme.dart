@@ -335,7 +335,9 @@ abstract final class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
         ),
-        textStyle: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600),
+        textStyle: AppTextStyles.bodyLarge.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -349,7 +351,9 @@ abstract final class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
         ),
-        textStyle: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600),
+        textStyle: AppTextStyles.bodyLarge.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
     textButtonTheme: TextButtonThemeData(

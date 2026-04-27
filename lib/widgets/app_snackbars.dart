@@ -18,11 +18,11 @@ abstract final class AppSnackBarLayout {
   static const Duration displayDuration = Duration(milliseconds: 1800);
 
   static EdgeInsets margin(MediaQueryData mq) => EdgeInsets.fromLTRB(
-        horizontalInset,
-        0,
-        horizontalInset,
-        mq.viewPadding.bottom + bottomGapAboveSystem,
-      );
+    horizontalInset,
+    0,
+    horizontalInset,
+    mq.viewPadding.bottom + bottomGapAboveSystem,
+  );
 }
 
 /// Kind of transient message (drives colour and text contrast).
@@ -101,11 +101,7 @@ abstract final class AppSnackBars {
 
   /// Canonical API — use when [BuildContext] is still mounted on the route
   /// that owns the [ScaffoldMessenger].
-  static void show(
-    BuildContext context,
-    String message,
-    AppSnackBarKind kind,
-  ) {
+  static void show(BuildContext context, String message, AppSnackBarKind kind) {
     if (!context.mounted) return;
     _enqueue(
       ScaffoldMessenger.of(context),

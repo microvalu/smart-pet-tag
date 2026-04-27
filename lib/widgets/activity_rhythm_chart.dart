@@ -63,9 +63,7 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
         mainAxisSize: MainAxisSize.min,
         children: [
           _buildFilterRow(meta),
-          const SizedBox(
-            height: UiConfig.paddingSmall + UiConfig.paddingMicro,
-          ),
+          const SizedBox(height: UiConfig.paddingSmall + UiConfig.paddingMicro),
           SizedBox(height: widget.height - 56, child: _buildBarChart(meta)),
         ],
       ),
@@ -83,7 +81,9 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
           onTap: () => setState(() => _selected = a),
           child: AnimatedContainer(
             duration: UiConfig.animationFast,
-            margin: const EdgeInsets.symmetric(horizontal: UiConfig.paddingMicro),
+            margin: const EdgeInsets.symmetric(
+              horizontal: UiConfig.paddingMicro,
+            ),
             padding: UiInsets.badge,
             decoration: AppDecorations.chip(color: m.color, active: active),
             child: Row(

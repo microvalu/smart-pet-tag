@@ -292,10 +292,7 @@ class _LegendItem extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              style: AppTextStyles.activityLabel,
-            ),
+            Text(label, style: AppTextStyles.activityLabel),
             Text(
               value,
               style: AppTextStyles.bodyLarge.copyWith(

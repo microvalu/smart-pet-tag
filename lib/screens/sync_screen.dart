@@ -444,9 +444,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
         const SizedBox(height: UiConfig.paddingMedium),
         Text(
           'Sync failed',
-          style: AppTextStyles.activityValue.copyWith(
-            color: AppColors.error,
-          ),
+          style: AppTextStyles.activityValue.copyWith(color: AppColors.error),
         ),
         const SizedBox(height: UiConfig.paddingXSmall),
         Padding(
@@ -498,9 +496,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
         ),
         child: Text(
           label,
-          style: AppTextStyles.bodyLarge.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+          style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600),
         ),
       ),
     );
