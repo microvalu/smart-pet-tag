@@ -15,7 +15,6 @@ extern uint32_t       lastRecordedHourIndex;
 extern ActivityState  activity;
 
 extern volatile bool         syncRequested;
-extern volatile bool         realtimeActive;
 extern volatile sync_state_t syncState;
 extern volatile bool calibrationRequested;
 extern volatile bool resetRequested;

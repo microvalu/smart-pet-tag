@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
@@ -15,8 +16,7 @@ class BleService {
   BluetoothCharacteristic? _syncCharacteristic;
   BluetoothCharacteristic?
   _dailyCharacteristic; // ROM tag: HourRecord (14B) or legacy daily log (55B)
-  BluetoothCharacteristic?
-  _timeCharacteristic; // ROM tag: time sync / real-time
+  BluetoothCharacteristic? _timeCharacteristic; // ROM tag: time sync + commands
   StreamSubscription<List<int>>? _dailyNotifySubscription;
   final Map<String, String> _deviceNameCache = {};
 
@@ -30,6 +30,8 @@ class BleService {
 
   static const int _maxTagDataDebugEntries = 200;
   final List<Map<String, dynamic>> _lastTagDataDebug = [];
+
+  Future<List<ActivityHour>>? _romSyncInFlight;
 
   /// Stream of activity records received during sync.
   Stream<ActivityHour> get activityDataStream => _activityDataController.stream;
@@ -50,7 +52,7 @@ class BleService {
   /// True if the connected device exposes the ROM data characteristic.
   bool get hasRomDailyCharacteristic => _dailyCharacteristic != null;
 
-  /// True if the connected device exposes the ROM time/real-time characteristic.
+  /// True if the connected device exposes the ROM time characteristic.
   bool get hasRomTimeCharacteristic => _timeCharacteristic != null;
 
   /// Sends current device date/time to the tag (ROM tag only).
@@ -395,7 +397,6 @@ class BleService {
       }
     }
 
-    /* Phone clock → tag anchor (firmware rtc_record_sync_point). Every connect, including registration. */
     if (_timeCharacteristic != null) {
       await Future<void>.delayed(BleConfig.notifySetupDelay);
       await _syncTimeToTagWithRetry();
@@ -478,27 +479,29 @@ class BleService {
     _syncProgressController.add({'type': 'batch', 'count': batch.length});
   }
 
-  /// Runs the ROM tag sync protocol: send 0x01, collect HourRecords via
-  /// notifications, send timestamp ACK, return parsed records.
-  ///
-  /// Used by AutoSyncService for hands-free syncing. Returns the list of
-  /// [ActivityHour] records received, or empty on failure/timeout.
-  Future<List<ActivityHour>> performRomSync(int petId) async {
-    if (_timeCharacteristic == null || _dailyCharacteristic == null) return [];
+  /// ROM path: 0x01, hour notifies, 7B time after end; empty list on failure.
+  Future<List<ActivityHour>> performRomSync(int petId) {
+    return _romSyncInFlight ??= _performRomSyncBody(petId);
+  }
 
-    final records = <ActivityHour>[];
-    final completer = Completer<List<ActivityHour>>();
-    var receivedEndMarker = false;
+  Future<List<ActivityHour>> _performRomSyncBody(int petId) async {
+    try {
+      if (_timeCharacteristic == null || _dailyCharacteristic == null) {
+        return [];
+      }
 
-    StreamSubscription<List<int>>? sub;
-    Timer? timeout;
+      final records = <ActivityHour>[];
+      final completer = Completer<List<ActivityHour>>();
+      var receivedEndMarker = false;
 
-    sub = _dailyCharacteristic!.onValueReceived.listen((value) {
-      if (value.length == HourRecordParser.recordSizeV3 ||
-          value.length == HourRecordParser.recordSizeV1 ||
-          value.length == HourRecordParser.recordSizeV0) {
-        _pushHourRecordDebug(value);
+      StreamSubscription<List<int>>? sub;
+      Timer? timeout;
 
+      await _dailyCharacteristic!.setNotifyValue(true);
+      await Future<void>.delayed(BleConfig.notifySetupDelay);
+
+      sub = _dailyCharacteristic!.onValueReceived.listen((value) {
+        if (value.isEmpty) return;
         if (HourRecordParser.isEndMarkerBytes(value)) {
           receivedEndMarker = true;
           sub?.cancel();
@@ -506,56 +509,55 @@ class BleService {
           if (!completer.isCompleted) completer.complete(records);
           return;
         }
-
-        final parsed = HourRecordParser.parse(value);
-        if (parsed != null && !parsed.isEndMarker) {
-          records.add(
-            ActivityHour.fromHourRecord(
-              parsed,
-              petId,
-              referenceDate: DateTime.now(),
-            ),
-          );
+        if (value.length == HourRecordParser.recordSizeV3 ||
+            value.length == HourRecordParser.recordSizeV1 ||
+            value.length == HourRecordParser.recordSizeV0) {
+          _pushHourRecordDebug(value);
+          final parsed = HourRecordParser.parse(value);
+          if (parsed != null && !parsed.isEndMarker) {
+            try {
+              records.add(ActivityHour.fromHourRecord(parsed, petId));
+            } on ArgumentError catch (e, st) {
+              debugPrint('BleService: skipped bad HourRecord: $e\n$st');
+            }
+          }
         }
+      });
+
+      timeout = Timer(BleConfig.syncTimeout, () {
+        sub?.cancel();
+        if (!completer.isCompleted) completer.complete(records);
+      });
+
+      if (!await _syncTimeToTagWithRetry()) {
+        await sub.cancel();
+        timeout.cancel();
+        return [];
       }
-    });
 
-    timeout = Timer(BleConfig.syncTimeout, () {
-      sub?.cancel();
-      if (!completer.isCompleted) completer.complete(records);
-    });
+      await Future<void>.delayed(BleConfig.romPreSyncDelay);
 
-    /* Anchor wall clock immediately before requesting data. If the tag has no
-     * valid RTC yet (e.g. fresh after factory reset, or connect-time write
-     * failed), firmware skips the partial-hour notify when flash is empty —
-     * first sync would show 0 records until the post–end-marker ACK set time. */
-    await _syncTimeToTagWithRetry();
+      try {
+        await _timeCharacteristic!.write(
+          BleConfig.romSyncCommand,
+          withoutResponse: false,
+        );
+      } catch (_) {
+        await sub.cancel();
+        timeout.cancel();
+        return [];
+      }
 
-    // Shared warmup for both manual sync and auto-sync:
-    // after connect-time clock sync, allow firmware to close at least one
-    // accelerated hour in test mode before requesting data.
-    await Future<void>.delayed(BleConfig.romPreSyncDelay);
+      final result = await completer.future;
 
-    try {
-      await _timeCharacteristic!.write(
-        BleConfig.romSyncCommand,
-        withoutResponse: false,
-      );
-    } catch (_) {
-      sub.cancel();
-      timeout.cancel();
-      return [];
+      if (receivedEndMarker) {
+        await _syncTimeToTagWithRetry();
+      }
+
+      return result;
+    } finally {
+      _romSyncInFlight = null;
     }
-
-    final result = await completer.future;
-
-    /* Tag waits for 7-byte time ACK after end marker even if flash had
-     * zero records or only zero-activity rows. */
-    if (receivedEndMarker) {
-      await _syncTimeToTagWithRetry();
-    }
-
-    return result;
   }
 
   /// Disconnects from the current device.
@@ -608,36 +610,28 @@ class BleService {
   /// Stops the current sync operation.
   Future<bool> stopSync() => sendSyncCommand(BleConfig.syncStopCommand);
 
-  /// Sends the IMU calibration command to the tag (0x04).
-  Future<bool> sendCalibrateCommand() async {
-    if (_timeCharacteristic == null) return false;
-    try {
-      await _timeCharacteristic!.write(
-        BleConfig.calibrateCommand,
-        withoutResponse: false,
-      );
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// Waits for the calibration result from the tag.
-  /// Returns true if "CAL:OK", false if "CAL:FAIL", null on timeout.
-  Future<bool?> waitForCalibrationResult({
+  /// [null] = failed; true/false = CAL:OK / CAL:FAIL. Listen is armed before 0x04.
+  Future<bool?> requestImuCalibration({
     Duration timeout = const Duration(seconds: 10),
   }) async {
-    if (_timeCharacteristic == null) return null;
+    final chr = _timeCharacteristic;
+    if (chr == null) return null;
     try {
-      await _timeCharacteristic!.setNotifyValue(true);
-      final result = await _timeCharacteristic!.onValueReceived
-          .timeout(timeout)
-          .firstWhere((v) {
-            final s = String.fromCharCodes(v);
-            return s.startsWith('CAL:');
-          });
-      final s = String.fromCharCodes(result);
-      return s == 'CAL:OK';
+      await chr.setNotifyValue(true);
+      await Future<void>.delayed(BleConfig.notifySetupDelay);
+
+      final resultFuture = chr.onValueReceived
+          .where((v) {
+            if (v.isEmpty) return false;
+            return String.fromCharCodes(v).startsWith('CAL:');
+          })
+          .first
+          .timeout(timeout);
+
+      await chr.write(BleConfig.calibrateCommand, withoutResponse: false);
+
+      final result = await resultFuture;
+      return String.fromCharCodes(result) == 'CAL:OK';
     } catch (_) {
       return null;
     }

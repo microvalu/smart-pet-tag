@@ -15,7 +15,7 @@ abstract final class BleConfig {
   static const String romDailyCharacteristicUuid =
       'a9261b36-07ea-f5b7-8846-e1363e48b5be';
 
-  /// Time / real-time characteristic: WRITE + NOTIFY (time sync, commands).
+  /// Time characteristic: WRITE + NOTIFY (time sync, calibrate, reset, sync).
   static const String romTimeCharacteristicUuid =
       'e2a895f0-c1b1-4a2e-8a5e-2b6e6b6b7b8b';
 
