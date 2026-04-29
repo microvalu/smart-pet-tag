@@ -66,9 +66,11 @@ class ProfilePhotoRing extends StatelessWidget {
               ),
             ),
 
-          Padding(
-            padding: EdgeInsets.all(ringWidth + 2),
-            child: ClipOval(child: _buildImage()),
+          Positioned.fill(
+            child: Padding(
+              padding: EdgeInsets.all(ringWidth + 2),
+              child: ClipOval(child: SizedBox.expand(child: _buildImage())),
+            ),
           ),
 
           if (onEditTap != null)

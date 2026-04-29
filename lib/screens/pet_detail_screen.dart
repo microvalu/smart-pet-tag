@@ -297,6 +297,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
           : PersistentSyncBar(lastSyncTime: _lastSyncTime, onSyncTap: _syncPet),
       appBar: AppBar(
         backgroundColor: AppColors.background,
+        leadingWidth: UiConfig.paddingLarge * 2,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
           onPressed: () => Navigator.pop(context),
@@ -333,13 +334,10 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         ),
         centerTitle: true,
         actions: [
-          if (_batteryPercentage != null)
-            Padding(
-              padding: const EdgeInsets.only(right: UiConfig.paddingCompact),
-              child: Center(
-                child: _BatteryPill(percentage: _batteryPercentage!),
-              ),
-            ),
+          Padding(
+            padding: const EdgeInsets.only(right: UiConfig.paddingLarge),
+            child: Center(child: _BatteryPill(percentage: _batteryPercentage)),
+          ),
         ],
       ),
       body: _isLoading
@@ -602,18 +600,26 @@ class _ActivityIndexHero extends StatelessWidget {
 }
 
 class _BatteryPill extends StatelessWidget {
-  final int percentage;
+  final int? percentage;
   const _BatteryPill({required this.percentage});
 
   @override
   Widget build(BuildContext context) {
-    final low = percentage <= 20;
-    final color = low ? AppColors.error : AppColors.textSecondary;
-    final icon = percentage > 80
+    final pct = percentage;
+    final unknown = pct == null;
+    final low = pct != null && pct <= 20;
+    final color = unknown
+        ? AppColors.textMuted
+        : low
+        ? AppColors.error
+        : AppColors.textSecondary;
+    final icon = unknown
+        ? Icons.battery_unknown
+        : pct > 80
         ? Icons.battery_full
-        : percentage > 50
+        : pct > 50
         ? Icons.battery_5_bar
-        : percentage > 20
+        : pct > 20
         ? Icons.battery_3_bar
         : Icons.battery_alert;
 
@@ -632,7 +638,7 @@ class _BatteryPill extends StatelessWidget {
           Icon(icon, size: UiConfig.iconSmall, color: color),
           const SizedBox(width: 3),
           Text(
-            '$percentage%',
+            unknown ? '--%' : '$pct%',
             style: AppTextStyles.chipLabel.copyWith(color: color),
           ),
         ],
