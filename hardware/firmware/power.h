@@ -2,7 +2,7 @@
  * power.h - nRF52840 power management and battery monitoring
  *
  * Enables DC-DC converter, provides idle sleep via SoftDevice,
- * and reads supply voltage via SAADC.
+ * and reads battery voltage via the selected board profile.
  */
 
 #ifndef POWER_H

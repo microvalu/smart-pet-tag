@@ -11,6 +11,7 @@ using namespace Adafruit_LittleFS_Namespace;
 
 static volatile bool _data_ready = false;
 static bool _low_power = false;
+static uint32_t s_last_activity_sample_ms = 0;
 #if POWER_IMU_USE_INTERRUPT
 /* Last successful imu_read_and_classify; drives stall fallback below. */
 static uint32_t s_last_imu_ok_ms = 0;
@@ -102,6 +103,7 @@ imu_err_t imu_init(void) {
 
     DBG_INFO("IMU: MPU6050 ready @ %d Hz, DLPF=%d, gyro off\n",
              IMU_SAMPLE_RATE_HZ, IMU_DLPF_MODE);
+    s_last_activity_sample_ms = millis();
     return IMU_OK;
 }
 
@@ -137,10 +139,13 @@ bool imu_data_ready(void) {
 
 /* ── Read accelerometer and classify activity ──────────────────────
  *
- * MLP: motion magnitude (gravity-removed) is gated by a single threshold
- * TH_ACTIVE. Above → ACTIVE, otherwise → REST. No walk/run/idle/sleep,
- * no step detector. Per-sample wall-time ms is added to ms_active or
- * ms_rest and to ms_total.
+ * MLP: gravity-removed motion uses an asymmetric raw threshold classifier.
+ * Any sample above TH_ACTIVE marks Active immediately. Rest is accepted only
+ * after ACTIVITY_REST_CONFIRM_MS continuous milliseconds below TH_ACTIVE, so
+ * brief pauses do not split Active/Rest/Active. No walk/run/idle/sleep, no
+ * step detector. Real elapsed milliseconds since the previous successful
+ * sample are added to ms_active or ms_rest and to ms_total, so low-power and
+ * normal modes advance counters at the same wall-clock rate.
  */
 
 imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
@@ -179,15 +184,32 @@ imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
     float motion = fabsf(raw_force - state->gravity_avg);
     *out_motion = motion;
 
-    /* Wall-time weight for this sample (normal vs cycle mode differ by ~20×). */
-    float hz = imu_effective_sample_rate_hz();
-    if (hz < 0.5f) hz = 0.5f;
-    uint32_t dms = (uint32_t)(1000.0f / hz + 0.5f);
-    if (dms < 1u) dms = 1u;
-    if (dms > 2000u) dms = 2000u;
+    uint32_t now_ms = millis();
+    uint32_t dms = (s_last_activity_sample_ms == 0u)
+                 ? 0u
+                 : (uint32_t)(now_ms - s_last_activity_sample_ms);
+    s_last_activity_sample_ms = now_ms;
+    if (dms > ACTIVITY_COUNTER_MAX_SAMPLE_MS) {
+        dms = ACTIVITY_COUNTER_MAX_SAMPLE_MS;
+    }
+
+    if (motion > TH_ACTIVE) {
+        state->is_active = true;
+        state->below_threshold_ms = 0;
+    } else {
+        if (state->below_threshold_ms < ACTIVITY_REST_CONFIRM_MS) {
+            state->below_threshold_ms += dms;
+            if (state->below_threshold_ms > ACTIVITY_REST_CONFIRM_MS) {
+                state->below_threshold_ms = ACTIVITY_REST_CONFIRM_MS;
+            }
+        }
+        if (state->below_threshold_ms >= ACTIVITY_REST_CONFIRM_MS) {
+            state->is_active = false;
+        }
+    }
 
     state->ms_total += dms;
-    if (motion > TH_ACTIVE) {
+    if (state->is_active) {
         state->ms_active += dms;
     } else {
         state->ms_rest += dms;
@@ -254,8 +276,12 @@ bool imu_is_low_power(void) {
 
 /* ── Human-readable label (debug only) ────────────────────────────── */
 
-const char *imu_activity_label(float motion) {
-    return (motion > TH_ACTIVE) ? "Active" : "Rest";
+const char *imu_activity_label(void) {
+    return activity.is_active ? "Active" : "Rest";
+}
+
+bool imu_activity_is_active(void) {
+    return activity.is_active;
 }
 
 /* ── IMU calibration ─────────────────────────────────────────────── */

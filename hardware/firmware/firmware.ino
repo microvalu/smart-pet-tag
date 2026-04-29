@@ -25,6 +25,7 @@ void setup() {
     DBG_INFO("PET-TRACKER-ROM v%s\n", FW_VERSION_STR);
 
     power_init();
+    DBG_INFO("PWR: battery=%umV\n", battery_read_mv());
 
     imu_err_t err = imu_init();
     if (err != IMU_OK) {
@@ -86,6 +87,8 @@ void loop() {
         resetRequested = false;
         storage_factory_reset();
         rtc_reset_for_factory_reset();
+        activity.is_active = false;
+        activity.below_threshold_ms = ACTIVITY_REST_CONFIRM_MS;
         activity.ms_active = 0;
         activity.ms_rest   = 0;
         activity.ms_total  = 0;
@@ -102,7 +105,7 @@ void loop() {
         float motion = 0.0f;
         imu_read_and_classify(&activity, &motion);
 
-        if (motion > TH_ACTIVE) {
+        if (imu_activity_is_active()) {
             still_since_ms = millis();
             if (imu_is_low_power()) imu_exit_low_power();
         } else if (!imu_is_low_power() &&
@@ -116,8 +119,11 @@ void loop() {
             long as = (long)(activity.ms_active / 1000u);
             long rs = (long)(activity.ms_rest / 1000u);
             long ts = (long)(activity.ms_total / 1000u);
-            DBG_INFO("motion=%.2f  %s%s  A=%lds R=%lds (%lds)\n",
-                     motion, imu_activity_label(motion),
+            DBG_INFO("motion=%.2f low=%lums/%lums  %s%s  A=%lds R=%lds (%lds)\n",
+                     motion,
+                     (unsigned long)activity.below_threshold_ms,
+                     (unsigned long)ACTIVITY_REST_CONFIRM_MS,
+                     imu_activity_label(),
                      imu_is_low_power() ? " [LP]" : "",
                      as, rs, ts);
         }

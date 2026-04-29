@@ -26,16 +26,89 @@
 #define BLE_CONN_SLAVE_LATENCY  4          /* skip up to 4 events when idle */
 #define BLE_CONN_SUP_TIMEOUT    400        /* 4 s supervision timeout */
 
+/* ── Board profile / Arduino pin mapping ──────────────────────────── */
+/*
+ * The schematic names physical nRF GPIOs (P0.xx). The Adafruit nRF52 Arduino
+ * BSP APIs take Arduino pin numbers, which the selected variant maps to
+ * physical GPIOs. The Feather dev-board profile uses the Feather remap; the
+ * custom PCB profile follows the board designer's bring-up sketch for the
+ * pca10056/nRF52840 DK-style bootloader.
+ *
+ * Build for the custom PCB with:
+ *   -DBOARD_PROFILE=BOARD_PROFILE_CUSTOM_PCB
+ *
+ * If a future custom BSP maps Arduino pins differently, override the *_PIN
+ * values at build time rather than changing the physical schematic comments.
+ */
+#define BOARD_PROFILE_FEATHER     1
+#define BOARD_PROFILE_CUSTOM_PCB  2
+
+#ifndef BOARD_PROFILE
+#define BOARD_PROFILE BOARD_PROFILE_FEATHER
+#endif
+
+#define BATTERY_MONITOR_INTERNAL_VDD  1
+#define BATTERY_MONITOR_ADC_DIVIDER   2
+
+#define FEATHER_SDA_PIN      28            /* Feather D28 → P0.20 */
+#define FEATHER_SCL_PIN      29            /* Feather D29 → P0.17 */
+#define FEATHER_MPU_INT_PIN  24            /* Feather D24 → P0.15 */
+#define FEATHER_LED1_PIN     0             /* Feather D0  → P0.25 */
+
+#define CUSTOM_PCB_SDA_PIN            17   /* Engineer bring-up sketch: SDA */
+#define CUSTOM_PCB_SCL_PIN            20   /* Engineer bring-up sketch: SCL */
+#define CUSTOM_PCB_MPU_INT_PIN        15   /* Schematic MP_INT, verify on board */
+#define CUSTOM_PCB_LED1_PIN           32   /* Engineer bring-up sketch: LED */
+#define CUSTOM_PCB_BOOT_PIN           13   /* Schematic BOOT, verify on board */
+#define CUSTOM_PCB_BATTERY_SENSE_PIN  28   /* Engineer bring-up sketch: A2 */
+
+#if BOARD_PROFILE == BOARD_PROFILE_FEATHER
+#ifndef SDA_PIN
+#define SDA_PIN           FEATHER_SDA_PIN
+#endif
+#ifndef SCL_PIN
+#define SCL_PIN           FEATHER_SCL_PIN
+#endif
+#ifndef MPU_INT_PIN
+#define MPU_INT_PIN       FEATHER_MPU_INT_PIN
+#endif
+#ifndef LED1_PIN
+#define LED1_PIN          FEATHER_LED1_PIN
+#endif
+#ifndef BATTERY_MONITOR_MODE
+#define BATTERY_MONITOR_MODE BATTERY_MONITOR_INTERNAL_VDD
+#endif
+#elif BOARD_PROFILE == BOARD_PROFILE_CUSTOM_PCB
+#ifndef SDA_PIN
+#define SDA_PIN           CUSTOM_PCB_SDA_PIN
+#endif
+#ifndef SCL_PIN
+#define SCL_PIN           CUSTOM_PCB_SCL_PIN
+#endif
+#ifndef MPU_INT_PIN
+#define MPU_INT_PIN       CUSTOM_PCB_MPU_INT_PIN
+#endif
+#ifndef LED1_PIN
+#define LED1_PIN          CUSTOM_PCB_LED1_PIN
+#endif
+#ifndef BOOT_PIN
+#define BOOT_PIN          CUSTOM_PCB_BOOT_PIN
+#endif
+#ifndef BATTERY_SENSE_PIN
+#define BATTERY_SENSE_PIN CUSTOM_PCB_BATTERY_SENSE_PIN
+#endif
+#ifndef BATTERY_MONITOR_MODE
+#define BATTERY_MONITOR_MODE BATTERY_MONITOR_ADC_DIVIDER
+#endif
+#ifndef POWER_DC_DC_ENABLE
+#define POWER_DC_DC_ENABLE false            /* Enable only after regulator/inductor validation */
+#endif
+#else
+#error "Unknown BOARD_PROFILE"
+#endif
+
 /* ── MPU6050 hardware ─────────────────────────────────────────────── */
 #define MPU_ADDR          0x68
-/*
- * Pin mapping: Feather variant remaps Arduino pin numbers.
- * PCB GPIO P0.20 = Feather D28, P0.17 = Feather D29, P0.15 = Feather D24.
- * See variants/feather_nrf52840_express/variant.cpp g_ADigitalPinMap[].
- */
-#define SDA_PIN           28               /* D28 → P0.20 → MPU6050 SDA */
-#define SCL_PIN           29               /* D29 → P0.17 → MPU6050 SCL */
-#define MPU_INT_PIN       24               /* D24 → P0.15 → MPU6050 INT */
 
 #define MPU_PWR_REG       0x6B
 #define MPU_ACCEL_REG     0x3B
@@ -68,6 +141,18 @@
  */
 #define TH_ACTIVE         0.3f
 
+/* Activity classification is intentionally asymmetric:
+ * - Any sample above TH_ACTIVE immediately marks Active.
+ * - Rest is accepted only after motion stays below TH_ACTIVE for a continuous
+ *   real-time window, preventing brief pauses from splitting an active burst.
+ */
+#ifndef ACTIVITY_REST_CONFIRM_MS
+#define ACTIVITY_REST_CONFIRM_MS 3000UL
+#endif
+#ifndef ACTIVITY_COUNTER_MAX_SAMPLE_MS
+#define ACTIVITY_COUNTER_MAX_SAMPLE_MS 5000UL
+#endif
+
 /* MPU6050 cycle-mode effective rate when IMU_LP_WAKE_CTRL=0 (datasheet ~1.25 Hz). */
 #ifndef IMU_CYCLE_SAMPLE_RATE_HZ
 #define IMU_CYCLE_SAMPLE_RATE_HZ  1.25f
@@ -80,6 +165,19 @@
 #define BATTERY_MV_OFFSET     2000         /* encoding baseline: 0 = 2.0V */
 #define BATTERY_MV_SCALE      10           /* 10mV per step */
 #define BATTERY_CRITICAL_MV   2400         /* below this: reduce activity to preserve sync */
+
+/* Custom PCB: the board designer's bring-up sketch reads battery on A2.
+ * Keep the schematic divider estimate as the starting scale, then fine-tune
+ * BATTERY_ADC_CAL_MV after comparing firmware against a multimeter.
+ */
+#define BATTERY_DIVIDER_TOP_OHMS     1000UL
+#define BATTERY_DIVIDER_BOTTOM_OHMS  300UL
+#define BATTERY_ADC_REF_MV           3600UL
+#define BATTERY_ADC_RESOLUTION_BITS  12
+#define BATTERY_ADC_MAX_COUNT        4095UL
+#ifndef BATTERY_ADC_CAL_MV
+#define BATTERY_ADC_CAL_MV           0
+#endif
 
 /* ── Wall time scaling ─────────────────────────────────────────────
  *
@@ -125,9 +223,15 @@
 #define SYNC_NOTIFY_DELAY_MS     50
 
 /* ── Power management ─────────────────────────────────────────────── */
+#ifndef POWER_USE_SLEEP
 #define POWER_USE_SLEEP          true       /* use sd_app_evt_wait() in idle */
+#endif
+#ifndef POWER_IMU_USE_INTERRUPT
 #define POWER_IMU_USE_INTERRUPT  true       /* wake MCU on MPU data-ready */
+#endif
+#ifndef POWER_DC_DC_ENABLE
 #define POWER_DC_DC_ENABLE       true       /* enable nRF52 DC-DC converter */
+#endif
 
 /* ── IMU low-power (stillness detection) ───────────────────────────
  * After this many ms below walk threshold, enter MPU cycle (LP) mode.

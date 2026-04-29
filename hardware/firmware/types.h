@@ -53,13 +53,14 @@ typedef struct {
 
 /* ── Activity counters (reset every hour) ──────────────────────────
  *
- * MLP: motion is binary — ACTIVE vs REST. Per-sample wall-time ms
- * (1000 / effective_sample_rate_hz) is added to ms_active or ms_rest
- * and to ms_total. No walk/run buckets, no step counter, no sleep
- * concept on the wire.
+ * MLP: motion is binary — ACTIVE vs REST. Real elapsed milliseconds between
+ * successful IMU reads are added to ms_active or ms_rest and to ms_total. No
+ * walk/run buckets, no step counter, no sleep concept on the wire.
  */
 typedef struct {
     float    gravity_avg;
+    bool     is_active;
+    uint32_t below_threshold_ms;
     uint32_t ms_active;
     uint32_t ms_rest;
     uint32_t ms_total;

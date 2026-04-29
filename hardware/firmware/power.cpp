@@ -17,9 +17,16 @@ void power_init(void) {
     DBG_INFO("PWR: DC-DC converter enabled\n");
 #endif
 
-    DBG_INFO("PWR: sleep=%s, IMU-IRQ=%s\n",
+    DBG_INFO("PWR: sleep=%s, IMU-IRQ=%s, board=%d, batt_mode=%d\n",
              POWER_USE_SLEEP ? "on" : "off",
-             POWER_IMU_USE_INTERRUPT ? "on" : "off");
+             POWER_IMU_USE_INTERRUPT ? "on" : "off",
+             BOARD_PROFILE,
+             BATTERY_MONITOR_MODE);
+
+#if BATTERY_MONITOR_MODE == BATTERY_MONITOR_ADC_DIVIDER
+    analogReadResolution(BATTERY_ADC_RESOLUTION_BITS);
+    pinMode(BATTERY_SENSE_PIN, INPUT);
+#endif
 }
 
 void power_idle_until_event(void) {
@@ -50,12 +57,29 @@ void power_idle_until_event(void) {
 /* ── Battery voltage via nRF52840 SAADC ──────────────────────────── */
 
 uint16_t battery_read_mv(void) {
+#if BATTERY_MONITOR_MODE == BATTERY_MONITOR_ADC_DIVIDER
+    /*
+     * Custom PCB: CR2477/VDDH is divided by R14/R15 before P0.24 so the SAADC
+     * never sees the full coin-cell voltage.
+     */
+    uint32_t raw = (uint32_t)analogRead(BATTERY_SENSE_PIN);
+    uint32_t adc_mv = (raw * BATTERY_ADC_REF_MV + BATTERY_ADC_MAX_COUNT / 2u)
+                    / BATTERY_ADC_MAX_COUNT;
+    uint32_t vbat_mv = adc_mv *
+                       (BATTERY_DIVIDER_TOP_OHMS + BATTERY_DIVIDER_BOTTOM_OHMS);
+    vbat_mv = (vbat_mv + BATTERY_DIVIDER_BOTTOM_OHMS / 2u)
+            / BATTERY_DIVIDER_BOTTOM_OHMS;
+    int32_t calibrated = (int32_t)vbat_mv + (int32_t)BATTERY_ADC_CAL_MV;
+    if (calibrated < 0) calibrated = 0;
+    return (calibrated > UINT16_MAX) ? UINT16_MAX : (uint16_t)calibrated;
+#else
     /*
      * Adafruit BSP provides analogReadVDD() which returns millivolts.
      * Uses the internal 0.6V reference with 1/6 gain to measure
      * the supply rail. One ADC read per hour — negligible power.
      */
     return analogReadVDD();
+#endif
 }
 
 uint8_t battery_read_encoded(void) {

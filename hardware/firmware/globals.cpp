@@ -6,9 +6,11 @@ uint32_t      lastRecordedHourIndex = 0;
 
 ActivityState activity = {
     .gravity_avg = 1.0f,
-    .ms_active   = 0,
-    .ms_rest     = 0,
-    .ms_total    = 0,
+    .is_active          = false,
+    .below_threshold_ms = ACTIVITY_REST_CONFIRM_MS,
+    .ms_active          = 0,
+    .ms_rest            = 0,
+    .ms_total           = 0,
 };
 
 volatile bool         syncRequested  = false;

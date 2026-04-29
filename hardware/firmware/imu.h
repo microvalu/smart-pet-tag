@@ -14,7 +14,8 @@
 
 imu_err_t   imu_init(void);
 imu_err_t   imu_read_and_classify(ActivityState *state, float *out_motion);
-const char *imu_activity_label(float motion);
+const char *imu_activity_label(void);
+bool        imu_activity_is_active(void);
 bool        imu_data_ready(void);
 int8_t      imu_read_temperature(void);
 

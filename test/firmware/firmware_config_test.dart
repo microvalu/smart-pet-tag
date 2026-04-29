@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late Map<String, int> configDefines;
   late List<int> featherPinMap;
+  late List<int> pca10056PinMap;
 
   setUpAll(() {
     configDefines = {
@@ -17,11 +18,12 @@ void main() {
       ..._parseConfigDefines('hardware/firmware/types.h'),
     };
     featherPinMap = _parseFeatherPinMap();
+    pca10056PinMap = _parsePca10056PinMap();
   });
 
-  group('Pin mapping: Arduino pin → GPIO matches PCB schematic', () {
-    test('SDA_PIN (D28) resolves to P0.20', () {
-      final pin = configDefines['SDA_PIN']!;
+  group('Feather dev-board pin mapping', () {
+    test('FEATHER_SDA_PIN (D28) resolves to P0.20', () {
+      final pin = configDefines['FEATHER_SDA_PIN']!;
       expect(pin, 28, reason: 'SDA_PIN should be Arduino D28');
       expect(
         featherPinMap[pin],
@@ -30,8 +32,8 @@ void main() {
       );
     });
 
-    test('SCL_PIN (D29) resolves to P0.17', () {
-      final pin = configDefines['SCL_PIN']!;
+    test('FEATHER_SCL_PIN (D29) resolves to P0.17', () {
+      final pin = configDefines['FEATHER_SCL_PIN']!;
       expect(pin, 29, reason: 'SCL_PIN should be Arduino D29');
       expect(
         featherPinMap[pin],
@@ -40,8 +42,8 @@ void main() {
       );
     });
 
-    test('MPU_INT_PIN (D24) resolves to P0.15', () {
-      final pin = configDefines['MPU_INT_PIN']!;
+    test('FEATHER_MPU_INT_PIN (D24) resolves to P0.15', () {
+      final pin = configDefines['FEATHER_MPU_INT_PIN']!;
       expect(pin, 24, reason: 'MPU_INT_PIN should be Arduino D24');
       expect(
         featherPinMap[pin],
@@ -50,11 +52,73 @@ void main() {
       );
     });
 
-    test('I2C pins are not the same', () {
+    test('FEATHER_LED1_PIN (D0) resolves to P0.25', () {
+      final pin = configDefines['FEATHER_LED1_PIN']!;
+      expect(pin, 0, reason: 'LED1_PIN should be Arduino D0');
       expect(
-        configDefines['SDA_PIN'],
-        isNot(configDefines['SCL_PIN']),
-        reason: 'SDA and SCL must be different pins',
+        featherPinMap[pin],
+        25,
+        reason: 'Feather D0 should map to GPIO P0.25 (PCB LED1)',
+      );
+    });
+  });
+
+  group('Custom PCB pca10056 pin mapping', () {
+    test('CUSTOM_PCB_SDA_PIN matches engineer bring-up sketch', () {
+      final pin = configDefines['CUSTOM_PCB_SDA_PIN']!;
+      expect(pin, 17);
+      expect(
+        pca10056PinMap[pin],
+        17,
+        reason: 'pca10056 D17 should map directly to GPIO P0.17',
+      );
+    });
+
+    test('CUSTOM_PCB_SCL_PIN matches engineer bring-up sketch', () {
+      final pin = configDefines['CUSTOM_PCB_SCL_PIN']!;
+      expect(pin, 20);
+      expect(
+        pca10056PinMap[pin],
+        20,
+        reason: 'pca10056 D20 should map directly to GPIO P0.20',
+      );
+    });
+
+    test('CUSTOM_PCB_MPU_INT_PIN resolves to P0.15', () {
+      final pin = configDefines['CUSTOM_PCB_MPU_INT_PIN']!;
+      expect(
+        pca10056PinMap[pin],
+        15,
+        reason: 'pca10056 D15 should map directly to GPIO P0.15 (MP_INT)',
+      );
+    });
+
+    test('CUSTOM_PCB_LED1_PIN matches engineer bring-up sketch', () {
+      final pin = configDefines['CUSTOM_PCB_LED1_PIN']!;
+      expect(pin, 32);
+      expect(
+        pca10056PinMap[pin],
+        32,
+        reason: 'pca10056 D32 should map directly to GPIO P1.00',
+      );
+    });
+
+    test('CUSTOM_PCB_BATTERY_SENSE_PIN matches pca10056 A2', () {
+      final pin = configDefines['CUSTOM_PCB_BATTERY_SENSE_PIN']!;
+      expect(pin, 28, reason: 'pca10056 A2 is Arduino pin 28');
+      expect(
+        pca10056PinMap[pin],
+        28,
+        reason: 'pca10056 A2 should map directly to GPIO P0.28',
+      );
+    });
+
+    test('CUSTOM_PCB_BOOT_PIN resolves to P0.13', () {
+      final pin = configDefines['CUSTOM_PCB_BOOT_PIN']!;
+      expect(
+        pca10056PinMap[pin],
+        13,
+        reason: 'pca10056 D13 should map directly to GPIO P0.13 (BOOT switch)',
       );
     });
   });
@@ -97,15 +161,43 @@ void main() {
     });
   });
 
+  group('Custom PCB battery divider', () {
+    test('battery sense divider matches schematic R14/R15', () {
+      expect(configDefines['BATTERY_DIVIDER_TOP_OHMS'], 1000);
+      expect(configDefines['BATTERY_DIVIDER_BOTTOM_OHMS'], 300);
+    });
+
+    test('ADC constants use 12-bit 3.6V SAADC scale', () {
+      expect(configDefines['BATTERY_ADC_RESOLUTION_BITS'], 12);
+      expect(configDefines['BATTERY_ADC_MAX_COUNT'], 4095);
+      expect(configDefines['BATTERY_ADC_REF_MV'], 3600);
+    });
+  });
+
   group('Feather variant pin map sanity', () {
     test('pin map has at least 30 entries', () {
       expect(featherPinMap.length, greaterThanOrEqualTo(30));
     });
 
     test('I2C pins map to unique GPIOs', () {
-      final sdaGpio = featherPinMap[configDefines['SDA_PIN']!];
-      final sclGpio = featherPinMap[configDefines['SCL_PIN']!];
-      final intGpio = featherPinMap[configDefines['MPU_INT_PIN']!];
+      final sdaGpio = featherPinMap[configDefines['FEATHER_SDA_PIN']!];
+      final sclGpio = featherPinMap[configDefines['FEATHER_SCL_PIN']!];
+      final intGpio = featherPinMap[configDefines['FEATHER_MPU_INT_PIN']!];
+      expect(sdaGpio, isNot(sclGpio), reason: 'SDA and SCL share a GPIO');
+      expect(sdaGpio, isNot(intGpio), reason: 'SDA and INT share a GPIO');
+      expect(sclGpio, isNot(intGpio), reason: 'SCL and INT share a GPIO');
+    });
+  });
+
+  group('pca10056 variant pin map sanity', () {
+    test('pin map covers custom PCB GPIOs', () {
+      expect(pca10056PinMap.length, greaterThan(25));
+    });
+
+    test('custom PCB I2C pins map to unique GPIOs', () {
+      final sdaGpio = pca10056PinMap[configDefines['CUSTOM_PCB_SDA_PIN']!];
+      final sclGpio = pca10056PinMap[configDefines['CUSTOM_PCB_SCL_PIN']!];
+      final intGpio = pca10056PinMap[configDefines['CUSTOM_PCB_MPU_INT_PIN']!];
       expect(sdaGpio, isNot(sclGpio), reason: 'SDA and SCL share a GPIO');
       expect(sdaGpio, isNot(intGpio), reason: 'SDA and INT share a GPIO');
       expect(sclGpio, isNot(intGpio), reason: 'SCL and INT share a GPIO');
@@ -155,6 +247,24 @@ List<int> _parseFeatherPinMap() {
   // Hardcoded Feather nRF52840 Express pin map (BSP 1.7.0) for CI
   // where the Arduino BSP is not installed.
   return _featherPinMapFallback;
+}
+
+/// Parses g_ADigitalPinMap[] from the pca10056 variant used for custom PCB
+/// bring-up and CI firmware compilation.
+List<int> _parsePca10056PinMap() {
+  final bspPaths = [
+    '${Platform.environment['HOME']}/Library/Arduino15/packages/adafruit/hardware/nrf52/1.7.0/variants/pca10056/variant.cpp',
+    '${Platform.environment['HOME']}/.arduino15/packages/adafruit/hardware/nrf52/1.7.0/variants/pca10056/variant.cpp',
+  ];
+
+  for (final path in bspPaths) {
+    final file = File(path);
+    if (file.existsSync()) {
+      return _parsePinMapFromFile(file);
+    }
+  }
+
+  return List<int>.generate(48, (i) => i);
 }
 
 List<int> _parsePinMapFromFile(File file) {

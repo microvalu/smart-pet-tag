@@ -39,14 +39,14 @@ download (so the tag always gets an ACK even when the log is empty).
    **Factory reset** removes `/hours.bin` and `/last_sync.bin` in `storage_factory_reset()` and calls `rtc_reset_for_factory_reset()` so RAM does not keep a stale wall-clock / hour cursor. Until the phone sends a 7-byte timestamp, `rtc_check_and_write_hours` does not advance hours or fabricate calendar time.
 
 2. **"Only ~2–3 hours of activity in 6 hours of wall time"**
-   Each IMU sample adds **wall-time milliseconds** `1000 / effective_sample_rate_hz` to the active class (`ms_active` or `ms_rest`) and to `ms_total`. **Normal** mode uses **25 Hz**; **MPU6050 cycle** (low-power) uses the configured cycle rate (e.g. **~1.25 Hz** when `IMU_LP_WAKE_CTRL=0`). Hour packing stores **seconds as measured**: `ms_cat / 1000` per category and `total_sec = ms_total / 1000` (no scaling to force a full 60-minute bucket).
+   Each successful IMU read adds the **real elapsed milliseconds since the previous read** to the active class (`ms_active` or `ms_rest`) and to `ms_total`. Normal mode and MPU6050 cycle/low-power mode therefore advance counters at the same real-world rate. Hour packing stores **seconds as measured**: `ms_cat / 1000` per category and `total_sec = ms_total / 1000` (no scaling to force a full 60-minute bucket).
 
 ## v3.0.0 changes (from v2.2.0)
 
 | Area | Before (v2.2) | After (v3.0 — MLP) |
 |---|---|---|
 | HourRecord | 18 B v3, sleep/walk/run/steps | **15 B v4** — `active_sec`, `rest_sec`, `total_sec`, `activity_index`, °C, mV |
-| Classifier | `TH_WALK` + `TH_RUN` + sleep posture | **single `TH_ACTIVE` (0.3 g)** — binary active vs rest |
+| Classifier | `TH_WALK` + `TH_RUN` + sleep posture | **raw `TH_ACTIVE` (0.3 g)**: active immediately, rest only after 3 continuous seconds below threshold |
 | Step counter | Windowed peak with dynamic threshold | **removed** |
 | Turn counter | `cnt_turns` | **removed** |
 | Sleep posture | `is_sleeping`, `SLEEP_STILL_MS` | **removed** (folded into rest) |
@@ -110,18 +110,111 @@ With a 200 mAh coin cell, estimated life: **4-6 months**.
 
 Arduino IDE → Adafruit nRF52840 → Upload → 115200 baud.
 
+### Board profiles
+
+`config.h` defaults to the Feather nRF52840 profile for the existing dev-board
+setup. The custom PCB schematic nets are represented by the custom profile:
+
+```text
+-DBOARD_PROFILE=BOARD_PROFILE_CUSTOM_PCB
+```
+
+The current custom profile follows the board designer's bring-up sketch on the
+`pca10056` / nRF52840 DK-style variant. If the custom board later uses a
+different bootloader or custom BSP, override the `*_PIN` values at build time
+and rerun the firmware pin-map tests.
+
+| Schematic net | nRF52840 GPIO | Arduino pin |
+|---|---:|---:|
+| `MU_SDA` | `P0.17` | `D17` |
+| `MU_SCL` | `P0.20` | `D20` |
+| `MP_INT` | `P0.15` | `D15` |
+| `LED1` | `P1.00` | `D32` |
+| Battery divider | `P0.28` | `A2` / `D28` |
+| `BOOT` | `P0.13` | `D13` |
+
 ### Production
 
 Set in Arduino IDE via build flags, or edit `config.h`:
+- `BOARD_PROFILE` **`BOARD_PROFILE_CUSTOM_PCB`** for the custom PCB
 - `WALL_TIME_SPEEDUP` **1** (default): one stored hour per real UTC hour after time sync
 - `DEBUG_LEVEL DEBUG_LEVEL_NONE`
 
 ### Testing / bench
 
+For first custom-PCB bring-up, keep the CPU awake and poll the IMU before
+turning interrupts and sleep back on:
+
+```text
+-DBOARD_PROFILE=BOARD_PROFILE_CUSTOM_PCB
+-DDEBUG_LEVEL=3
+-DPOWER_USE_SLEEP=false
+-DPOWER_IMU_USE_INTERRUPT=false
+-DPOWER_DC_DC_ENABLE=false
+-DWALL_TIME_SPEEDUP=3600
+-DSTORE_BUCKET_SECONDS=60
+```
+
 **Compressed tag time** — set **`WALL_TIME_SPEEDUP`** (e.g. **3600** in `config.h` or `-DWALL_TIME_SPEEDUP=3600`):
 - After the 7-byte clock sync, scaled unix is `(elapsed_real_ms × WALL_TIME_SPEEDUP) / 1000` past the sync instant.
 
 For verbose serial logging, keep or raise `DEBUG_LEVEL` in `config.h`.
+
+After the board proves USB serial, I2C, and BLE sync, test the production power
+path by removing the `POWER_USE_SLEEP=false` and `POWER_IMU_USE_INTERRUPT=false`
+overrides.
+
+### Custom PCB staged bring-up checklist
+
+1. **Electrical sanity before upload**
+   - USB-C enumerates as `/dev/cu.usbmodem*`.
+   - `V_USB`, regulator output, `VDDH`, MPU6050 VDD, and CR2477 voltage are in range.
+   - `RESET`, `BOOT`, and `SW1` pull their nets low when pressed.
+
+2. **Serial boot check**
+   - Upload the bring-up build flags above.
+   - Open serial at 115200 baud.
+   - Expected logs include firmware version, board profile, battery mV, IMU ready,
+     BLE device name, wall-time scale, bucket size, and record count.
+
+3. **Pin-map / I2C check**
+   - Firmware config tests must pass:
+     `flutter test test/firmware/ --reporter expanded`.
+   - Serial must show `IMU: MPU6050 ready`.
+   - If `WHO_AM_I` fails, check `MU_SDA`, `MU_SCL`, MPU power, and pull-ups.
+
+4. **Motion check**
+   - Move the PCB and watch `motion=... low=...ms Active/Rest` logs.
+   - Stillness should trend to `Rest`; movement should cross `TH_ACTIVE`.
+
+5. **Battery check**
+   - Compare `PWR: battery=...mV` with a multimeter on the coin-cell rail.
+   - Apply `BATTERY_ADC_CAL_MV` if the reading has a consistent offset.
+
+6. **BLE sync check**
+   - Confirm the app discovers `PET-XXXX`.
+   - Sync once, then verify v4 records appear with Motion Index, Active, Rest,
+     temperature, and battery.
+
+7. **Interrupt and power check**
+   - Re-enable `POWER_IMU_USE_INTERRUPT=true`; verify samples continue.
+   - Re-enable `POWER_USE_SLEEP=true`; verify BLE still connects and records sync.
+   - Enable `POWER_DC_DC_ENABLE=true` only after confirming the PCB has the
+     required nRF52840 DC-DC inductor network.
+   - Measure current in idle, motion sampling, advertising, and connected sync.
+
+### Battery calibration
+
+The custom PCB bring-up sketch reads battery on `A2` (`D28` / `P0.28` on the
+`pca10056` variant). Compare one firmware-reported voltage with a multimeter and
+adjust:
+
+```text
+-DBATTERY_ADC_CAL_MV=<signed offset>
+```
+
+For example, if firmware reports 2920 mV and the multimeter reads 3000 mV, use
+`-DBATTERY_ADC_CAL_MV=80`.
 
 ## Files
 
