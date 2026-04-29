@@ -297,10 +297,19 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
           : PersistentSyncBar(lastSyncTime: _lastSyncTime, onSyncTap: _syncPet),
       appBar: AppBar(
         backgroundColor: AppColors.background,
-        leadingWidth: UiConfig.paddingLarge * 2,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
-          onPressed: () => Navigator.pop(context),
+        leadingWidth: UiConfig.paddingLarge + UiConfig.iconLarge,
+        leading: Align(
+          alignment: Alignment.centerRight,
+          child: SizedBox(
+            width: UiConfig.iconLarge,
+            height: kToolbarHeight,
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.expand(),
+              icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
         ),
         title: Row(
           mainAxisSize: MainAxisSize.min,
