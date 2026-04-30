@@ -97,14 +97,24 @@ App              Tag
 
 ## Power budget estimate
 
-| State | Current | Duration |
+These are the targets after the heavy power optimization (DC-DC on, IMU
+low-power after 12 s of stillness, BLE TX -4 dBm, slave latency 8). Use the
+"Power audit run" runbook below to verify on a board.
+
+| State | Current (target) | Duration |
 |---|---|---|
-| Sleeping (between 25 Hz samples) | ~5 µA | ~97% of time |
+| Sleeping in IMU low-power (~1.25 Hz cycle) | ~5 µA | ~99% of time when still |
+| Sleeping between 25 Hz samples | ~50 µA | only while pet is moving |
 | IMU read + classify | ~3 mA | ~1 ms per sample |
-| BLE advertising (slow) | ~15 µA avg | continuous |
+| BLE advertising (fast, first 15 s after disconnect) | ~150 µA avg | bounded |
+| BLE advertising (slow, 1 Hz) | ~15 µA avg | continuous between connections |
+| BLE connected, idle (75 ms / latency 8) | ~30 µA avg | seconds–minutes |
 | BLE connected + sync | ~8 mA | seconds |
 
-With a 200 mAh coin cell, estimated life: **4-6 months**.
+With a CR2477 (~1000 mAh nominal, ~600 mAh usable above 2.4 V) the projected
+lifetime is **6–9 months** of mostly-idle pet, falling toward 4 months under
+heavy daily activity. Validate against the runbook before committing to a
+spec.
 
 ## Build
 
@@ -136,9 +146,26 @@ and rerun the firmware pin-map tests.
 ### Production
 
 Set in Arduino IDE via build flags, or edit `config.h`:
-- `BOARD_PROFILE` **`BOARD_PROFILE_CUSTOM_PCB`** for the custom PCB
-- `WALL_TIME_SPEEDUP` **1** (default): one stored hour per real UTC hour after time sync
-- `DEBUG_LEVEL DEBUG_LEVEL_NONE`
+
+```text
+-DBOARD_PROFILE=BOARD_PROFILE_CUSTOM_PCB
+-DDEBUG_LEVEL=DEBUG_LEVEL_NONE
+-DPOWER_USE_SLEEP=true
+-DPOWER_IMU_USE_INTERRUPT=true
+-DPOWER_DC_DC_ENABLE=true
+-DBATTERY_ADC_CAL_MV=<measured>
+```
+
+Notes:
+
+- `WALL_TIME_SPEEDUP` defaults to **1** (one stored hour per real UTC hour
+  after the first phone time sync).
+- `DEBUG_LEVEL_NONE` also short-circuits the 2 s USB-CDC wait in
+  `debug_init()`, saving boot energy and avoiding the USB clock on every reset.
+- `BLE_TX_POWER` defaults to **-4** dBm; raise only if range tests show
+  drops at the user's typical phone-to-collar distance.
+- `BATTERY_ADC_CAL_MV` is a signed offset measured against a multimeter on a
+  known-good board; bake it in once per hardware revision.
 
 ### Testing / bench
 
@@ -202,6 +229,45 @@ overrides.
    - Enable `POWER_DC_DC_ENABLE=true` only after confirming the PCB has the
      required nRF52840 DC-DC inductor network.
    - Measure current in idle, motion sampling, advertising, and connected sync.
+
+### Power audit run
+
+The firmware emits two audit signals at `DEBUG_LEVEL >= INFO`:
+
+1. **Boot** — `PWR: DCDCEN=1 MAINREG=N USBREG=0x...` from `power_log_state()`.
+   `DCDCEN=1` confirms the DC-DC engaged; `MAINREG` indicates which regulator
+   stage actually started; `USBREG` flags VBUS presence so you don't confuse
+   "USB plugged" with "battery only".
+2. **Every 60 s** — `PWR-AUDIT: vbat=NNNNmV LP=N adv=N conn=N still_ms=NNN
+   A=Nds R=Nds T=Nds`. Trend `vbat` and `LP` to confirm the IMU drops to
+   cycle mode after 12 s of stillness.
+
+Procedure:
+
+1. Build instrumented: `-DBOARD_PROFILE=BOARD_PROFILE_CUSTOM_PCB
+   -DDEBUG_LEVEL=3` (everything else at defaults). Capture serial.
+2. **30 min idle** — set the board down, do not move it. Confirm:
+   - `LP=1` within ~12 s of stillness;
+   - `vbat` essentially flat;
+   - `adv=1` and the fast window stops at 15 s.
+3. **30 min motion** — strap to a moving platform / pet. Confirm:
+   - `LP=0` while motion is detected;
+   - `A` counter increases in ~real time, `R` counter pauses.
+4. **One BLE sync** — pair, send sync, disconnect. Confirm:
+   - MTU/DLE upgrade message appears only on the first sync, not on
+     subsequent reconnects;
+   - `vbat` dips a few mV during sync, recovers afterward.
+5. **Overnight idle** — leave instrumented build running, capture the log,
+   compute the slope of `vbat` vs time as a coarse drain rate.
+6. **Production rebuild** — switch to `-DDEBUG_LEVEL=DEBUG_LEVEL_NONE` and
+   measure with a Joulescope or µA meter inline with the coin cell. Record:
+   - LP idle current
+   - Slow-advertising current
+   - Connected-idle current (75 ms interval, latency 8)
+   - Connected sync current
+7. **Lifetime projection** — divide CR2477 usable capacity (~600 mAh above
+   2.4 V) by the weighted average of the four currents above (assume e.g.
+   90 % LP idle / 10 % everything else for a typical pet).
 
 ### Battery calibration
 

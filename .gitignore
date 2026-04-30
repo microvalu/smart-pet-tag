@@ -40,6 +40,9 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
+# Arduino build artifacts
+.arduino-build-*/
+
 # Android Studio build artifacts
 /android/app/debug
 /android/app/profile

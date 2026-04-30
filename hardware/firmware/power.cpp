@@ -11,7 +11,8 @@ void power_init(void) {
     /*
      * The nRF52840 DC-DC converter (REG1) replaces the default LDO
      * and cuts idle current by ~40%.  Only safe when the board has
-     * the required external inductor (all Adafruit nRF52840 boards do).
+     * the required external inductor network (Feather boards always do;
+     * the custom PCB schematic shows DCC/DECC inductors L2/L3/L4).
      */
     NRF_POWER->DCDCEN = 1;
     DBG_INFO("PWR: DC-DC converter enabled\n");
@@ -27,6 +28,21 @@ void power_init(void) {
     analogReadResolution(BATTERY_ADC_RESOLUTION_BITS);
     pinMode(BATTERY_SENSE_PIN, INPUT);
 #endif
+
+    power_log_state();
+}
+
+void power_log_state(void) {
+    /* Read regulator/USB status registers directly so we can spot a board
+     * that booted on the LDO even though POWER_DC_DC_ENABLE was set (e.g.
+     * missing inductor) and so the field log includes the rail context. */
+    uint32_t dcdcen        = NRF_POWER->DCDCEN;
+    uint32_t mainregstatus = NRF_POWER->MAINREGSTATUS;
+    uint32_t usbregstatus  = NRF_POWER->USBREGSTATUS;
+    DBG_INFO("PWR: DCDCEN=%lu MAINREG=%lu USBREG=0x%08lX\n",
+             (unsigned long)dcdcen,
+             (unsigned long)mainregstatus,
+             (unsigned long)usbregstatus);
 }
 
 void power_idle_until_event(void) {
@@ -59,8 +75,9 @@ void power_idle_until_event(void) {
 uint16_t battery_read_mv(void) {
 #if BATTERY_MONITOR_MODE == BATTERY_MONITOR_ADC_DIVIDER
     /*
-     * Custom PCB: CR2477/VDDH is divided by R14/R15 before P0.24 so the SAADC
-     * never sees the full coin-cell voltage.
+     * Custom PCB: CR2477/VDDH is divided by R14/R15 before BATTERY_SENSE_PIN
+     * (currently mapped to A2 / D28 / P0.28 — see config.h for the schematic
+     * vs SAADC discussion) so the SAADC never sees the full coin-cell voltage.
      */
     uint32_t raw = (uint32_t)analogRead(BATTERY_SENSE_PIN);
     uint32_t adc_mv = (raw * BATTERY_ADC_REF_MV + BATTERY_ADC_MAX_COUNT / 2u)

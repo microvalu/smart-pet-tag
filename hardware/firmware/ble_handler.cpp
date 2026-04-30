@@ -34,6 +34,22 @@ static void build_device_identity(void) {
 }
 /* ── Connection callbacks ────────────────────────────────────────── */
 
+/* MTU/DLE negotiation is several extra link-layer exchanges per connect;
+ * skip them on idle reconnects (apps that just keep the link alive) and
+ * only run them once we know the user is about to sync. */
+static uint16_t s_active_conn_hdl = BLE_CONN_HANDLE_INVALID;
+static bool     s_link_upgraded   = false;
+
+static void ble_upgrade_link(uint16_t conn_hdl) {
+    if (s_link_upgraded) return;
+    BLEConnection *conn = Bluefruit.Connection(conn_hdl);
+    if (!conn) return;
+    conn->requestMtuExchange(247);
+    conn->requestDataLengthUpdate();
+    s_link_upgraded = true;
+    DBG_INFO("BLE: MTU/DLE upgrade requested\n");
+}
+
 static void on_connect(uint16_t conn_hdl) {
     BLEConnection *conn = Bluefruit.Connection(conn_hdl);
     if (conn) {
@@ -42,9 +58,9 @@ static void on_connect(uint16_t conn_hdl) {
             BLE_CONN_SLAVE_LATENCY,
             BLE_CONN_SUP_TIMEOUT
         );
-        conn->requestMtuExchange(247);
-        conn->requestDataLengthUpdate();
     }
+    s_active_conn_hdl = conn_hdl;
+    s_link_upgraded   = false;
 
     /* Report battery level to phone OS: 2000mV = 100%, 1600mV = 0% */
     uint16_t mv = battery_read_mv();
@@ -62,6 +78,8 @@ static void on_disconnect(uint16_t conn_hdl, uint8_t reason) {
     if (syncState == SYNC_WAIT_ACK) {
         syncState = SYNC_IDLE;
     }
+    s_active_conn_hdl = BLE_CONN_HANDLE_INVALID;
+    s_link_upgraded   = false;
     DBG_INFO("BLE: disconnected (reason=0x%02X)\n", reason);
 }
 
@@ -147,11 +165,12 @@ void ble_init(void) {
     Bluefruit.Advertising.addName();
     Bluefruit.Advertising.restartOnDisconnect(true);
     Bluefruit.Advertising.setInterval(160, 1600);   /* 100 ms fast, 1 s slow */
-    Bluefruit.Advertising.setFastTimeout(30);        /* 30 s fast window */
+    Bluefruit.Advertising.setFastTimeout(BLE_ADV_FAST_TIMEOUT_S);
     Bluefruit.Advertising.start(0);
 
-    DBG_INFO("BLE: advertising \"%s\" v%s, TX=%d dBm (serial=%s)\n",
-             deviceName, FW_VERSION_STR, BLE_TX_POWER, serialStr);
+    DBG_INFO("BLE: advertising \"%s\" v%s, TX=%d dBm, fast=%us (serial=%s)\n",
+             deviceName, FW_VERSION_STR, BLE_TX_POWER,
+             (unsigned)BLE_ADV_FAST_TIMEOUT_S, serialStr);
 }
 
 /* ── Sync: send every hour the tag has ───────────────────────────── */
@@ -160,6 +179,13 @@ void ble_execute_sync(void) {
     if (!Bluefruit.connected()) {
         syncState = SYNC_IDLE;
         return;
+    }
+
+    /* Negotiate larger MTU + extended data length only now, the first time
+     * the phone actually asks for data — saves a few link-layer exchanges
+     * on every "keep alive" reconnect that never syncs. */
+    if (s_active_conn_hdl != BLE_CONN_HANDLE_INVALID) {
+        ble_upgrade_link(s_active_conn_hdl);
     }
 
     DBG_INFO("Sync: sending...\n");

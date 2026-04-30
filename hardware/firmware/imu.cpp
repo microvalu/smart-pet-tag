@@ -118,8 +118,14 @@ bool imu_data_ready(void) {
     if (hz < 0.5f) hz = 0.5f;
     uint32_t expect_ms = (uint32_t)(1000.0f / hz + 0.5f);
     if (expect_ms < 2u) expect_ms = 2u;
-    /* Poll if no good read for ~1.5 sample periods (missed INT / wiring). */
+    /* Poll if no good read for ~1.5 sample periods (missed INT / wiring).
+     * In low-power cycle mode the nominal rate is ~1.25 Hz, so 1.5x ≈ 1.9 s.
+     * That would have us hitting I2C every couple of seconds even when the
+     * pet is still — clamp the stall fallback to a longer window so the LP
+     * idle path stays cheap.  Real wakes still arrive via the data-ready
+     * interrupt; this only governs the missed-INT recovery polling. */
     uint32_t stall_ms = expect_ms + expect_ms / 2u + 50u;
+    if (_low_power && stall_ms < 5000u) stall_ms = 5000u;
     if ((uint32_t)(now - s_last_imu_ok_ms) >= stall_ms) {
         return true;
     }

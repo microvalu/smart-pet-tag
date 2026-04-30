@@ -19,6 +19,7 @@
 #include "rtc.h"
 #include "ble_handler.h"
 #include "power.h"
+#include <bluefruit.h>
 
 void setup() {
     debug_init(115200);
@@ -37,6 +38,16 @@ void setup() {
         DBG_ERROR("Storage init failed\n");
         while (1) delay(1000);
     }
+
+#if FIRMWARE_CLEAR_STORAGE_ON_BOOT
+    DBG_WARN("Storage: clearing activity log on boot (bench flag)\n");
+    storage_factory_reset();
+    rtc_reset_for_factory_reset();
+    activity.ms_active = 0;
+    activity.ms_rest   = 0;
+    activity.ms_total  = 0;
+    lastRecordedHourIndex = 0;
+#endif
 
     /* Restore RTC from last sync so records use correct dates after power cycle */
     {
@@ -64,6 +75,20 @@ void setup() {
 }
 
 static unsigned long still_since_ms = 0;
+static unsigned long last_power_audit_ms = 0;
+
+static void log_power_audit(unsigned long now_ms) {
+    long as = (long)(activity.ms_active / 1000u);
+    long rs = (long)(activity.ms_rest   / 1000u);
+    long ts = (long)(activity.ms_total  / 1000u);
+    DBG_INFO("PWR-AUDIT: vbat=%umV LP=%d adv=%d conn=%d still_ms=%lu A=%lds R=%lds T=%lds\n",
+             battery_read_mv(),
+             imu_is_low_power() ? 1 : 0,
+             Bluefruit.Advertising.isRunning() ? 1 : 0,
+             Bluefruit.connected() ? 1 : 0,
+             (unsigned long)(now_ms - still_since_ms),
+             as, rs, ts);
+}
 
 void loop() {
     rtc_check_and_write_hours();
@@ -126,6 +151,17 @@ void loop() {
                      imu_activity_label(),
                      imu_is_low_power() ? " [LP]" : "",
                      as, rs, ts);
+        }
+    }
+
+    /* Periodic power-audit log (gated by DEBUG_LEVEL >= INFO).  One line per
+     * minute is enough to trend mV, time-in-LP, and BLE state without keeping
+     * UART meaningfully busy. */
+    {
+        unsigned long now_ms = millis();
+        if (now_ms - last_power_audit_ms >= POWER_AUDIT_LOG_INTERVAL_MS) {
+            last_power_audit_ms = now_ms;
+            log_power_audit(now_ms);
         }
     }
 

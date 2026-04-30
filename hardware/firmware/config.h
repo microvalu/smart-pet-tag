@@ -18,13 +18,25 @@
 #define DATA_UUID_STR     "A9261B36-07EA-F5B7-8846-E1363E48B5BE"
 #define TIME_UUID_STR     "E2A895F0-C1B1-4A2E-8A5E-2B6E6B6B7B8B"
 
-#define BLE_TX_POWER      0                /* dBm: -40,-20,-16,-12,-8,-4,0,+4 */
+#ifndef BLE_TX_POWER
+#define BLE_TX_POWER      (-4)             /* dBm: -40,-20,-16,-12,-8,-4,0,+4 */
+#endif
 
-/* Connection parameter ranges (units of 1.25 ms) */
+/* Connection parameter ranges (units of 1.25 ms).
+ * Wider max interval and higher slave latency let the radio sleep longer
+ * when the link is idle (e.g. after a sync ACK while the phone keeps the
+ * connection up). Up to ~600 ms perceived latency on the phone side. */
 #define BLE_CONN_MIN_INTERVAL   24         /* 30 ms  */
-#define BLE_CONN_MAX_INTERVAL   40         /* 50 ms  */
-#define BLE_CONN_SLAVE_LATENCY  4          /* skip up to 4 events when idle */
+#define BLE_CONN_MAX_INTERVAL   60         /* 75 ms  */
+#define BLE_CONN_SLAVE_LATENCY  8          /* skip up to 8 events when idle */
 #define BLE_CONN_SUP_TIMEOUT    400        /* 4 s supervision timeout */
+
+/* Advertising windows (seconds).  Fast advertising is only useful while a
+ * phone is actively trying to discover the tag — keep it short to avoid
+ * burning battery when the user is not nearby. */
+#ifndef BLE_ADV_FAST_TIMEOUT_S
+#define BLE_ADV_FAST_TIMEOUT_S  15
+#endif
 
 /* ── Board profile / Arduino pin mapping ──────────────────────────── */
 /*
@@ -60,7 +72,15 @@
 #define CUSTOM_PCB_MPU_INT_PIN        15   /* Schematic MP_INT, verify on board */
 #define CUSTOM_PCB_LED1_PIN           32   /* Engineer bring-up sketch: LED */
 #define CUSTOM_PCB_BOOT_PIN           13   /* Schematic BOOT, verify on board */
-#define CUSTOM_PCB_BATTERY_SENSE_PIN  28   /* Engineer bring-up sketch: A2 */
+/* Battery-sense pin: keep the engineer bring-up sketch's A2 mapping (D28 on
+ * pca10056 → P0.28 / SAADC AIN4). The schematic comment in our prior bring-up
+ * notes said P0.24, but P0.24 is NOT a SAADC channel on nRF52840 (SAADC is
+ * P0.02-05 and P0.28-31), so it cannot be read by analogRead. If the
+ * schematic really routes the divider to P0.24, treat it as a hardware ECO
+ * and rework the trace to a SAADC pin (or read VDDH internally via
+ * analogReadVDDH()) — do not silently change this define until that's
+ * confirmed on the board. */
+#define CUSTOM_PCB_BATTERY_SENSE_PIN  28   /* pca10056 A2 → D28 / P0.28 (AIN4) */
 
 #if BOARD_PROFILE == BOARD_PROFILE_FEATHER
 #ifndef SDA_PIN
@@ -100,8 +120,11 @@
 #ifndef BATTERY_MONITOR_MODE
 #define BATTERY_MONITOR_MODE BATTERY_MONITOR_ADC_DIVIDER
 #endif
+/* Schematic shows DCC/DECC inductor network (L2/L3/L4) so the on-chip DC-DC
+ * is safe to enable. If a brand-new board browns out at boot, override at
+ * build time with -DPOWER_DC_DC_ENABLE=false to fall back to the LDO. */
 #ifndef POWER_DC_DC_ENABLE
-#define POWER_DC_DC_ENABLE false            /* Enable only after regulator/inductor validation */
+#define POWER_DC_DC_ENABLE true
 #endif
 #else
 #error "Unknown BOARD_PROFILE"
@@ -216,6 +239,11 @@
 /* ── Timing intervals ─────────────────────────────────────────────── */
 #define LOOP_DELAY_MS            10
 #define SENSOR_PRINT_INTERVAL_MS 2000UL
+/* Power-audit log cadence. One DBG_INFO line per minute is plenty to trend
+ * battery mV and time-in-LP without keeping UART meaningfully busy. */
+#ifndef POWER_AUDIT_LOG_INTERVAL_MS
+#define POWER_AUDIT_LOG_INTERVAL_MS 60000UL
+#endif
 /* Pacing between BLE hour notifications during sync. Does not run when idle;
  * cost is a few 50ms delays while the radio is already active — negligible
  * next to connection TX; lowering it speeds sync, raising it marginally eases
@@ -236,9 +264,11 @@
 /* ── IMU low-power (stillness detection) ───────────────────────────
  * After this many ms below walk threshold, enter MPU cycle (LP) mode.
  * Shorter = faster path to ~1.25Hz samples & longer battery when idle;
- * too short can oscillate 25Hz↔LP if motion is borderline — 20s is a
- * practical default (was 30s). */
-#define IMU_STILL_ENTER_MS       20000UL
+ * too short can oscillate 25Hz↔LP if motion is borderline.  12s is the
+ * current production default (was 20s, originally 30s). */
+#ifndef IMU_STILL_ENTER_MS
+#define IMU_STILL_ENTER_MS       12000UL
+#endif
 
 /* Cycle-mode wake rate when LP: keep 0 for best battery (datasheet ~1.25Hz).
  * Values 1–3 step up to 5/20/40Hz — more wakes, more drain. */
@@ -269,5 +299,12 @@
 #define LAST_SYNC_PATH       "/last_sync.bin"   /* 7 bytes: year(2) month day hour min sec */
 #define STORAGE_BATCH_SIZE   8             /* records per flash read during sync */
 #define STORAGE_MAX_RECORDS  1750          /* capacity cap: ~74 days @ 1 rec/hr; 24.5 KB of 28 KB flash */
+
+/* Bench-only escape hatch: build once with -DFIRMWARE_CLEAR_STORAGE_ON_BOOT=true
+ * to erase activity records + last sync after mounting LittleFS. Calibration is
+ * preserved. Reflash without this flag immediately after the wipe. */
+#ifndef FIRMWARE_CLEAR_STORAGE_ON_BOOT
+#define FIRMWARE_CLEAR_STORAGE_ON_BOOT false
+#endif
 
 #endif /* CONFIG_H */

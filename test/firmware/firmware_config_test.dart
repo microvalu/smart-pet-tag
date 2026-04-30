@@ -161,6 +161,62 @@ void main() {
     });
   });
 
+  group('Power budget defaults', () {
+    test('IMU still-enter delay is 12 s', () {
+      // Lower latches the IMU into ~1.25 Hz cycle mode sooner; raise only if
+      // 25 Hz <-> LP oscillation is observed on a borderline pet.
+      expect(configDefines['IMU_STILL_ENTER_MS'], 12000);
+    });
+
+    test('IMU LP wake control is slowest cycle (0)', () {
+      expect(configDefines['IMU_LP_WAKE_CTRL'], 0);
+    });
+
+    test('BLE connection max interval is 60 (75 ms)', () {
+      expect(configDefines['BLE_CONN_MAX_INTERVAL'], 60);
+    });
+
+    test('BLE slave latency is 8', () {
+      expect(configDefines['BLE_CONN_SLAVE_LATENCY'], 8);
+    });
+
+    test('BLE fast advertising timeout is 15 s', () {
+      expect(configDefines['BLE_ADV_FAST_TIMEOUT_S'], 15);
+    });
+
+    test('Power audit log cadence is 60 s', () {
+      expect(configDefines['POWER_AUDIT_LOG_INTERVAL_MS'], 60000);
+    });
+  });
+
+  group('Custom PCB power knobs', () {
+    test('POWER_DC_DC_ENABLE defaults to true on custom PCB', () {
+      // The regex parser only captures integer #define values, so check the
+      // raw config text for the custom-PCB block default.
+      final cfg = File('hardware/firmware/config.h').readAsStringSync();
+      final re = RegExp(
+        r'BOARD_PROFILE_CUSTOM_PCB[\s\S]*?#ifndef\s+POWER_DC_DC_ENABLE\s+#define\s+POWER_DC_DC_ENABLE\s+(true|false)',
+        multiLine: true,
+      );
+      final m = re.firstMatch(cfg);
+      expect(
+        m,
+        isNotNull,
+        reason: 'custom PCB block must declare POWER_DC_DC_ENABLE default',
+      );
+      expect(m!.group(1), 'true');
+    });
+
+    test('BLE_TX_POWER lowered to -4 dBm', () {
+      // -4 wraps in parens in config.h, so regex-parse the raw line.
+      final cfg = File('hardware/firmware/config.h').readAsStringSync();
+      final re = RegExp(r'#define\s+BLE_TX_POWER\s+\((-?\d+)\)');
+      final m = re.firstMatch(cfg);
+      expect(m, isNotNull, reason: 'BLE_TX_POWER define not found');
+      expect(int.parse(m!.group(1)!), -4);
+    });
+  });
+
   group('Custom PCB battery divider', () {
     test('battery sense divider matches schematic R14/R15', () {
       expect(configDefines['BATTERY_DIVIDER_TOP_OHMS'], 1000);
