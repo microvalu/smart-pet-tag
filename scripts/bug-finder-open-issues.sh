@@ -44,6 +44,31 @@ sha256() {
   fi
 }
 
+# Ensure a GitHub label exists with the given color and description.
+# Idempotent: creates if missing, updates if present. Failures are logged
+# but do not abort — gh issue create will surface a clearer error if the
+# label still doesn't exist when used.
+# Args: name color description
+ensure_label() {
+  local name="$1"
+  local color="$2"
+  local desc="$3"
+  if ! gh label create "$name" --color "$color" --description "$desc" --force >/dev/null 2>&1; then
+    log "warn: could not ensure label '$name' (continuing)"
+  fi
+}
+
+# Map severity to a stable label color.
+severity_color() {
+  case "$1" in
+    P0) echo "b60205" ;; # dark red
+    P1) echo "d93f0b" ;; # orange
+    P2) echo "fbca04" ;; # amber
+    P3) echo "0e8a16" ;; # green
+    *)  echo "ededed" ;; # neutral grey
+  esac
+}
+
 # ── Preconditions ──────────────────────────────────────────────────
 if [[ ! -f "$FINDINGS_FILE" ]]; then
   log "no findings file at $FINDINGS_FILE — nothing to do"
@@ -197,6 +222,15 @@ for ((i = 0; i < ELIGIBLE_COUNT; i++)); do
 
   full_title="$TITLE_PREFIX $category: $title"
   log "creating[$severity] $full_title (fp=$fp_short)"
+
+  # gh issue create fails hard if any --label argument doesn't already
+  # exist on the repo. Make sure all three labels exist before we try.
+  ensure_label "$LABEL_BUG_FINDER" "d73a4a" \
+    "Issue opened by the bug-finder agent."
+  ensure_label "severity:$severity" "$(severity_color "$severity")" \
+    "Severity classified by the bug-finder agent."
+  ensure_label "$fp_label" "ededed" \
+    "Bug-finder fingerprint for dedupe — do not remove or future runs will reopen this issue."
 
   if gh issue create \
       --title "$full_title" \
