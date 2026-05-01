@@ -1,0 +1,225 @@
+name: Bug Finder (daily)
+
+# Daily Cursor agent that hunts real correctness bugs and firmware-app
+# contract drift. Read-only on the working tree; writes only the report
+# and findings JSON, which a downstream step turns into GitHub issues.
+#
+# Phased rollout (override via workflow_dispatch input or repo variable):
+#   shadow → no issues created (default for week 1)
+#   p0     → P0 issues only (week 2)
+#   p0p1   → P0 and P1 issues with the 5/run cap (week 3+)
+#
+# Set the repo variable BUG_FINDER_MODE to flip phases without code edits.
+# Required repo secret: CURSOR_API_KEY.
+# Optional repo variable: CURSOR_AGENT_MODEL (defaults to a sensible pick).
+
+on:
+  schedule:
+    - cron: "0 13 * * *" # ~08:00 ICT, off-peak UTC
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Issue creation mode (overrides repo var BUG_FINDER_MODE)."
+        type: choice
+        required: false
+        default: ""
+        options:
+          - ""
+          - shadow
+          - p0
+          - p0p1
+      deep_sweep:
+        description: "Force weekly mode (full-tree + dependency review)."
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: bug-finder
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  scan:
+    name: Daily bug finder
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      FLUTTER_VERSION: "3.41.0"
+      BUG_FINDER_MODE: ${{ github.event.inputs.mode != '' && github.event.inputs.mode || vars.BUG_FINDER_MODE || 'shadow' }}
+      CURSOR_AGENT_MODEL: ${{ vars.CURSOR_AGENT_MODEL || 'auto' }}
+      MAX_ISSUES_PER_RUN: "5"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - name: Compute run mode
+        id: mode
+        run: |
+          set -euo pipefail
+          mkdir -p .bug-finder
+          DOW="$(date -u +%u)"
+          DATE="$(date -u +%F)"
+          DEEP="${{ github.event.inputs.deep_sweep }}"
+          if [[ "$DOW" == "1" || "$DEEP" == "true" ]]; then
+            RUN_MODE="weekly"
+          else
+            RUN_MODE="focused"
+          fi
+          echo "BUG_FINDER_DATE=$DATE" >> "$GITHUB_ENV"
+          echo "BUG_FINDER_DOW=$DOW"   >> "$GITHUB_ENV"
+          echo "BUG_FINDER_RUN_MODE=$RUN_MODE" >> "$GITHUB_ENV"
+          echo "Date=$DATE DOW=$DOW RunMode=$RUN_MODE IssueMode=$BUG_FINDER_MODE Model=$CURSOR_AGENT_MODEL"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Pre-collect signals — analyze
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos | tee .bug-finder/analyze.txt
+
+      - name: Pre-collect signals — tests
+        continue-on-error: true
+        run: flutter test --reporter compact | tee .bug-finder/tests.txt
+
+      - name: Pre-collect signals — outdated deps (weekly only)
+        if: env.BUG_FINDER_RUN_MODE == 'weekly'
+        continue-on-error: true
+        run: flutter pub outdated --mode=null-safety | tee .bug-finder/outdated.txt
+
+      - name: Download yesterday's report (for dedupe)
+        continue-on-error: true
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          name: bug-finder-report
+          path: .bug-finder/previous/
+          if_no_artifact_found: warn
+          workflow: bug-finder.yml
+
+      - name: Stage previous report
+        run: |
+          if [[ -f .bug-finder/previous/bug-finder-report.md ]]; then
+            cp .bug-finder/previous/bug-finder-report.md .bug-finder/previous-report.md
+            echo "Previous report staged."
+          else
+            echo "No previous report available (first run or expired artifact)."
+          fi
+
+      - name: Install Cursor CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL https://cursor.com/install | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run Cursor bug-finder agent
+        id: agent
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CURSOR_API_KEY:-}" ]]; then
+            echo "::error::CURSOR_API_KEY secret is not set; skipping agent run."
+            exit 1
+          fi
+
+          # Build the prompt with today's substitutions baked in.
+          PROMPT="$(BUG_FINDER_DATE='${BUG_FINDER_DATE}' BUG_FINDER_DOW='${BUG_FINDER_DOW}' \
+            envsubst < .cursor/agents/bug-finder.task.md)"
+
+          MODEL_ARG=()
+          if [[ "$CURSOR_AGENT_MODEL" != "auto" && -n "$CURSOR_AGENT_MODEL" ]]; then
+            MODEL_ARG=(--model "$CURSOR_AGENT_MODEL")
+          fi
+
+          echo "Running cursor-agent (model=${CURSOR_AGENT_MODEL})..."
+          cursor-agent "${MODEL_ARG[@]}" \
+            --output-format text \
+            -p "$PROMPT" \
+            > .bug-finder/agent-stdout.log 2>&1 || {
+              echo "::error::cursor-agent exited non-zero. See agent-stdout.log artifact."
+              tail -200 .bug-finder/agent-stdout.log || true
+              # Ensure downstream steps see a deterministic empty result rather
+              # than guessing — the script will skip issue creation cleanly.
+              [[ -f bug-finder-findings.json ]] || echo '[]' > bug-finder-findings.json
+              [[ -f bug-finder-report.md ]] || \
+                printf '# Bug-Finder Report — %s\n\n_Agent run failed._ See `agent-stdout.log` artifact.\n' \
+                  "$BUG_FINDER_DATE" > bug-finder-report.md
+              exit 1
+            }
+
+      - name: Validate findings JSON
+        id: validate
+        run: |
+          set -euo pipefail
+          if [[ ! -f bug-finder-findings.json ]]; then
+            echo "::warning::No bug-finder-findings.json produced; treating as empty."
+            echo '[]' > bug-finder-findings.json
+          fi
+          if ! jq -e 'type == "array"' bug-finder-findings.json >/dev/null; then
+            echo "::error::bug-finder-findings.json is not a JSON array; refusing to create issues."
+            mv bug-finder-findings.json bug-finder-findings.invalid.json
+            echo '[]' > bug-finder-findings.json
+            exit 0
+          fi
+          jq -e '
+            all(.[]; (
+              (.severity // "") | IN("P0","P1")
+            ) and (
+              (.category // "") | IN(
+                "protocol-drift","concurrency","null-safety","schema",
+                "time-clock","power","imu","storage","tests","deps","dead-code"
+              )
+            ) and ((.title // "") != "") and ((.file // "") != "")
+            and ((.summary // "") != "")
+          )' bug-finder-findings.json >/dev/null || {
+            echo "::warning::Some findings failed schema validation; the issues script will skip them."
+          }
+
+      - name: Open issues (phased rollout)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUG_FINDER_MODE: ${{ env.BUG_FINDER_MODE }}
+          MAX_ISSUES_PER_RUN: ${{ env.MAX_ISSUES_PER_RUN }}
+          REPORT_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: bash scripts/bug-finder-open-issues.sh
+
+      - name: Upload report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bug-finder-report
+          path: |
+            bug-finder-report.md
+            bug-finder-findings.json
+            bug-finder-findings.invalid.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload signals artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bug-finder-signals
+          path: |
+            .bug-finder/analyze.txt
+            .bug-finder/tests.txt
+            .bug-finder/outdated.txt
+            .bug-finder/agent-stdout.log
+            .bug-finder/previous-report.md
+          if-no-files-found: ignore
+          retention-days: 14

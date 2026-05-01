@@ -1,0 +1,121 @@
+# AGENTS.md
+
+> Foundation document for any AI coding agent (Cursor, Claude Code, OpenAI Codex,
+> Gemini Code Assist, etc.) working in this repository.
+>
+> Read this file before doing anything else. It is intentionally small. Specialized
+> agents have their own prompts under [.cursor/agents/](.cursor/agents/).
+
+## What this repo is
+
+Smart Pet Tag — a Flutter app + nRF52840 BLE pet tracker firmware.
+
+```text
+lib/                Flutter app (services, models, screens, widgets, database)
+hardware/firmware/  Arduino/Bluefruit nRF52840 firmware (PET-TRACKER-ROM)
+test/               Dart tests (unit, widget, protocol contract, firmware config)
+docs/               Specs and diagrams (mlp-spec.md is the source of truth)
+.cursor/agents/     Specialized agent prompts (bug-finder, etc.)
+.cursor/rules/      Auto-attached Cursor rules
+.cursor/plans/      Multi-step plan files (local; gitignored)
+.github/workflows/  CI + scheduled agents
+```
+
+The product surface is **MLP** (minimum lovable product): one **activity index**
+(0–100), **Active vs Rest** labels, **trend**, **routine**, and **device trust**.
+There is **no walk, no run, no step counter** in v1 — anywhere on the wire,
+in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
+
+## Hard contracts (changing any of these without updating both sides is a P0 bug)
+
+- **`HourRecord` v4 is exactly 15 bytes**, packed little-endian.
+  Layout in [hardware/firmware/types.h](hardware/firmware/types.h),
+  parser in [lib/services/hour_record_parser.dart](lib/services/hour_record_parser.dart),
+  fixtures in [test/protocol/hour_record_vectors.json](test/protocol/hour_record_vectors.json).
+- **Time-sync packet is exactly 7 bytes**: `year(uint16 LE), month, day, hour, minute, second`.
+  Constant `BLE_TIME_SYNC_LEN` in [hardware/firmware/config.h](hardware/firmware/config.h);
+  app side in `BleService.syncTimeToTag()` in [lib/services/ble_service.dart](lib/services/ble_service.dart).
+- **BLE UUIDs** must agree byte-for-byte between
+  [hardware/firmware/config.h](hardware/firmware/config.h) (`SERVICE_UUID_STR`, `DATA_UUID_STR`, `TIME_UUID_STR`)
+  and [lib/config/ble_config.dart](lib/config/ble_config.dart)
+  (`romServiceUuid`, `romDataCharacteristicUuid`, `romTimeCharacteristicUuid`).
+- **Command bytes**: `0x01` sync, `0x04` calibrate, `0x05` factory reset.
+  Defined in `config.h`; mirrored in `BleConfig`.
+- **Sync handshake**: phone writes 7B time → writes `0x01` → tag notifies N×15B records → tag notifies 15B all-zero end marker → phone writes 7B time again as ACK → tag clears storage. See `BleService.performRomSync` and `ble_execute_sync` / `on_time_write` in [hardware/firmware/ble_handler.cpp](hardware/firmware/ble_handler.cpp).
+- **`WALL_TIME_SPEEDUP` is firmware-only** ([hardware/firmware/config.h](hardware/firmware/config.h)). The app must never reference it; it would silently break wall-clock arithmetic on the phone.
+- **SQLite schema is at version 10 (MLP)** — see [lib/config/database_config.dart](lib/config/database_config.dart). Any schema change in [lib/database/database_helper.dart](lib/database/database_helper.dart) must bump the version and add an `_upgradeTables` branch.
+
+## Conventions
+
+- **Style is enforced.** `dart format` + `flutter analyze --no-fatal-infos` run on every PR via [.github/workflows/ci.yml](.github/workflows/ci.yml) and on every commit via [.githooks/pre-commit](.githooks/pre-commit). Do not hand-fix style; let the tools do it.
+- **Lints**: see [analysis_options.yaml](analysis_options.yaml) — strict-casts/inference/raw-types are on, `prefer_single_quotes`, `require_trailing_commas`, `cancel_subscriptions`, `close_sinks`, `prefer_const_*`.
+- **Imports**: `package:smart_pet_tag/...` only (relative imports are lint-banned).
+- **Coverage gate**: 50% line coverage minimum on PR ([.github/workflows/ci.yml](.github/workflows/ci.yml) line 77).
+- **Plans** live under [.cursor/plans/](.cursor/plans/) as `<slug>_<8hex>.plan.md` with YAML frontmatter (`name`, `overview`, `todos[]`, `isProject`).
+
+## How agents are organized in this repo
+
+- **Project-wide context (this file)** → general repo conventions, hard
+  contracts, and the catalog below.
+- **Scoped `AGENTS.md` per major directory** → focused guardrails for
+  agents already working inside that subtree. Read the scoped file _in
+  addition to_ this one when you're editing files in that directory.
+- **Specialized agent role + invariants (stable)** → `.cursor/agents/<role>.system.md`.
+- **Per-run instructions (changes daily)** → `.cursor/agents/<role>.task.md`.
+- **Repo-specific checklists referenced by the role** → `.cursor/agents/<role>.checklist.md`.
+- **Auto-attached IDE guardrails** → `.cursor/rules/<role>.mdc`.
+- **Schedule + plumbing** → `.github/workflows/<role>.yml`.
+
+### Scoped AGENTS.md catalog
+
+- [lib/services/AGENTS.md](lib/services/AGENTS.md) — BLE, sync, parser,
+  storage. The app side of the firmware-app contract.
+- [lib/database/AGENTS.md](lib/database/AGENTS.md) — SQLite schema and
+  migration ladder.
+- [lib/config/AGENTS.md](lib/config/AGENTS.md) — config constants
+  (BLE UUIDs, command bytes) mirrored with firmware.
+- [lib/models/AGENTS.md](lib/models/AGENTS.md) — `ActivityHour`, `Pet`,
+  shapes that span parser ↔ DB ↔ UI.
+- [lib/screens/AGENTS.md](lib/screens/AGENTS.md) — screens, `mounted`
+  checks, navigation.
+- [lib/widgets/AGENTS.md](lib/widgets/AGENTS.md) — reusable presentational
+  widgets, controller lifecycle.
+- [hardware/firmware/AGENTS.md](hardware/firmware/AGENTS.md) — nRF52840
+  firmware (Bluefruit, MPU6050, LittleFS, power).
+- [test/AGENTS.md](test/AGENTS.md) — unit, widget, protocol-contract, and
+  firmware-config tests; CI gates.
+
+### Specialized agents
+
+- **bug-finder** — daily read-only sweep for real correctness bugs and
+  firmware-app contract drift. See [docs/bug-finder/README.md](docs/bug-finder/README.md).
+
+## Default rules for any agent in this repo
+
+1. **Read before you write.** Always open the files you intend to modify; never edit blind.
+2. **Two-sided changes.** If you touch any of the hard contracts above, update both sides and the protocol/firmware tests in the same change. CI in [.github/workflows/ci.yml](.github/workflows/ci.yml) will catch most drift.
+3. **No new dependencies** without strong justification. Use `flutter pub add` (don't hand-edit `pubspec.yaml`) and commit the resulting `pubspec.lock`.
+4. **No re-introducing walk/run/steps**. They were deliberately removed for MLP; see [.cursor/plans/mlp_motion_intelligence_e4b8c0d1.plan.md](.cursor/plans/mlp_motion_intelligence_e4b8c0d1.plan.md).
+5. **Power and battery are first-class.** Changes in [hardware/firmware/power.cpp](hardware/firmware/power.cpp), [hardware/firmware/imu.cpp](hardware/firmware/imu.cpp), or sampling rates must keep [hardware/firmware/POWER_TODO.md](hardware/firmware/POWER_TODO.md) honest.
+6. **No `print` in production paths.** Use `debugPrint`/`DBG_*` macros gated by debug level.
+7. **Don't regenerate `*.g.dart` / `*.freezed.dart` by hand.** Use `dart run build_runner build`.
+8. **Plans live in `.cursor/plans/`.** When given a multi-step task, follow the existing plan file rather than re-deriving it.
+
+## Local commands
+
+```bash
+flutter pub get
+flutter analyze --no-fatal-infos
+flutter test                      # all
+flutter test test/protocol/       # firmware-app contract only
+flutter test test/firmware/       # firmware config + pin map only
+dart format .
+```
+
+## When in doubt
+
+- Spec questions → [docs/mlp-spec.md](docs/mlp-spec.md).
+- IMU rules → [docs/IMU_PET_ACTIVITY_RULES.md](docs/IMU_PET_ACTIVITY_RULES.md).
+- Firmware sketch layout → [hardware/firmware/README_SKETCH.md](hardware/firmware/README_SKETCH.md).
+- Power state → [hardware/firmware/POWER_TODO.md](hardware/firmware/POWER_TODO.md).
+- Architecture overview → [docs/smart-pet-tag-architecture.drawio](docs/smart-pet-tag-architecture.drawio) and [README.md](README.md).

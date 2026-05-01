@@ -1,0 +1,87 @@
+---
+description: Hard cross-side contracts for smart-pet-tag. Loaded into every session.
+alwaysApply: true
+---
+
+# Hard contracts (smart-pet-tag)
+
+Touching any of the following without updating **both sides** in the same
+change is a P0 bug. Style and lints are out of scope here — see
+`analysis_options.yaml`.
+
+## 15-byte `HourRecord` v4 (firmware ↔ app)
+
+- C struct in `hardware/firmware/types.h`,
+  guarded by `_Static_assert(sizeof(HourRecord) == 15)`.
+- Dart parser in
+  `lib/services/hour_record_parser.dart`
+  with `recordSize = 15`, `Endian.little` everywhere.
+- Golden vectors in
+  `test/protocol/hour_record_vectors.json`.
+- Layout: `[ ver | year LE u16 | month | day | hour | active_sec LE u16 |
+  rest_sec LE u16 | total_sec LE u16 | activity_index | temperature i8 |
+  battery ]`.
+
+## 7-byte time-sync packet
+
+- Built in `BleService.syncTimeToTag()` and read in `on_time_write`
+  (firmware) when `len >= BLE_TIME_SYNC_LEN`.
+- Layout: `year LE u16, month, day, hour, minute, second`. `BLE_TIME_SYNC_LEN = 7`.
+- The same characteristic also accepts 1-byte command codes — that is
+  intentional and unrelated to packet length:
+  - `0x01` sync request → `BLE_CMD_SYNC_REQUEST`
+  - `0x04` calibrate → `BLE_CMD_CALIBRATE`
+  - `0x05` factory reset → `BLE_CMD_FACTORY_RESET`
+
+## BLE UUIDs and command bytes
+
+Must agree byte-for-byte (lowercase, ignoring dashes for UUIDs) between
+`hardware/firmware/config.h` and
+`lib/config/ble_config.dart`:
+
+- `SERVICE_UUID_STR` ↔ `BleConfig.romServiceUuid`
+- `DATA_UUID_STR` ↔ `BleConfig.romDataCharacteristicUuid`
+- `TIME_UUID_STR` ↔ `BleConfig.romTimeCharacteristicUuid`
+- Command bytes above ↔ `romSyncCommand`/`calibrateCommand`/`resetCommand`.
+
+## Database schema versioning
+
+- Current version: `DatabaseConfig.version` in
+  `lib/config/database_config.dart` (currently 10, MLP).
+- Any change to `_createTables` in
+  `lib/database/database_helper.dart`
+  requires:
+  1. Bumping `DatabaseConfig.version`.
+  2. Adding a matching `if (oldVersion < N)` branch in `_upgradeTables`
+     that migrates existing user data without dropping rows.
+
+## MLP scope (no gait, no steps, no sleep)
+
+- Walk, run, step counter, and sleep concepts are **deliberately not in v1** —
+  see `docs/mlp-spec.md` and
+  `.cursor/plans/mlp_motion_intelligence_e4b8c0d1.plan.md`.
+- Re-introducing them anywhere — wire format, DB column, UI string,
+  marketing copy — is a P0 product bug.
+
+## `WALL_TIME_SPEEDUP` is firmware-only
+
+- Defined in `hardware/firmware/config.h`;
+  scales tag wall-clock for bench testing.
+- Any reference to it (or to `3600`-based time scaling) from `lib/` is a
+  bug — the phone receives already-resolved real time.
+
+## Off-limits without explicit ask
+
+Never propose changes to these unless the user asks:
+
+- `.github/workflows/` (CI plumbing)
+- `.githooks/` (pre-commit)
+- `pubspec.yaml`, `pubspec.lock`
+- `analysis_options.yaml`
+- `ios/Podfile.lock`, `android/gradle/wrapper/gradle-wrapper.properties`
+
+## When in doubt
+
+- Repo-wide foundation: `AGENTS.md`.
+- Scoped per-directory guidance: each major dir has its own `AGENTS.md`.
+- Spec: `docs/mlp-spec.md`.
