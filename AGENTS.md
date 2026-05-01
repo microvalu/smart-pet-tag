@@ -61,7 +61,7 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
   agents already working inside that subtree. Read the scoped file _in
   addition to_ this one when you're editing files in that directory.
 - **Specialized agent role + invariants (stable)** → `.cursor/agents/<role>.system.md`.
-- **Per-run instructions (changes daily)** → `.cursor/agents/<role>.task.md`.
+- **Per-run instructions (changes per run)** → `.cursor/agents/<role>.task.md`.
 - **Repo-specific checklists referenced by the role** → `.cursor/agents/<role>.checklist.md`.
 - **Auto-attached IDE guardrails** → `.cursor/rules/<role>.mdc`.
 - **Schedule + plumbing** → `.github/workflows/<role>.yml`.
@@ -87,7 +87,7 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 
 ### Specialized agents
 
-- **bug-finder** — daily read-only sweep for real correctness bugs and
+- **bug-finder** — twice-weekly read-only sweep for real correctness bugs and
   firmware-app contract drift. See [docs/bug-finder/README.md](docs/bug-finder/README.md).
 
 ## Default rules for any agent in this repo

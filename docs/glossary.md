@@ -272,7 +272,7 @@ hard contracts live in
 
 ### Bug-finder
 
-The daily Cursor agent that scans the repo for real correctness bugs
+The twice-weekly Cursor agent that scans the repo for real correctness bugs
 and contract drift. Read-only on the working tree; opens deduped
 GitHub issues. Operator's manual:
 [docs/bug-finder/README.md](bug-finder/README.md).

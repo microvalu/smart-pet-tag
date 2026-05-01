@@ -9,9 +9,9 @@ alwaysApply: false
 
 # Bug-finder rules (smart-pet-tag)
 
-These are encoded as **rules** so any Cursor session — not just the daily
-bug-finder agent — surfaces them when touching the contract surface. They
-mirror the `.cursor/agents/bug-finder.checklist.md`.
+These are encoded as **rules** so any Cursor session — not just the
+scheduled bug-finder agent — surfaces them when touching the contract
+surface. They mirror the `.cursor/agents/bug-finder.checklist.md`.
 
 ## Hard contracts (P0 if violated)
 

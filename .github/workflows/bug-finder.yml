@@ -1,8 +1,10 @@
-name: Bug Finder (daily)
+name: Bug Finder
 
-# Daily Cursor agent that hunts real correctness bugs and firmware-app
-# contract drift. Read-only on the working tree; writes only the report
-# and findings JSON, which a downstream step turns into GitHub issues.
+# Scheduled Cursor agent that hunts real correctness bugs and firmware-app
+# contract drift. Runs twice weekly (Mon + Thu) — Monday is the weekly
+# deep sweep, Thursday is a focused mid-week catchup. Read-only on the
+# working tree; writes only the report and findings JSON, which a
+# downstream step turns into GitHub issues.
 #
 # Phased rollout (override via workflow_dispatch input or repo variable):
 #   shadow → no issues created (default for week 1)
@@ -15,7 +17,10 @@ name: Bug Finder (daily)
 
 on:
   schedule:
-    - cron: "0 13 * * *" # ~08:00 ICT, off-peak UTC
+    # 13:00 UTC ≈ 20:00 ICT, off-peak. Mon = weekly deep sweep + deps,
+    # Thu = focused diff sweep (last 96 h — see lookback note in
+    # .cursor/agents/bug-finder.task.md).
+    - cron: "0 13 * * 1,4"
   workflow_dispatch:
     inputs:
       mode:
@@ -44,7 +49,7 @@ permissions:
 
 jobs:
   scan:
-    name: Daily bug finder
+    name: Bug finder scan
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -145,8 +150,12 @@ jobs:
             MODEL_ARG=(--model "$CURSOR_AGENT_MODEL")
           fi
 
+          # --force trusts the workspace non-interactively; the agent is
+          # already constrained to read-only behavior by its system prompt
+          # and the workflow runs against a checked-out copy of main.
           echo "Running cursor-agent (model=${CURSOR_AGENT_MODEL})..."
           cursor-agent "${MODEL_ARG[@]}" \
+            --force \
             --output-format text \
             -p "$PROMPT" \
             > .bug-finder/agent-stdout.log 2>&1 || {

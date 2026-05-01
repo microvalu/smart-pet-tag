@@ -1,8 +1,16 @@
 # Bug-Finder Agent — Operator's Manual
 
-Daily Cursor agent that scans the repo for real correctness bugs and
+Scheduled Cursor agent that scans the repo for real correctness bugs and
 firmware-app contract drift, then opens deduped GitHub issues. Read-only on
 the working tree. Capped at 5 issues per run.
+
+**Schedule:** twice weekly at **13:00 UTC** (≈ 20:00 ICT) — **Mondays**
+(weekly deep sweep + dependency review) and **Thursdays** (focused mid-week
+catchup over the last **96 h** of diffs — sized for the Mon→Thu = 72 h gap
+plus a 24 h buffer). Adjust the cron in
+[.github/workflows/bug-finder.yml](../../.github/workflows/bug-finder.yml)
+if you want a different cadence; `workflow_dispatch` is always available
+for ad-hoc runs.
 
 > **Where everything lives:**
 >
@@ -63,22 +71,25 @@ input without changing the variable.
 
 ## Suggested rollout
 
-Per the plan in [.cursor/plans/](../../.cursor/plans/):
+Per the plan in [.cursor/plans/](../../.cursor/plans/). With the
+twice-weekly cadence, expect ~2 scheduled runs per phase per week — give
+each phase enough wall-clock to see real signal before promoting.
 
-1. **Week 1 — `shadow`.** Trigger `workflow_dispatch` 3–5 times. Read the
+1. **Phase 1 — `shadow`.** Trigger `workflow_dispatch` 3–5 times. Read the
    `bug-finder-report` artifact. If a finding is a false positive, add the
    anti-pattern to the [checklist](../../.cursor/agents/bug-finder.checklist.md)
    under "Anti-patterns (do not flag)" and re-run. Repeat until signal:noise
    feels right.
-2. **Week 2 — `p0`.** Flip `BUG_FINDER_MODE=p0`. Watch the issue list. If
+2. **Phase 2 — `p0`.** Flip `BUG_FINDER_MODE=p0`. Watch the issue list. If
    any P0 is wrong, close it and edit the checklist; the fingerprint label
    prevents the same finding being reopened.
-3. **Week 3+ — `p0p1`.** Flip `BUG_FINDER_MODE=p0p1`. The 5/run cap is
+3. **Phase 3 — `p0p1`.** Flip `BUG_FINDER_MODE=p0p1`. The 5/run cap is
    enforced by the issues script; if the cap is being hit consistently,
    triage the backlog before relaxing.
-4. **Week 4 — Monday weekly sweep on.** No flag needed; the workflow
-   already runs in weekly mode on Monday automatically. If dependency
-   findings are noisy, split them into a separate biweekly workflow.
+
+> The Monday weekly sweep (full tree + dependency review) is built into
+> the schedule from day one, since Mon is one of the two scheduled days.
+> No separate flag to flip.
 
 ## How to trigger manually
 

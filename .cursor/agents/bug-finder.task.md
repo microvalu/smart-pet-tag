@@ -12,7 +12,13 @@ you want to change *what* the agent does this run; iterate in
 - **Day of week**: substituted as `${BUG_FINDER_DOW}` (`1`=Mon … `7`=Sun).
 - **Mode**:
   - `1` (Mon) → **weekly sweep**: full tree pass + dependency review (T3).
-  - `2`–`7` → **focused**: diffs from the last 36 hours + T1 + T2 if budget allows.
+  - `2`–`7` → **focused**: diffs from the last **96 hours** + T1 + T2 if budget allows.
+
+> The 96 h window is sized for the twice-weekly (Mon + Thu) cron in
+> `.github/workflows/bug-finder.yml`. The longest gap between scheduled runs
+> is Mon→Thu = 72 h; 96 h adds a 24 h buffer for clock drift, late starts,
+> or a skipped run. If the cron changes, update this number to match
+> `<longest-gap-between-runs> + ~24 h buffer` (or wire it to an env var).
 
 The workflow may also set `BUG_FINDER_DEEP_SWEEP=1` to force weekly mode on
 demand from a `workflow_dispatch` invocation.
@@ -29,7 +35,7 @@ demand from a `workflow_dispatch` invocation.
    - `.bug-finder/previous-report.md` (yesterday's report — use for dedupe)
 4. Build the working set:
    - **Focused mode**: files appearing in
-     `git log --since="36 hours ago" --name-only` and
+     `git log --since="96 hours ago" --name-only` and
      `git diff HEAD~7..HEAD -- lib/ hardware/`.
    - **Weekly mode**: all of `lib/services/`, `lib/database/`,
      `lib/config/`, and `hardware/firmware/`.

@@ -1,6 +1,6 @@
 <!-- markdownlint-disable-file MD041 -->
 <!--
-Thanks for the PR. The checklist below is the same drift the daily
+Thanks for the PR. The checklist below is the same drift the scheduled
 bug-finder agent looks for; running it at write-time saves a round-trip.
 Skip items that don't apply, but don't delete them — reviewers scan for the
 unchecked ones.
