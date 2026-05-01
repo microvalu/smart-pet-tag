@@ -152,7 +152,7 @@ Set in Arduino IDE via build flags, or edit `config.h`:
 -DDEBUG_LEVEL=DEBUG_LEVEL_NONE
 -DPOWER_USE_SLEEP=true
 -DPOWER_IMU_USE_INTERRUPT=true
--DPOWER_DC_DC_ENABLE=true
+-DPOWER_DC_DC_ENABLE=false
 -DBATTERY_ADC_CAL_MV=<measured>
 ```
 
@@ -164,6 +164,10 @@ Notes:
   `debug_init()`, saving boot energy and avoiding the USB clock on every reset.
 - `BLE_TX_POWER` defaults to **-4** dBm; raise only if range tests show
   drops at the user's typical phone-to-collar distance.
+- `POWER_DC_DC_ENABLE` stays **false** on the current custom PCB until the
+  nRF52840 `DCC`/`DCCH`/`VDDH` inductor-capacitor network is verified against
+  the Nordic reference design and the populated BOM. Field bring-up showed BLE
+  advertising works with DC-DC disabled and fails when enabled.
 - `BATTERY_ADC_CAL_MV` is a signed offset measured against a multimeter on a
   known-good board; bake it in once per hardware revision.
 
@@ -226,8 +230,10 @@ overrides.
 7. **Interrupt and power check**
    - Re-enable `POWER_IMU_USE_INTERRUPT=true`; verify samples continue.
    - Re-enable `POWER_USE_SLEEP=true`; verify BLE still connects and records sync.
-   - Enable `POWER_DC_DC_ENABLE=true` only after confirming the PCB has the
-     required nRF52840 DC-DC inductor network.
+   - TODO: enable `POWER_DC_DC_ENABLE=true` only after confirming the PCB has
+     the required nRF52840 DC-DC network: correct `DCC`/`DCCH`/`VDDH`
+     connections, L/C values, layout, and populated parts per Nordic reference
+     design.
    - Measure current in idle, motion sampling, advertising, and connected sync.
 
 ### Power audit run

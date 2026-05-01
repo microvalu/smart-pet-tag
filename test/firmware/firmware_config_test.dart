@@ -190,7 +190,7 @@ void main() {
   });
 
   group('Custom PCB power knobs', () {
-    test('POWER_DC_DC_ENABLE defaults to true on custom PCB', () {
+    test('POWER_DC_DC_ENABLE defaults to false on custom PCB', () {
       // The regex parser only captures integer #define values, so check the
       // raw config text for the custom-PCB block default.
       final cfg = File('hardware/firmware/config.h').readAsStringSync();
@@ -204,7 +204,7 @@ void main() {
         isNotNull,
         reason: 'custom PCB block must declare POWER_DC_DC_ENABLE default',
       );
-      expect(m!.group(1), 'true');
+      expect(m!.group(1), 'false');
     });
 
     test('BLE_TX_POWER lowered to -4 dBm', () {

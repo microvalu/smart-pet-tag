@@ -9,9 +9,11 @@ log can be cross-referenced.
 - **`DEBUG_LEVEL`** defaults to `DEBUG_LEVEL_ERROR` in `config.h`. Production
   builds should explicitly use `-DDEBUG_LEVEL=DEBUG_LEVEL_NONE` so the
   USB-CDC wait in `debug_init()` is also skipped (`debug.cpp`).
-- **`POWER_DC_DC_ENABLE`** now defaults **true** for `BOARD_PROFILE_CUSTOM_PCB`
-  (the schematic shows DCC/DECC inductors L2/L3/L4). Override with
-  `-DPOWER_DC_DC_ENABLE=false` if a brand-new board browns out.
+- **`POWER_DC_DC_ENABLE`** now defaults **false** for
+  `BOARD_PROFILE_CUSTOM_PCB`. Field bring-up showed BLE advertising works with
+  DC-DC disabled and fails when enabled, so keep the LDO path until hardware is
+  verified. Override with `-DPOWER_DC_DC_ENABLE=true` only for a validation
+  build after checking the nRF52840 `DCC`/`DCCH`/`VDDH` L/C network.
 - **`BLE_TX_POWER`** lowered from `0` → `-4` dBm. Plenty for collar-to-phone
   and saves a few mA per radio TX burst.
 - **`BLE_CONN_MAX_INTERVAL`** raised from `40` (50 ms) → `60` (75 ms) and
@@ -60,3 +62,16 @@ log can be cross-referenced.
 Physical levers can only be validated with a current meter. Use the
 checklist in [README_SKETCH.md](README_SKETCH.md) "Power audit run" — the
 software side gives you the logs to correlate against.
+
+## TODO: verify nRF52840 DC-DC hardware
+
+Before enabling `POWER_DC_DC_ENABLE=true` on production builds:
+
+- Confirm which schematic part is the nRF52840 DC-DC power inductor, not an
+  RF/filter inductor.
+- Verify `DCC`, `DCCH`, and `VDDH` connections, inductor value, capacitor
+  values, and placement against the Nordic nRF52840 reference design.
+- Confirm the assembled PCB actually has the expected L/C values populated.
+- Reflash a diagnostic build with `DEBUG_LEVEL=DEBUG_LEVEL_INFO` and
+  `POWER_DC_DC_ENABLE=true`; verify BLE advertises and `PWR: DCDCEN=1` appears
+  before measuring current.

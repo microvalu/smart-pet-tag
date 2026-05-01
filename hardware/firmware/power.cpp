@@ -10,9 +10,9 @@ void power_init(void) {
 #if POWER_DC_DC_ENABLE
     /*
      * The nRF52840 DC-DC converter (REG1) replaces the default LDO
-     * and cuts idle current by ~40%.  Only safe when the board has
-     * the required external inductor network (Feather boards always do;
-     * the custom PCB schematic shows DCC/DECC inductors L2/L3/L4).
+     * and can cut idle current when the board has the required external
+     * inductor network. Feather boards provide this; the custom PCB must keep
+     * POWER_DC_DC_ENABLE=false until its DCC/DCCH/VDDH L/C network is verified.
      */
     NRF_POWER->DCDCEN = 1;
     DBG_INFO("PWR: DC-DC converter enabled\n");

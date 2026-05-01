@@ -120,11 +120,13 @@
 #ifndef BATTERY_MONITOR_MODE
 #define BATTERY_MONITOR_MODE BATTERY_MONITOR_ADC_DIVIDER
 #endif
-/* Schematic shows DCC/DECC inductor network (L2/L3/L4) so the on-chip DC-DC
- * is safe to enable. If a brand-new board browns out at boot, override at
- * build time with -DPOWER_DC_DC_ENABLE=false to fall back to the LDO. */
+/* Keep the custom-PCB default on the LDO until the nRF52840 DC-DC network is
+ * verified against the Nordic reference design and populated BOM. Field
+ * bring-up showed BLE advertising works with DC-DC disabled and fails when it
+ * is enabled, so only opt in with -DPOWER_DC_DC_ENABLE=true after hardware
+ * validation of DCC/DCCH/VDDH L/C values and layout. */
 #ifndef POWER_DC_DC_ENABLE
-#define POWER_DC_DC_ENABLE true
+#define POWER_DC_DC_ENABLE false
 #endif
 #else
 #error "Unknown BOARD_PROFILE"
