@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
@@ -9,9 +9,10 @@ import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/widgets/profile_photo_ring.dart';
 import 'package:smart_pet_tag/widgets/edit_profile_sheet.dart';
-import 'package:smart_pet_tag/widgets/date_navigator.dart';
+import 'package:smart_pet_tag/widgets/day_header_strip.dart';
 import 'package:smart_pet_tag/widgets/daily_goal_card.dart';
 import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
+import 'package:smart_pet_tag/widgets/persistent_sync_bar.dart';
 import 'package:smart_pet_tag/screens/sync_screen.dart';
 import 'package:smart_pet_tag/widgets/tag_connection_sheet.dart';
 import 'package:smart_pet_tag/widgets/calibration_sheet.dart';
@@ -203,16 +204,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     return null;
   }
 
-  int _calculateGoalPercentage() {
-    if (_todayActivities.isEmpty) return 0;
-    int activeSeconds = 0;
-    for (final a in _todayActivities) {
-      activeSeconds += a.walkSec + a.runSec;
-    }
-    final activeMinutes = activeSeconds / 60.0;
-    return ((activeMinutes / 120) * 100).clamp(0, 100).round();
-  }
-
   int _sumMinutes(int Function(ActivityHour) selector) {
     if (_todayActivities.isEmpty) return 0;
     int totalSec = 0;
@@ -222,34 +213,18 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     return (totalSec / 60).round();
   }
 
-  int get _totalSteps {
-    int sum = 0;
+  /// Day-level Motion Index: round(sum(activeSec) * 100 / sum(totalSec)).
+  /// This is the canonical MLP day score; see `docs/mlp-spec.md`.
+  int get _dayActivityIndex {
+    if (_todayActivities.isEmpty) return 0;
+    int activeSec = 0;
+    int totalSec = 0;
     for (final a in _todayActivities) {
-      sum += a.steps ?? 0;
+      activeSec += a.activeSec;
+      totalSec += a.totalSec;
     }
-    return sum;
-  }
-
-  String _formatLastSync() {
-    if (_lastSyncTime == null) return 'Never synced';
-
-    final now = DateTime.now();
-    final diff = now.difference(_lastSyncTime!);
-
-    if (diff.inMinutes < 1) {
-      return 'Last synced: Just now';
-    } else if (diff.inMinutes < 60) {
-      return 'Last synced: ${diff.inMinutes}m ago';
-    } else if (diff.inHours < 24) {
-      final time = DateFormat('h:mm a').format(_lastSyncTime!);
-      return 'Last synced: Today $time';
-    } else if (diff.inDays == 1) {
-      final time = DateFormat('h:mm a').format(_lastSyncTime!);
-      return 'Last synced: Yesterday $time';
-    } else {
-      final date = DateFormat('MMM d, h:mm a').format(_lastSyncTime!);
-      return 'Last synced: $date';
-    }
+    if (totalSec <= 0) return 0;
+    return ((activeSec * 100 + totalSec ~/ 2) ~/ totalSec).clamp(0, 100);
   }
 
   Future<void> _syncPet() async {
@@ -317,20 +292,33 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
+      bottomNavigationBar: _isLoading
+          ? null
+          : PersistentSyncBar(lastSyncTime: _lastSyncTime, onSyncTap: _syncPet),
       appBar: AppBar(
         backgroundColor: AppColors.background,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
-          onPressed: () => Navigator.pop(context),
+        leadingWidth: UiConfig.paddingLarge + UiConfig.iconLarge,
+        leading: Align(
+          alignment: Alignment.centerRight,
+          child: SizedBox(
+            width: UiConfig.iconLarge,
+            height: kToolbarHeight,
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.expand(),
+              icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
         ),
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              _pet.petName,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                _pet.petName,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.appBarTitle,
               ),
             ),
             const SizedBox(width: 8),
@@ -342,8 +330,8 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     widget.bleService.connectedDevice?.remoteId.str ==
                         _pet.tagId;
                 return Container(
-                  width: 9,
-                  height: 9,
+                  width: 8,
+                  height: 8,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: connected ? AppColors.success : AppColors.warning,
@@ -354,6 +342,12 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
           ],
         ),
         centerTitle: true,
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: UiConfig.paddingLarge),
+            child: Center(child: _BatteryPill(percentage: _batteryPercentage)),
+          ),
+        ],
       ),
       body: _isLoading
           ? const Center(
@@ -390,83 +384,44 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                 setState(() => _swipeDelta = 0);
               },
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: UiInsets.petDetailHero,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Profile Photo Section
-                    const SizedBox(height: 16),
-                    Center(
-                      child: ProfilePhotoRing(
-                        imagePath: _pet.imagePath,
-                        fallbackText: _pet.petName,
-                        size: 120,
-                        batteryPercentage: _batteryPercentage,
-                        onEditTap: _editPetProfile,
-                      ),
-                    ),
-
-                    // Date header with swipe hint
-                    const SizedBox(height: 32),
-                    DateNavigator(
+                    DayHeaderStrip(
                       selectedDate: _displayDate,
                       onDateChanged: _onDateChanged,
                       enabled: !_isLoadingDate,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Center(
-                        child: Text(
-                          _formatLastSync(),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
+
+                    const SizedBox(
+                      height: UiConfig.paddingLarge - UiConfig.paddingXSmall,
+                    ),
+                    _ActivityIndexHero(
+                      pet: _pet,
+                      activityIndex: _dayActivityIndex,
+                      syncedHourCount: _todayActivities.length,
+                      hasData: _todayActivities.isNotEmpty,
+                      onEditTap: _editPetProfile,
                     ),
 
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _syncPet,
-                        icon: const Icon(Icons.sync, size: 18),
-                        label: const Text('Sync Activity Data'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primary,
-                          side: const BorderSide(color: AppColors.primary),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Daily Goal Card
-                    const SizedBox(height: 16),
+                    const SizedBox(height: UiConfig.paddingMedium),
                     DailyGoalCard(
-                      goalPercentage: _calculateGoalPercentage(),
-                      sleepMinutes: _sumMinutes((a) => a.sleepSec + a.restSec),
-                      walkMinutes: _sumMinutes((a) => a.walkSec),
-                      runMinutes: _sumMinutes((a) => a.runSec),
-                      totalSteps: _totalSteps,
+                      activeMinutes: _sumMinutes((a) => a.activeSec),
+                      restMinutes: _sumMinutes((a) => a.restSec),
                       petType: _pet.petType,
                     ),
 
-                    // Activity Rhythm Section
-                    const SizedBox(height: 24),
-                    const Text(
+                    const SizedBox(
+                      height: UiConfig.paddingLarge - UiConfig.paddingXSmall,
+                    ),
+                    Text(
                       'Activity Rhythm',
-                      style: TextStyle(
-                        fontSize: 18,
+                      style: AppTextStyles.bodyLarge.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: UiConfig.paddingSmall),
                     ActivityRhythmChart(
                       hourlyData: _latestActivities.isNotEmpty
                           ? _latestActivities
@@ -474,12 +429,229 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                       height: 180,
                       petType: _pet.petType,
                     ),
-
-                    const SizedBox(height: 32),
                   ],
                 ),
               ),
             ),
+    );
+  }
+}
+
+/// Hero element: avatar wrapped by an arc-fill ring whose progress = the
+/// canonical day-level Motion Index (0..100). Score number + label sit
+/// directly under the ring so identity, visual score, and numeric score
+/// share one composition.
+class _ActivityIndexHero extends StatelessWidget {
+  final Pet pet;
+  final int activityIndex;
+  final int syncedHourCount;
+  final bool hasData;
+  final VoidCallback onEditTap;
+
+  const _ActivityIndexHero({
+    required this.pet,
+    required this.activityIndex,
+    required this.syncedHourCount,
+    required this.hasData,
+    required this.onEditTap,
+  });
+
+  static Future<void> _showMotionIndexHelp(BuildContext context) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: AppColors.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(UiConfig.radiusLarge),
+          ),
+          title: Row(
+            children: [
+              const Icon(
+                Icons.show_chart,
+                color: AppColors.activityIndex,
+                size: UiConfig.iconLarge,
+              ),
+              const SizedBox(width: UiConfig.paddingSmall),
+              Expanded(
+                child: Text(
+                  'Motion Index',
+                  style: AppTextStyles.appBarTitle.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Motion Index is a simple daily movement score for your pet. Lower means a calmer day. Higher means more movement.',
+                  style: AppTextStyles.bodyMedium.copyWith(height: 1.45),
+                ),
+                const SizedBox(height: UiConfig.paddingMedium),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(UiConfig.paddingButtonVertical),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+                    border: Border.all(color: AppColors.divider),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Example: 50',
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.activityIndex,
+                        ),
+                      ),
+                      const SizedBox(height: UiConfig.paddingSlim),
+                      Text(
+                        'Your pet had a balanced day: about half moving and '
+                        'half resting.',
+                        style: AppTextStyles.bodyMedium.copyWith(height: 1.45),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'Got it',
+                style: AppTextStyles.bodyLarge.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ProfilePhotoRing(
+            imagePath: pet.imagePath,
+            fallbackText: pet.petName,
+            size: 132,
+            ringWidth: 8,
+            progress: hasData ? activityIndex / 100.0 : 0.0,
+            progressColor: AppColors.activityIndex,
+            onEditTap: onEditTap,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                hasData ? '$activityIndex' : '...',
+                style: AppTextStyles.metric,
+              ),
+              const SizedBox(width: 4),
+              const Text('/ 100', style: AppTextStyles.metricCaption),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              const Text('Motion Index', style: AppTextStyles.label),
+              IconButton(
+                tooltip: 'What is Motion Index?',
+                onPressed: () => _showMotionIndexHelp(context),
+                padding: const EdgeInsets.only(left: UiConfig.paddingMicro),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                style: IconButton.styleFrom(
+                  foregroundColor: AppColors.textMuted,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(Icons.help_outline, size: UiConfig.iconMedium),
+              ),
+            ],
+          ),
+          const SizedBox(height: UiConfig.paddingMicro),
+          Text(
+            _syncedHoursLabel,
+            style: AppTextStyles.bodySmall,
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String get _syncedHoursLabel {
+    if (!hasData || syncedHourCount <= 0) return 'No synced data yet';
+    final unit = syncedHourCount == 1 ? 'hour' : 'hours';
+    return 'Based on $syncedHourCount synced $unit';
+  }
+}
+
+class _BatteryPill extends StatelessWidget {
+  final int? percentage;
+  const _BatteryPill({required this.percentage});
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = percentage;
+    final unknown = pct == null;
+    final low = pct != null && pct <= 20;
+    final color = unknown
+        ? AppColors.textMuted
+        : low
+        ? AppColors.error
+        : AppColors.textSecondary;
+    final icon = unknown
+        ? Icons.battery_unknown
+        : pct > 80
+        ? Icons.battery_full
+        : pct > 50
+        ? Icons.battery_5_bar
+        : pct > 20
+        ? Icons.battery_3_bar
+        : Icons.battery_alert;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: UiConfig.paddingSmall,
+        vertical: UiConfig.paddingXSmall,
+      ),
+      decoration: BoxDecoration(
+        color: low ? AppColors.errorLight : AppColors.surface,
+        borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: UiConfig.iconSmall, color: color),
+          const SizedBox(width: 3),
+          Text(
+            unknown ? '--%' : '$pct%',
+            style: AppTextStyles.chipLabel.copyWith(color: color),
+          ),
+        ],
+      ),
     );
   }
 }

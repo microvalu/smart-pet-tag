@@ -108,16 +108,23 @@ static void advance_clock_hour(void) {
     }
 }
 
-/* ── Pack helper (v3: seconds-based fields) ─────────────────────────
+/* ── Pack helper (v4: MLP — active/rest/total + on-device index) ────
  *
- * ActivityState holds ms_sleep/ms_walk/ms_run/ms_total: each IMU sample adds
+ * ActivityState holds ms_active/ms_rest/ms_total: each IMU sample adds
  * wall-time ms = 1000/effective_hz (see imu_read_and_classify). Sums track
  * real elapsed time across normal vs cycle (low-power) modes.
  *
- * Export seconds as measured wall time: ms_cat / 1000 (truncated), no scaling
- * to fill a nominal hour or bucket — sleep+walk+run matches ms_total/1000
- * apart from integer truncation.
+ * Export seconds as measured wall time: ms_cat / 1000 (truncated), no
+ * scaling to fill a nominal hour or bucket. activity_index is the
+ * canonical formula round(active_sec * 100 / total_sec), clamped 0..100.
  */
+
+static uint8_t compute_activity_index(uint16_t active_sec, uint16_t total_sec) {
+    if (total_sec == 0u) return 0u;
+    uint32_t idx = ((uint32_t)active_sec * 100u + total_sec / 2u) / (uint32_t)total_sec;
+    if (idx > 100u) idx = 100u;
+    return (uint8_t)idx;
+}
 
 static void pack_hour_record_for_hour(HourRecord *rec,
                                       uint16_t year, uint8_t month, uint8_t day,
@@ -129,30 +136,24 @@ static void pack_hour_record_for_hour(HourRecord *rec,
     rec->hour    = hour;
 
     if (use_activity && activity.ms_total > 0) {
-        uint32_t s = (uint32_t)(activity.ms_sleep / 1000u);
-        uint32_t w = (uint32_t)(activity.ms_walk / 1000u);
-        uint32_t r = (uint32_t)(activity.ms_run / 1000u);
+        uint32_t a = (uint32_t)(activity.ms_active / 1000u);
+        uint32_t r = (uint32_t)(activity.ms_rest / 1000u);
         uint32_t t = (uint32_t)(activity.ms_total / 1000u);
-        if (s > 3600u) s = 3600u;
-        if (w > 3600u) w = 3600u;
+        if (a > 3600u) a = 3600u;
         if (r > 3600u) r = 3600u;
         if (t > 3600u) t = 3600u;
-        rec->sleep_sec = (uint16_t)s;
-        rec->walk_sec  = (uint16_t)w;
-        rec->run_sec   = (uint16_t)r;
-        rec->total_sec = (uint16_t)t;
+        rec->active_sec = (uint16_t)a;
+        rec->rest_sec   = (uint16_t)r;
+        rec->total_sec  = (uint16_t)t;
     } else {
-        rec->sleep_sec = 0;
-        rec->walk_sec  = 0;
-        rec->run_sec   = 0;
-        rec->total_sec = 0;
+        rec->active_sec = 0;
+        rec->rest_sec   = 0;
+        rec->total_sec  = 0;
     }
 
-    rec->steps       = use_activity && activity.ms_total > 0
-                           ? ((activity.cnt_steps > 65535) ? 65535 : (uint16_t)activity.cnt_steps)
-                           : 0;
-    rec->temperature = imu_read_temperature();
-    rec->battery     = battery_read_encoded();
+    rec->activity_index = compute_activity_index(rec->active_sec, rec->total_sec);
+    rec->temperature    = imu_read_temperature();
+    rec->battery        = battery_read_encoded();
 }
 
 static void pack_hour_record(HourRecord *rec) {
@@ -160,20 +161,9 @@ static void pack_hour_record(HourRecord *rec) {
 }
 
 static void clear_counters(void) {
-    activity.ms_sleep = 0;
-    activity.ms_walk  = 0;
-    activity.ms_run   = 0;
-    activity.ms_total = 0;
-    activity.cnt_turns = 0;
-    activity.cnt_steps = 0;
-
-    memset(activity.step_buf, 0, sizeof(activity.step_buf));
-    activity.step_buf_idx        = 0;
-    activity.step_buf_full       = false;
-    activity.step_dyn_min        = 0.0f;
-    activity.step_dyn_max        = 0.0f;
-    activity.step_above_threshold = false;
-    activity.step_debounce       = 0;
+    activity.ms_active = 0;
+    activity.ms_rest   = 0;
+    activity.ms_total  = 0;
 }
 
 /* ── Public API ──────────────────────────────────────────────────── */
@@ -195,10 +185,10 @@ void rtc_trigger_hour(void) {
     pack_hour_record(&rec);
     storage_append_hour(&rec);
 
-    DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%us W=%us R=%us (%us) steps=%u T=%d°C bat=%u\n",
+    DBG_INFO("RTC: %04d-%02d-%02d %02d:00  A=%us R=%us (%us) idx=%u T=%d°C bat=%u\n",
              rec.year, rec.month, rec.day, rec.hour,
-             rec.sleep_sec, rec.walk_sec, rec.run_sec, rec.total_sec,
-             rec.steps, rec.temperature, rec.battery);
+             rec.active_sec, rec.rest_sec, rec.total_sec,
+             rec.activity_index, rec.temperature, rec.battery);
 
     clear_counters();
     advance_clock_hour();
@@ -257,11 +247,11 @@ static bool flush_completed_hour_slots(uint32_t from, uint32_t to,
             return false;
         }
 
-        DBG_INFO("RTC: %04d-%02d-%02d %02d:00  S=%us W=%us R=%us (%us) steps=%u "
+        DBG_INFO("RTC: %04d-%02d-%02d %02d:00  A=%us R=%us (%us) idx=%u "
                  "T=%d°C bat=%u%s\n",
                  rec.year, rec.month, rec.day, rec.hour,
-                 rec.sleep_sec, rec.walk_sec, rec.run_sec, rec.total_sec,
-                 rec.steps, rec.temperature, rec.battery,
+                 rec.active_sec, rec.rest_sec, rec.total_sec,
+                 rec.activity_index, rec.temperature, rec.battery,
                  use_activity ? "" : " (backfill)");
 
         *progress_slot = hi;

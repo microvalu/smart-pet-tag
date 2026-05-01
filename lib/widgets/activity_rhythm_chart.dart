@@ -1,37 +1,30 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 
-enum ActivityFilter { steps, walk, run, sleep }
+/// MLP filters — binary motion split + the per-hour Motion Index.
+enum ActivityFilter { active, rest, score }
 
 typedef ActivityMeta = ({String label, IconData icon, Color color});
 
 Map<ActivityFilter, ActivityMeta> getActivityMeta(String? petType) {
-  final walkIcon = petType == 'cat' ? MdiIcons.cat : MdiIcons.dogSide;
   return {
-    ActivityFilter.sleep: (
+    ActivityFilter.active: (
+      label: 'Active',
+      icon: Icons.bolt,
+      color: AppColors.activityActive,
+    ),
+    ActivityFilter.rest: (
       label: 'Rest',
       icon: Icons.nightlight_round,
-      color: AppColors.activitySleep,
+      color: AppColors.activityRest,
     ),
-    ActivityFilter.walk: (
-      label: 'Walk',
-      icon: walkIcon,
-      color: AppColors.activityWalk,
-    ),
-    ActivityFilter.run: (
-      label: 'Run',
-      icon: Icons.bolt,
-      color: AppColors.activityRun,
-    ),
-    ActivityFilter.steps: (
-      label: 'Steps',
-      icon: Icons.pets,
-      color: AppColors.activitySteps,
+    ActivityFilter.score: (
+      label: 'Motion',
+      icon: Icons.show_chart,
+      color: AppColors.activityIndex,
     ),
   };
 }
@@ -55,7 +48,7 @@ class ActivityRhythmChart extends StatefulWidget {
 }
 
 class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
-  ActivityFilter _selected = ActivityFilter.steps;
+  ActivityFilter _selected = ActivityFilter.score;
 
   @override
   Widget build(BuildContext context) {
@@ -65,12 +58,12 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
 
     return Container(
       decoration: AppDecorations.card,
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
+      padding: UiInsets.rhythmHeader,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           _buildFilterRow(meta),
-          const SizedBox(height: 10),
+          const SizedBox(height: UiConfig.paddingSmall + UiConfig.paddingMicro),
           SizedBox(height: widget.height - 56, child: _buildBarChart(meta)),
         ],
       ),
@@ -88,14 +81,16 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
           onTap: () => setState(() => _selected = a),
           child: AnimatedContainer(
             duration: UiConfig.animationFast,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            margin: const EdgeInsets.symmetric(
+              horizontal: UiConfig.paddingMicro,
+            ),
+            padding: UiInsets.badge,
             decoration: AppDecorations.chip(color: m.color, active: active),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(m.icon, size: 14, color: color),
-                const SizedBox(width: 4),
+                const SizedBox(width: UiConfig.paddingXSmall),
                 Text(
                   m.label,
                   style: AppTextStyles.chipLabel.copyWith(color: color),
@@ -110,13 +105,13 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
 
   Widget _buildBarChart(Map<ActivityFilter, ActivityMeta> meta) {
     final selectedMeta = meta[_selected]!;
-    final isSteps = _selected == ActivityFilter.steps;
-    final maxY = isSteps ? _maxSteps() : 60.0;
-    final interval = isSteps ? _stepsInterval(maxY) : 15.0;
+    final isIndex = _selected == ActivityFilter.score;
+    final maxY = isIndex ? 100.0 : 60.0;
+    final interval = isIndex ? 25.0 : 15.0;
 
     final groups = <BarChartGroupData>[];
     for (int h = 0; h < 24; h++) {
-      groups.add(_barGroup(h, selectedMeta.color, isSteps));
+      groups.add(_barGroup(h, selectedMeta.color));
     }
 
     return BarChart(
@@ -130,11 +125,11 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
-              reservedSize: isSteps ? 36 : 28,
+              reservedSize: 28,
               interval: interval,
               getTitlesWidget: (value, _) {
                 if (value == 0 || value == maxY) return const SizedBox.shrink();
-                final label = isSteps
+                final label = isIndex
                     ? '${value.toInt()}'
                     : '${value.toInt()}m';
                 return Text(label, style: AppTextStyles.axisLabel);
@@ -176,8 +171,8 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
               final data = _dataForHour(h);
               if (data == null) return null;
               final val = _valueForActivity(data);
-              final label = isSteps
-                  ? '${val.toInt()} steps'
+              final label = isIndex
+                  ? 'Index ${val.round()}'
                   : '${selectedMeta.label} ${val.round()} min';
               return BarTooltipItem(
                 '${_formatHourFull(h)}  $label',
@@ -192,34 +187,16 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
 
   double _valueForActivity(ActivityHour data) {
     switch (_selected) {
-      case ActivityFilter.sleep:
-        return (data.sleepSec + data.restSec) / 60.0;
-      case ActivityFilter.walk:
-        return data.walkSec / 60.0;
-      case ActivityFilter.run:
-        return data.runSec / 60.0;
-      case ActivityFilter.steps:
-        return (data.steps ?? 0).toDouble();
+      case ActivityFilter.active:
+        return data.activeSec / 60.0;
+      case ActivityFilter.rest:
+        return data.restSec / 60.0;
+      case ActivityFilter.score:
+        return data.activityIndex.toDouble();
     }
   }
 
-  double _maxSteps() {
-    double peak = 0;
-    for (final a in widget.hourlyData) {
-      peak = math.max(peak, (a.steps ?? 0).toDouble());
-    }
-    if (peak <= 0) return 100;
-    return (peak * 1.2).ceilToDouble();
-  }
-
-  double _stepsInterval(double maxY) {
-    if (maxY <= 100) return 25;
-    if (maxY <= 500) return 100;
-    if (maxY <= 2000) return 500;
-    return 1000;
-  }
-
-  BarChartGroupData _barGroup(int hour, Color color, bool isSteps) {
+  BarChartGroupData _barGroup(int hour, Color color) {
     final data = _dataForHour(hour);
     final val = data != null ? _valueForActivity(data) : 0.0;
 
@@ -259,29 +236,26 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
 
   Widget _buildEmptyState() {
     return Container(
-      height: widget.height,
+      padding: const EdgeInsets.symmetric(
+        horizontal: UiConfig.paddingMedium,
+        vertical: UiConfig.paddingButtonVertical,
+      ),
       decoration: AppDecorations.card,
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.bar_chart_rounded,
-              size: 40,
-              color: AppColors.textMuted.withValues(alpha: 0.5),
+      child: Row(
+        children: [
+          Icon(
+            Icons.bar_chart_rounded,
+            size: 22,
+            color: AppColors.textMuted.withValues(alpha: 0.7),
+          ),
+          const SizedBox(width: UiConfig.paddingSmall + UiConfig.paddingMicro),
+          const Expanded(
+            child: Text(
+              'No activity yet — sync your tag to populate this chart.',
+              style: AppTextStyles.bodyMedium,
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'No activity data yet',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 14),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Sync your tag to see activity',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -63,7 +63,7 @@ void main() {
       expect(columnNames, contains('updatedAt'));
     });
 
-    test('creates activity_data table with correct schema', () async {
+    test('creates activity_data table with MLP schema', () async {
       final db = await databaseHelper.database;
       final tableInfo = await db.rawQuery('PRAGMA table_info(activity_data)');
 
@@ -75,15 +75,22 @@ void main() {
       expect(columnNames, contains('id'));
       expect(columnNames, contains('petId'));
       expect(columnNames, contains('timestamp'));
-      expect(columnNames, contains('sleep'));
-      expect(columnNames, contains('rest'));
-      expect(columnNames, contains('walk'));
-      expect(columnNames, contains('run'));
-      expect(columnNames, contains('steps'));
-      expect(columnNames, contains('posChanges'));
+      expect(columnNames, contains('activeSec'));
+      expect(columnNames, contains('restSec'));
+      expect(columnNames, contains('totalSec'));
+      expect(columnNames, contains('activityIndex'));
       expect(columnNames, contains('temperature'));
       expect(columnNames, contains('batteryMv'));
       expect(columnNames, contains('syncedAt'));
+
+      // Legacy gait columns should be gone after MLP migration.
+      expect(columnNames, isNot(contains('sleep')));
+      expect(columnNames, isNot(contains('walk')));
+      expect(columnNames, isNot(contains('run')));
+      expect(columnNames, isNot(contains('steps')));
+      expect(columnNames, isNot(contains('posChanges')));
+      expect(columnNames, isNot(contains('totalMinutes')));
+      expect(columnNames, isNot(contains('dataVersion')));
     });
 
     test('creates sync_history table with correct schema', () async {
@@ -165,20 +172,20 @@ void main() {
       await db.insert('activity_data', {
         'petId': petId,
         'timestamp': timestamp,
-        'sleep': 0.5,
-        'rest': 0.3,
-        'walk': 0.15,
-        'run': 0.05,
+        'activeSec': 1200,
+        'restSec': 2400,
+        'totalSec': 3600,
+        'activityIndex': 33,
       });
 
       expect(
         () => db.insert('activity_data', {
           'petId': petId,
           'timestamp': timestamp,
-          'sleep': 0.4,
-          'rest': 0.4,
-          'walk': 0.15,
-          'run': 0.05,
+          'activeSec': 1500,
+          'restSec': 2100,
+          'totalSec': 3600,
+          'activityIndex': 42,
         }),
         throwsA(isA<Exception>()),
       );
@@ -193,10 +200,10 @@ void main() {
         await db.insert('activity_data', {
           'petId': 999, // Non-existent pet ID
           'timestamp': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-          'sleep': 0.5,
-          'rest': 0.3,
-          'walk': 0.15,
-          'run': 0.05,
+          'activeSec': 1200,
+          'restSec': 2400,
+          'totalSec': 3600,
+          'activityIndex': 33,
         });
         // If insert succeeds, foreign keys might not be enabled
         // This is acceptable for testing

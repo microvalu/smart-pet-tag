@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/services/auto_sync_service.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 
@@ -72,17 +73,17 @@ class _AutoSyncBannerState extends State<AutoSyncBanner>
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: UiInsets.bannerOuter,
           child: Material(
-            elevation: 4,
-            borderRadius: BorderRadius.circular(14),
+            elevation: UiElevation.medium,
+            borderRadius: BorderRadius.circular(UiConfig.radiusLarge),
             color: _backgroundColor,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: UiInsets.bannerInner,
               child: Row(
                 children: [
                   _buildLeading(),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: UiConfig.paddingCompact),
                   Expanded(child: _buildText()),
                 ],
               ),
@@ -172,18 +173,16 @@ class _AutoSyncBannerState extends State<AutoSyncBanner>
       children: [
         Text(
           title,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+          style: AppTextStyles.bodyMedium.copyWith(
             color: AppColors.textPrimary,
+            fontWeight: FontWeight.w600,
           ),
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 2),
           Text(
             subtitle,
-            style: const TextStyle(
-              fontSize: 11,
+            style: AppTextStyles.bodySmall.copyWith(
               color: AppColors.textSecondary,
             ),
           ),

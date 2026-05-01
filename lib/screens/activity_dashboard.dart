@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
@@ -24,11 +25,12 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
   DateTime _selectedDate = DateTime.now();
   List<ActivityHour> _activities = [];
   Map<String, dynamic> _dayStats = {
-    'sleep': 0.0,
-    'rest': 0.0,
-    'walk': 0.0,
-    'run': 0.0,
-    'totalSteps': 0,
+    'activeFraction': 0.0,
+    'restFraction': 0.0,
+    'activeSec': 0,
+    'restSec': 0,
+    'totalSec': 0,
+    'activityIndex': 0,
     'avgTemperature': null,
     'latestBatteryMv': null,
   };
@@ -100,13 +102,11 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
     _loadActivityData();
   }
 
-  double get _sleepValue =>
-      ((_dayStats['sleep'] ?? 0.0) as num).toDouble() +
-      ((_dayStats['rest'] ?? 0.0) as num).toDouble();
+  double get _restValue =>
+      ((_dayStats['restFraction'] ?? 0.0) as num).toDouble();
   double get _activeValue =>
-      ((_dayStats['walk'] ?? 0.0) as num).toDouble() +
-      ((_dayStats['run'] ?? 0.0) as num).toDouble();
-  int get _totalSteps => (_dayStats['totalSteps'] as int?) ?? 0;
+      ((_dayStats['activeFraction'] ?? 0.0) as num).toDouble();
+  int get _activityIndex => (_dayStats['activityIndex'] as int?) ?? 0;
 
   @override
   Widget build(BuildContext context) {
@@ -135,7 +135,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
               onRefresh: _loadActivityData,
               color: AppColors.primary,
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
+                padding: UiInsets.card,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -148,7 +148,7 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
 
                     // Activity Pie Chart Card
                     Container(
-                      padding: const EdgeInsets.all(24),
+                      padding: UiInsets.card,
                       decoration: AppDecorations.card,
                       child: Column(
                         children: [
@@ -168,18 +168,18 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                           ),
                                         ),
                                         const SizedBox(height: 12),
-                                        const Text(
+                                        Text(
                                           'No data for this date',
-                                          style: TextStyle(
-                                            color: AppColors.textMuted,
-                                            fontSize: 14,
-                                          ),
+                                          style: AppTextStyles.bodyMedium
+                                              .copyWith(
+                                                color: AppColors.textMuted,
+                                              ),
                                         ),
                                       ],
                                     ),
                                   )
                                 : ActivityPieChart(
-                                    sleep: _sleepValue,
+                                    rest: _restValue,
                                     active: _activeValue,
                                   ),
                           ),
@@ -191,20 +191,19 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                 color: AppColors.activityRest,
                                 label: 'Rest',
                                 value:
-                                    '${(_sleepValue * 100).toStringAsFixed(1)}%',
+                                    '${(_restValue * 100).toStringAsFixed(1)}%',
                               ),
                               _LegendItem(
-                                color: AppColors.activityPlay,
+                                color: AppColors.activityActive,
                                 label: 'Active',
                                 value:
                                     '${(_activeValue * 100).toStringAsFixed(1)}%',
                               ),
-                              if (_totalSteps > 0)
-                                _LegendItem(
-                                  color: AppColors.ring,
-                                  label: 'Steps',
-                                  value: '$_totalSteps',
-                                ),
+                              _LegendItem(
+                                color: AppColors.activityIndex,
+                                label: 'Motion',
+                                value: '$_activityIndex',
+                              ),
                             ],
                           ),
                         ],
@@ -215,17 +214,15 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
 
                     // Hourly Breakdown - Area Chart
                     Container(
-                      padding: const EdgeInsets.all(24),
+                      padding: UiInsets.card,
                       decoration: AppDecorations.card,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Hourly Breakdown',
-                            style: TextStyle(
-                              fontSize: 18,
+                            style: AppTextStyles.appBarTitle.copyWith(
                               fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 24),
@@ -245,12 +242,12 @@ class _ActivityDashboardState extends State<ActivityDashboard> {
                                           ),
                                         ),
                                         const SizedBox(height: 8),
-                                        const Text(
+                                        Text(
                                           'No hourly data available',
-                                          style: TextStyle(
-                                            color: AppColors.textMuted,
-                                            fontSize: 14,
-                                          ),
+                                          style: AppTextStyles.bodyMedium
+                                              .copyWith(
+                                                color: AppColors.textMuted,
+                                              ),
                                         ),
                                       ],
                                     ),
@@ -295,19 +292,11 @@ class _LegendItem extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
-            ),
+            Text(label, style: AppTextStyles.activityLabel),
             Text(
               value,
-              style: const TextStyle(
-                fontSize: 14,
+              style: AppTextStyles.bodyLarge.copyWith(
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
               ),
             ),
           ],

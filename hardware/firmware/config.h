@@ -6,10 +6,10 @@
 #define CONFIG_H
 
 /* ── Firmware version ─────────────────────────────────────────────── */
-#define FW_VERSION_MAJOR  2
-#define FW_VERSION_MINOR  2
+#define FW_VERSION_MAJOR  3
+#define FW_VERSION_MINOR  0
 #define FW_VERSION_PATCH  0
-#define FW_VERSION_STR    "2.2.0"
+#define FW_VERSION_STR    "3.0.0"
 
 /* ── BLE ──────────────────────────────────────────────────────────── */
 #define DEVICE_NAME_PREFIX "PET-"
@@ -18,24 +18,122 @@
 #define DATA_UUID_STR     "A9261B36-07EA-F5B7-8846-E1363E48B5BE"
 #define TIME_UUID_STR     "E2A895F0-C1B1-4A2E-8A5E-2B6E6B6B7B8B"
 
-#define BLE_TX_POWER      0                /* dBm: -40,-20,-16,-12,-8,-4,0,+4 */
+#ifndef BLE_TX_POWER
+#define BLE_TX_POWER      (-4)             /* dBm: -40,-20,-16,-12,-8,-4,0,+4 */
+#endif
 
-/* Connection parameter ranges (units of 1.25 ms) */
+/* Connection parameter ranges (units of 1.25 ms).
+ * Wider max interval and higher slave latency let the radio sleep longer
+ * when the link is idle (e.g. after a sync ACK while the phone keeps the
+ * connection up). Up to ~600 ms perceived latency on the phone side. */
 #define BLE_CONN_MIN_INTERVAL   24         /* 30 ms  */
-#define BLE_CONN_MAX_INTERVAL   40         /* 50 ms  */
-#define BLE_CONN_SLAVE_LATENCY  4          /* skip up to 4 events when idle */
+#define BLE_CONN_MAX_INTERVAL   60         /* 75 ms  */
+#define BLE_CONN_SLAVE_LATENCY  8          /* skip up to 8 events when idle */
 #define BLE_CONN_SUP_TIMEOUT    400        /* 4 s supervision timeout */
+
+/* Advertising windows (seconds).  Fast advertising is only useful while a
+ * phone is actively trying to discover the tag — keep it short to avoid
+ * burning battery when the user is not nearby. */
+#ifndef BLE_ADV_FAST_TIMEOUT_S
+#define BLE_ADV_FAST_TIMEOUT_S  15
+#endif
+
+/* ── Board profile / Arduino pin mapping ──────────────────────────── */
+/*
+ * The schematic names physical nRF GPIOs (P0.xx). The Adafruit nRF52 Arduino
+ * BSP APIs take Arduino pin numbers, which the selected variant maps to
+ * physical GPIOs. The Feather dev-board profile uses the Feather remap; the
+ * custom PCB profile follows the board designer's bring-up sketch for the
+ * pca10056/nRF52840 DK-style bootloader.
+ *
+ * Build for the custom PCB with:
+ *   -DBOARD_PROFILE=BOARD_PROFILE_CUSTOM_PCB
+ *
+ * If a future custom BSP maps Arduino pins differently, override the *_PIN
+ * values at build time rather than changing the physical schematic comments.
+ */
+#define BOARD_PROFILE_FEATHER     1
+#define BOARD_PROFILE_CUSTOM_PCB  2
+
+#ifndef BOARD_PROFILE
+#define BOARD_PROFILE BOARD_PROFILE_FEATHER
+#endif
+
+#define BATTERY_MONITOR_INTERNAL_VDD  1
+#define BATTERY_MONITOR_ADC_DIVIDER   2
+
+#define FEATHER_SDA_PIN      28            /* Feather D28 → P0.20 */
+#define FEATHER_SCL_PIN      29            /* Feather D29 → P0.17 */
+#define FEATHER_MPU_INT_PIN  24            /* Feather D24 → P0.15 */
+#define FEATHER_LED1_PIN     0             /* Feather D0  → P0.25 */
+
+#define CUSTOM_PCB_SDA_PIN            17   /* Engineer bring-up sketch: SDA */
+#define CUSTOM_PCB_SCL_PIN            20   /* Engineer bring-up sketch: SCL */
+#define CUSTOM_PCB_MPU_INT_PIN        15   /* Schematic MP_INT, verify on board */
+#define CUSTOM_PCB_LED1_PIN           32   /* Engineer bring-up sketch: LED */
+#define CUSTOM_PCB_BOOT_PIN           13   /* Schematic BOOT, verify on board */
+/* Battery-sense pin: keep the engineer bring-up sketch's A2 mapping (D28 on
+ * pca10056 → P0.28 / SAADC AIN4). The schematic comment in our prior bring-up
+ * notes said P0.24, but P0.24 is NOT a SAADC channel on nRF52840 (SAADC is
+ * P0.02-05 and P0.28-31), so it cannot be read by analogRead. If the
+ * schematic really routes the divider to P0.24, treat it as a hardware ECO
+ * and rework the trace to a SAADC pin (or read VDDH internally via
+ * analogReadVDDH()) — do not silently change this define until that's
+ * confirmed on the board. */
+#define CUSTOM_PCB_BATTERY_SENSE_PIN  28   /* pca10056 A2 → D28 / P0.28 (AIN4) */
+
+#if BOARD_PROFILE == BOARD_PROFILE_FEATHER
+#ifndef SDA_PIN
+#define SDA_PIN           FEATHER_SDA_PIN
+#endif
+#ifndef SCL_PIN
+#define SCL_PIN           FEATHER_SCL_PIN
+#endif
+#ifndef MPU_INT_PIN
+#define MPU_INT_PIN       FEATHER_MPU_INT_PIN
+#endif
+#ifndef LED1_PIN
+#define LED1_PIN          FEATHER_LED1_PIN
+#endif
+#ifndef BATTERY_MONITOR_MODE
+#define BATTERY_MONITOR_MODE BATTERY_MONITOR_INTERNAL_VDD
+#endif
+#elif BOARD_PROFILE == BOARD_PROFILE_CUSTOM_PCB
+#ifndef SDA_PIN
+#define SDA_PIN           CUSTOM_PCB_SDA_PIN
+#endif
+#ifndef SCL_PIN
+#define SCL_PIN           CUSTOM_PCB_SCL_PIN
+#endif
+#ifndef MPU_INT_PIN
+#define MPU_INT_PIN       CUSTOM_PCB_MPU_INT_PIN
+#endif
+#ifndef LED1_PIN
+#define LED1_PIN          CUSTOM_PCB_LED1_PIN
+#endif
+#ifndef BOOT_PIN
+#define BOOT_PIN          CUSTOM_PCB_BOOT_PIN
+#endif
+#ifndef BATTERY_SENSE_PIN
+#define BATTERY_SENSE_PIN CUSTOM_PCB_BATTERY_SENSE_PIN
+#endif
+#ifndef BATTERY_MONITOR_MODE
+#define BATTERY_MONITOR_MODE BATTERY_MONITOR_ADC_DIVIDER
+#endif
+/* Keep the custom-PCB default on the LDO until the nRF52840 DC-DC network is
+ * verified against the Nordic reference design and populated BOM. Field
+ * bring-up showed BLE advertising works with DC-DC disabled and fails when it
+ * is enabled, so only opt in with -DPOWER_DC_DC_ENABLE=true after hardware
+ * validation of DCC/DCCH/VDDH L/C values and layout. */
+#ifndef POWER_DC_DC_ENABLE
+#define POWER_DC_DC_ENABLE false
+#endif
+#else
+#error "Unknown BOARD_PROFILE"
+#endif
 
 /* ── MPU6050 hardware ─────────────────────────────────────────────── */
 #define MPU_ADDR          0x68
-/*
- * Pin mapping: Feather variant remaps Arduino pin numbers.
- * PCB GPIO P0.20 = Feather D28, P0.17 = Feather D29, P0.15 = Feather D24.
- * See variants/feather_nrf52840_express/variant.cpp g_ADigitalPinMap[].
- */
-#define SDA_PIN           28               /* D28 → P0.20 → MPU6050 SDA */
-#define SCL_PIN           29               /* D29 → P0.17 → MPU6050 SCL */
-#define MPU_INT_PIN       24               /* D24 → P0.15 → MPU6050 INT */
 
 #define MPU_PWR_REG       0x6B
 #define MPU_ACCEL_REG     0x3B
@@ -61,23 +159,29 @@
 #define IMU_SAMPLE_DIV       (uint8_t)((1000 / IMU_SAMPLE_RATE_HZ) - 1)
 #define IMU_DLPF_MODE        3             /* ~44 Hz bandwidth, 4.9 ms delay */
 
-/* ── Activity classification thresholds (in g) ────────────────────── */
-#define TH_WALK           0.3f
-#define TH_RUN            1.2f
-#define TH_ROLL           0.8f
-/* Wall-time low-motion before "sleeping" posture (was 50 samples @ 25 Hz ≈ 2 s). */
-#define SLEEP_STILL_MS    2000U
+/* ── Activity classification (in g) ────────────────────────────────
+ *
+ * MLP classifier is binary: motion above TH_ACTIVE → ACTIVE, otherwise REST.
+ * No walk/run separation, no step detector — see docs/mlp-spec.md.
+ */
+#define TH_ACTIVE         0.3f
+
+/* Activity classification is intentionally asymmetric:
+ * - Any sample above TH_ACTIVE immediately marks Active.
+ * - Rest is accepted only after motion stays below TH_ACTIVE for a continuous
+ *   real-time window, preventing brief pauses from splitting an active burst.
+ */
+#ifndef ACTIVITY_REST_CONFIRM_MS
+#define ACTIVITY_REST_CONFIRM_MS 3000UL
+#endif
+#ifndef ACTIVITY_COUNTER_MAX_SAMPLE_MS
+#define ACTIVITY_COUNTER_MAX_SAMPLE_MS 5000UL
+#endif
 
 /* MPU6050 cycle-mode effective rate when IMU_LP_WAKE_CTRL=0 (datasheet ~1.25 Hz). */
 #ifndef IMU_CYCLE_SAMPLE_RATE_HZ
 #define IMU_CYCLE_SAMPLE_RATE_HZ  1.25f
 #endif
-
-/* ── Step detection (windowed peak, dynamic threshold) ────────────── */
-#define STEP_WINDOW_SAMPLES   (IMU_SAMPLE_RATE_HZ * 2)    /* 2-second sliding window for stable amplitude */
-#define STEP_MAX_RATE_HZ      6                            /* walk ~3Hz, trot ~5Hz, capped at 6Hz */
-#define STEP_MIN_SAMPLES      (IMU_SAMPLE_RATE_HZ / STEP_MAX_RATE_HZ)  /* debounce: 4 samples @ 25 Hz (160ms) */
-#define STEP_AMP_GATE         0.5f                         /* min peak-to-peak g in window to count steps */
 
 /* ── Temperature sentinel ────────────────────────────────────────── */
 #define IMU_TEMP_ERROR        (-128)         /* returned on I2C read failure */
@@ -86,6 +190,19 @@
 #define BATTERY_MV_OFFSET     2000         /* encoding baseline: 0 = 2.0V */
 #define BATTERY_MV_SCALE      10           /* 10mV per step */
 #define BATTERY_CRITICAL_MV   2400         /* below this: reduce activity to preserve sync */
+
+/* Custom PCB: the board designer's bring-up sketch reads battery on A2.
+ * Keep the schematic divider estimate as the starting scale, then fine-tune
+ * BATTERY_ADC_CAL_MV after comparing firmware against a multimeter.
+ */
+#define BATTERY_DIVIDER_TOP_OHMS     1000UL
+#define BATTERY_DIVIDER_BOTTOM_OHMS  300UL
+#define BATTERY_ADC_REF_MV           3600UL
+#define BATTERY_ADC_RESOLUTION_BITS  12
+#define BATTERY_ADC_MAX_COUNT        4095UL
+#ifndef BATTERY_ADC_CAL_MV
+#define BATTERY_ADC_CAL_MV           0
+#endif
 
 /* ── Wall time scaling ─────────────────────────────────────────────
  *
@@ -124,6 +241,11 @@
 /* ── Timing intervals ─────────────────────────────────────────────── */
 #define LOOP_DELAY_MS            10
 #define SENSOR_PRINT_INTERVAL_MS 2000UL
+/* Power-audit log cadence. One DBG_INFO line per minute is plenty to trend
+ * battery mV and time-in-LP without keeping UART meaningfully busy. */
+#ifndef POWER_AUDIT_LOG_INTERVAL_MS
+#define POWER_AUDIT_LOG_INTERVAL_MS 60000UL
+#endif
 /* Pacing between BLE hour notifications during sync. Does not run when idle;
  * cost is a few 50ms delays while the radio is already active — negligible
  * next to connection TX; lowering it speeds sync, raising it marginally eases
@@ -131,16 +253,24 @@
 #define SYNC_NOTIFY_DELAY_MS     50
 
 /* ── Power management ─────────────────────────────────────────────── */
+#ifndef POWER_USE_SLEEP
 #define POWER_USE_SLEEP          true       /* use sd_app_evt_wait() in idle */
+#endif
+#ifndef POWER_IMU_USE_INTERRUPT
 #define POWER_IMU_USE_INTERRUPT  true       /* wake MCU on MPU data-ready */
+#endif
+#ifndef POWER_DC_DC_ENABLE
 #define POWER_DC_DC_ENABLE       true       /* enable nRF52 DC-DC converter */
+#endif
 
 /* ── IMU low-power (stillness detection) ───────────────────────────
  * After this many ms below walk threshold, enter MPU cycle (LP) mode.
  * Shorter = faster path to ~1.25Hz samples & longer battery when idle;
- * too short can oscillate 25Hz↔LP if motion is borderline — 20s is a
- * practical default (was 30s). */
-#define IMU_STILL_ENTER_MS       20000UL
+ * too short can oscillate 25Hz↔LP if motion is borderline.  12s is the
+ * current production default (was 20s, originally 30s). */
+#ifndef IMU_STILL_ENTER_MS
+#define IMU_STILL_ENTER_MS       12000UL
+#endif
 
 /* Cycle-mode wake rate when LP: keep 0 for best battery (datasheet ~1.25Hz).
  * Values 1–3 step up to 5/20/40Hz — more wakes, more drain. */
@@ -171,5 +301,12 @@
 #define LAST_SYNC_PATH       "/last_sync.bin"   /* 7 bytes: year(2) month day hour min sec */
 #define STORAGE_BATCH_SIZE   8             /* records per flash read during sync */
 #define STORAGE_MAX_RECORDS  1750          /* capacity cap: ~74 days @ 1 rec/hr; 24.5 KB of 28 KB flash */
+
+/* Bench-only escape hatch: build once with -DFIRMWARE_CLEAR_STORAGE_ON_BOOT=true
+ * to erase activity records + last sync after mounting LittleFS. Calibration is
+ * preserved. Reflash without this flag immediately after the wipe. */
+#ifndef FIRMWARE_CLEAR_STORAGE_ON_BOOT
+#define FIRMWARE_CLEAR_STORAGE_ON_BOOT false
+#endif
 
 #endif /* CONFIG_H */

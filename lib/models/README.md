@@ -10,10 +10,13 @@ Pet entity with tag information.
 - Methods: `toMap()`, `fromMap()`, `toJson()`, `fromJson()`, `copyWith()`
 
 ### `activity_hour.dart`
-Hourly activity data for a pet.
-- Fields: `id`, `petId`, `timestamp`, `sleep`, `rest`, `walk`, `run`, `syncedAt`
-- Validation: `isValid` getter checks percentages sum to ~1.0
-- Helpers: `dateTime`, `dateString`, `timeString`
+Hourly activity data for a pet (MLP). One record = one wall-clock hour.
+- Fields: `id`, `petId`, `timestamp`, `activeSec`, `restSec`, `totalSec`,
+  `activityIndex`, `temperature`, `batteryMv`, `syncedAt`
+- Helpers: `activeFraction`, `restFraction`, `dateTime`, `dateString`,
+  `timeString`
+- Walk, run, step, and sleep fields are intentionally absent — see
+  `docs/mlp-spec.md`.
 
 ### `sync_progress.dart`
 Sync operation state tracking.

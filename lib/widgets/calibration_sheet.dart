@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 
@@ -89,9 +90,11 @@ class _CalibrationSheetState extends State<CalibrationSheet> {
       margin: const EdgeInsets.only(top: 80),
       decoration: const BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(UiConfig.radiusXLarge),
+        ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      padding: UiInsets.sheetBody,
       child: SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -102,11 +105,11 @@ class _CalibrationSheetState extends State<CalibrationSheet> {
                 height: 4,
                 decoration: BoxDecoration(
                   color: AppColors.divider,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(UiConfig.radiusHandle),
                 ),
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: UiConfig.paddingLarge),
             Icon(
               _state == _CalibState.success
                   ? Icons.check_circle
@@ -120,7 +123,7 @@ class _CalibrationSheetState extends State<CalibrationSheet> {
                   ? AppColors.error
                   : AppColors.primary,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: UiConfig.paddingMedium),
             Text(
               _state == _CalibState.ready
                   ? 'Calibrate Tag'
@@ -129,13 +132,9 @@ class _CalibrationSheetState extends State<CalibrationSheet> {
                   : _state == _CalibState.success
                   ? 'Calibration Complete'
                   : 'Calibration Failed',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
+              style: AppTextStyles.heading3,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: UiConfig.paddingSmall),
             Text(
               _state == _CalibState.ready
                   ? 'Place the tag on a flat surface in upright position and keep it still.'
@@ -144,19 +143,16 @@ class _CalibrationSheetState extends State<CalibrationSheet> {
                   : _state == _CalibState.success
                   ? 'The tag is ready to use.'
                   : 'Please try again. Make sure the tag is still and connected.',
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.textSecondary,
-              ),
+              style: AppTextStyles.bodyMedium,
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: UiConfig.paddingLarge),
             if (_state == _CalibState.running || _state == _CalibState.success)
               ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(UiConfig.radiusSmall),
                 child: LinearProgressIndicator(
                   value: _progress,
-                  minHeight: 8,
+                  minHeight: UiConfig.paddingSmall,
                   backgroundColor: AppColors.surface,
                   valueColor: AlwaysStoppedAnimation(
                     _state == _CalibState.success
@@ -165,7 +161,7 @@ class _CalibrationSheetState extends State<CalibrationSheet> {
                   ),
                 ),
               ),
-            const SizedBox(height: 24),
+            const SizedBox(height: UiConfig.paddingLarge),
             if (_state == _CalibState.ready)
               SizedBox(
                 width: double.infinity,

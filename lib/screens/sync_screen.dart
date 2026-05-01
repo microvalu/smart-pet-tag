@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -32,7 +31,6 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
   SyncProgress _progress = SyncProgress.idle();
   bool _isConnected = false;
   bool _showInstruction = true;
-  StreamSubscription<ActivityHour>? _syncSub;
   final List<ActivityHour> _syncedData = [];
 
   late final AnimationController _pulseCtrl;
@@ -65,7 +63,6 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    _syncSub?.cancel();
     _pulseCtrl.dispose();
     _spinCtrl.dispose();
     _checkCtrl.dispose();
@@ -128,11 +125,10 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
     });
 
     try {
-      if (widget.bleService.hasRomDailyCharacteristic) {
-        await _syncRom();
-      } else {
-        await _syncJson();
+      if (!widget.bleService.hasRomDataCharacteristic) {
+        throw Exception('Tag does not expose the MLP data characteristic');
       }
+      await _syncRom();
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -181,58 +177,6 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
     });
   }
 
-  Future<void> _syncJson() async {
-    int count = 0;
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-
-    _syncSub = widget.bleService.syncActivityData(widget.pet.id!).listen((
-      a,
-    ) async {
-      await widget.storageService.saveActivityData(a);
-      if (!mounted) return;
-      setState(() {
-        _syncedData.add(a);
-        count++;
-        _progress = SyncProgress.syncing(
-          recordsSynced: count,
-          totalRecords: count,
-          startTime: _progress.startTime,
-        );
-      });
-      _setStatus('$count records…');
-    });
-
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    await widget.bleService.sendSyncCommand(BleConfig.syncStartCommand);
-
-    widget.bleService.syncProgressStream.listen((u) {
-      if (!mounted) return;
-      if (u['type'] == 'start' && u.containsKey('totalRecords')) {
-        setState(() {
-          _progress = SyncProgress.syncing(
-            recordsSynced: _progress.recordsSynced,
-            totalRecords: u['totalRecords'] as int,
-            startTime: _progress.startTime,
-          );
-        });
-      } else if (u['type'] == 'complete') {
-        final total = (u['totalRecords'] as int?) ?? _progress.recordsSynced;
-        setState(() {
-          _progress = SyncProgress.completed(
-            recordsSynced: _progress.recordsSynced,
-            totalRecords: total,
-            startTime: _progress.startTime,
-          );
-        });
-        _checkCtrl.forward();
-        _logSync(true);
-        Future.delayed(const Duration(seconds: 2), () {
-          if (mounted) Navigator.pop(context, true);
-        });
-      }
-    });
-  }
-
   void _setStatus(String s) {
     if (mounted) setState(() => _status = s);
   }
@@ -250,8 +194,6 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _cancel() async {
-    _syncSub?.cancel();
-    await widget.bleService.stopSync();
     await widget.bleService.disconnect();
     setState(
       () => _progress = SyncProgress.cancelled(startTime: _progress.startTime),
@@ -374,7 +316,10 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
     final connected = _isConnected;
     final color = connected ? AppColors.success : AppColors.textMuted;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: UiConfig.paddingMedium,
+        vertical: UiConfig.paddingSlim,
+      ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(UiConfig.radiusXLarge),
@@ -389,11 +334,10 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
             size: 14,
             color: color,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: UiConfig.paddingSlim),
           Text(
             connected ? 'Connected' : 'Searching…',
-            style: TextStyle(
-              fontSize: 13,
+            style: AppTextStyles.bodyMedium.copyWith(
               fontWeight: FontWeight.w500,
               color: color,
             ),
@@ -439,8 +383,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
         child: Center(
           child: Text(
             _progress.recordsSynced > 0 ? '${_progress.recordsSynced}' : '…',
-            style: TextStyle(
-              fontSize: 20,
+            style: AppTextStyles.heading3.copyWith(
               fontWeight: FontWeight.bold,
               color: _progress.recordsSynced > 0
                   ? AppColors.textPrimary
@@ -468,16 +411,14 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
             40,
             done ? AppColors.success : AppColors.primary,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: UiConfig.paddingMedium),
           Text(
             done ? 'Done' : 'Recording…',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
+            style: AppTextStyles.activityValue.copyWith(
               color: done ? AppColors.success : AppColors.primary,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: UiConfig.paddingMicro),
           Text(
             done
                 ? _summary(count, mins)
@@ -500,16 +441,12 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
           36,
           AppColors.error,
         ),
-        const SizedBox(height: 16),
-        const Text(
+        const SizedBox(height: UiConfig.paddingMedium),
+        Text(
           'Sync failed',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: AppColors.error,
-          ),
+          style: AppTextStyles.activityValue.copyWith(color: AppColors.error),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: UiConfig.paddingXSmall),
         Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: UiConfig.paddingLarge,
@@ -550,14 +487,16 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
         onPressed: onTap,
         style: TextButton.styleFrom(
           foregroundColor: color,
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(
+            vertical: UiConfig.paddingButtonVertical,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
           ),
         ),
         child: Text(
           label,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600),
         ),
       ),
     );

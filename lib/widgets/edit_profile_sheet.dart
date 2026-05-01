@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
@@ -128,21 +129,14 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   Widget _buildLockedLabel(String text) {
     return Row(
       children: [
-        Text(
-          text,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textSecondary,
-          ),
-        ),
+        Text(text, style: AppTextStyles.fieldLabel),
         if (_isLocked) ...[
           const SizedBox(width: 6),
           GestureDetector(
             onTap: _showLockedInfo,
             child: const Icon(
               Icons.lock_outline,
-              size: 14,
+              size: UiConfig.iconSmall,
               color: AppColors.textMuted,
             ),
           ),
@@ -193,8 +187,14 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
       widget.onSaved(updatedPet);
 
       if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
+        final mediaQuery = MediaQuery.of(context);
         Navigator.pop(context, true);
-        AppSnackBars.showSuccess(context, 'Profile updated');
+        AppSnackBars.showSuccessWithMessenger(
+          messenger,
+          mediaQuery,
+          'Profile updated',
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -285,12 +285,11 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               ],
             ),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'This action cannot be undone.',
-              style: TextStyle(
+              style: AppTextStyles.bodyMedium.copyWith(
                 color: AppColors.error,
                 fontWeight: FontWeight.w500,
-                fontSize: 13,
               ),
             ),
           ],
@@ -375,17 +374,21 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
         }
       },
       child: Container(
-        margin: const EdgeInsets.only(top: 48),
+        margin: const EdgeInsets.only(top: UiConfig.paddingLarge * 2),
         decoration: const BoxDecoration(
           color: AppColors.card,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(UiConfig.radiusXLarge),
+          ),
         ),
         child: SingleChildScrollView(
           padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 16,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+            left: UiConfig.paddingLarge,
+            right: UiConfig.paddingLarge,
+            top: UiConfig.paddingMedium,
+            bottom:
+                MediaQuery.of(context).viewInsets.bottom +
+                UiConfig.paddingLarge,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -397,26 +400,24 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                   height: 4,
                   decoration: BoxDecoration(
                     color: AppColors.divider,
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(UiConfig.radiusHandle),
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: UiConfig.paddingLarge),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Edit Profile',
-                    style: TextStyle(
-                      fontSize: 22,
+                    style: AppTextStyles.heading3.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
                     ),
                   ),
                   TextButton(onPressed: _save, child: const Text('Save')),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: UiConfig.paddingLarge),
               Center(
                 child: PetImagePicker(
                   onImagePicked: (x) => setState(() => _selectedImage = x),
@@ -427,20 +428,13 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                       : '?',
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: UiConfig.paddingLarge),
               KeyedSubtree(
                 key: _nameFieldKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Name',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
+                    const Text('Name', style: AppTextStyles.fieldLabel),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _nameController,
@@ -450,7 +444,9 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                         filled: true,
                         fillColor: AppColors.surface,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(
+                            UiConfig.radiusMedium,
+                          ),
                           borderSide: BorderSide.none,
                         ),
                       ),
@@ -458,9 +454,9 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: UiConfig.paddingMedium),
               _buildLockedLabel('Pet Type'),
-              const SizedBox(height: 8),
+              const SizedBox(height: UiConfig.paddingSmall),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: _isLocked ? _showLockedInfo : null,
@@ -478,7 +474,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                             onTap: () => setState(() => _petType = 'dog'),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: UiConfig.paddingCompact),
                         Expanded(
                           child: PetTypeChip(
                             label: 'Cat',
@@ -492,9 +488,9 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: UiConfig.paddingMedium),
               _buildLockedLabel('Sex'),
-              const SizedBox(height: 8),
+              const SizedBox(height: UiConfig.paddingSmall),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: _isLocked ? _showLockedInfo : null,
@@ -512,7 +508,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                             onTap: () => setState(() => _sex = 'male'),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: UiConfig.paddingCompact),
                         Expanded(
                           child: PetTypeChip(
                             label: 'Female',
@@ -526,7 +522,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: UiConfig.paddingMedium),
               KeyedSubtree(
                 key: _breedFieldKey,
                 child: Column(
@@ -534,13 +530,9 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                   children: [
                     const Text(
                       'Breed (Optional)',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: AppTextStyles.fieldLabel,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: UiConfig.paddingSmall),
                     TextField(
                       controller: _breedController,
                       focusNode: _breedFocusNode,
@@ -549,7 +541,9 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                         filled: true,
                         fillColor: AppColors.surface,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(
+                            UiConfig.radiusMedium,
+                          ),
                           borderSide: BorderSide.none,
                         ),
                       ),
@@ -563,15 +557,8 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Age (years)',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
+                    const Text('Age (years)', style: AppTextStyles.fieldLabel),
+                    const SizedBox(height: UiConfig.paddingSmall),
                     TextField(
                       controller: _ageController,
                       focusNode: _ageFocusNode,
@@ -585,7 +572,9 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                         filled: true,
                         fillColor: AppColors.surface,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(
+                            UiConfig.radiusMedium,
+                          ),
                           borderSide: BorderSide.none,
                         ),
                       ),
@@ -593,26 +582,22 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: UiConfig.paddingMedium),
               const Text(
                 'Birth Date (optional)',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
-                ),
+                style: AppTextStyles.fieldLabel,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: UiConfig.paddingSmall),
               GestureDetector(
                 onTap: _selectBirthDate,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
+                    horizontal: UiConfig.paddingMedium,
+                    vertical: UiConfig.paddingButtonVertical,
                   ),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
                   ),
                   child: Row(
                     children: [
@@ -631,30 +616,23 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                       const Icon(
                         Icons.calendar_today,
                         color: AppColors.textMuted,
-                        size: 20,
+                        size: UiConfig.iconMedium,
                       ),
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Tag Name',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 8),
+              const Text('Tag Name', style: AppTextStyles.fieldLabel),
+              const SizedBox(height: UiConfig.paddingSmall),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
+                  horizontal: UiConfig.paddingMedium,
+                  vertical: UiConfig.paddingButtonVertical,
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.surface.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
                 ),
                 child: Row(
                   children: [
@@ -667,12 +645,12 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                     const Icon(
                       Icons.lock,
                       color: AppColors.textMuted,
-                      size: 16,
+                      size: UiConfig.iconSmall,
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: UiConfig.paddingLarge),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(

@@ -1,12 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
-import 'package:smart_pet_tag/models/tag_daily_log.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
-import 'package:smart_pet_tag/widgets/tag_daily_activity_chart.dart';
 
-/// Debug popup that shows raw and parsed data from the tag (tag → app).
-/// Supports ROM tags: 55-byte daily log with "Read from tag" and parsed hour view.
+/// Debug popup that shows raw and parsed `HourRecord` v4 data from the tag.
 class DebugTagDataPopup extends StatefulWidget {
   final BleService bleService;
 
@@ -57,7 +55,7 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
 
   Future<void> _readFromTag() async {
     if (!widget.bleService.isConnected ||
-        !widget.bleService.hasRomDailyCharacteristic) {
+        !widget.bleService.hasRomDataCharacteristic) {
       return;
     }
     setState(() {
@@ -88,18 +86,21 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
   Widget build(BuildContext context) {
     final canReadFromTag =
         widget.bleService.isConnected &&
-        widget.bleService.hasRomDailyCharacteristic;
+        widget.bleService.hasRomDataCharacteristic;
 
     return Dialog(
       backgroundColor: AppColors.background,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: UiConfig.paddingMedium,
+        vertical: UiConfig.paddingLarge,
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400, maxHeight: 560),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              padding: UiInsets.dialogHeader,
               child: Row(
                 children: [
                   const Icon(
@@ -111,16 +112,14 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                   const Expanded(
                     child: Text(
                       'Tag → App data',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
+                      style: AppTextStyles.appBarTitle,
                     ),
                   ),
                   if (canReadFromTag)
                     Padding(
-                      padding: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.only(
+                        right: UiConfig.paddingSmall,
+                      ),
                       child: TextButton.icon(
                         onPressed: _isReading ? null : _readFromTag,
                         icon: _isReading
@@ -149,10 +148,12 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
             ),
             if (_readError != null)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: UiInsets.screenHorizontal,
                 child: Text(
                   _readError!,
-                  style: const TextStyle(color: AppColors.error, fontSize: 12),
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.error,
+                  ),
                 ),
               ),
             const Divider(height: 1),
@@ -160,7 +161,7 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
               child: _entries.isEmpty
                   ? Center(
                       child: Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: UiInsets.card,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -168,10 +169,7 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                               canReadFromTag
                                   ? 'Tap "Read from tag" or start a sync to see HourRecord payloads.'
                                   : 'No data yet. Connect to a tag and use "Read from tag" or start a sync.',
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 14,
-                              ),
+                              style: AppTextStyles.bodyMedium,
                               textAlign: TextAlign.center,
                             ),
                           ],
@@ -179,20 +177,13 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                       ),
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: UiConfig.paddingCompact,
+                      ),
                       itemCount: _entries.length,
                       itemBuilder: (context, index) {
                         final e = _entries[index];
                         final type = e['type'] as String?;
-                        if (type == 'daily_log') {
-                          final log = e['dailyLog'] as TagDailyLog?;
-                          if (log == null) return const SizedBox.shrink();
-                          return _DailyLogCard(
-                            log: log,
-                            time: e['time'] as String? ?? '',
-                            raw: e['raw'] as String? ?? '',
-                          );
-                        }
                         if (type == 'hour_record') {
                           return _HourRecordCard(
                             time: e['time'] as String? ?? '',
@@ -207,16 +198,21 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                             ? time.substring(11, 19)
                             : time;
                         return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: UiConfig.paddingSlim,
+                          ),
                           child: Container(
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
+                              horizontal: UiConfig.paddingCompact,
+                              vertical:
+                                  UiConfig.paddingSmall + UiConfig.paddingMicro,
                             ),
                             decoration: BoxDecoration(
                               color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(
+                                UiConfig.radiusSmall,
+                              ),
                               border: Border.all(
                                 color: AppColors.divider,
                                 width: 1,
@@ -227,17 +223,14 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                               children: [
                                 Text(
                                   timeShort,
-                                  style: const TextStyle(
-                                    fontSize: 11,
+                                  style: AppTextStyles.label.copyWith(
                                     color: AppColors.textMuted,
-                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
                                 SelectableText(
                                   raw,
-                                  style: const TextStyle(
-                                    fontSize: 12,
+                                  style: AppTextStyles.bodySmall.copyWith(
                                     fontFamily: 'monospace',
                                     color: AppColors.textPrimary,
                                   ),
@@ -248,123 +241,6 @@ class _DebugTagDataPopupState extends State<DebugTagDataPopup> {
                         );
                       },
                     ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DailyLogCard extends StatelessWidget {
-  const _DailyLogCard({
-    required this.log,
-    required this.time,
-    required this.raw,
-  });
-
-  final TagDailyLog log;
-  final String time;
-  final String raw;
-
-  @override
-  Widget build(BuildContext context) {
-    final timeShort = time.length > 19 ? time.substring(11, 19) : time;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.divider, width: 1),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  timeShort,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textMuted,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${log.dateString} ${log.timeString}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Activity (Rest · Walk · Run %)',
-              style: TextStyle(fontSize: 10, color: AppColors.textMuted),
-            ),
-            const SizedBox(height: 4),
-            const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _LegendDot(AppColors.activityRest, 'Rest'),
-                SizedBox(width: 12),
-                _LegendDot(AppColors.activityPottering, 'Walk'),
-                SizedBox(width: 12),
-                _LegendDot(AppColors.activityPlay, 'Run'),
-              ],
-            ),
-            const SizedBox(height: 6),
-            TagDailyActivityChart(log: log, height: 160),
-            const SizedBox(height: 8),
-            const Text(
-              'Hours (rest% · walk% · turns)',
-              style: TextStyle(fontSize: 10, color: AppColors.textMuted),
-            ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 4,
-              runSpacing: 2,
-              children: List.generate(24, (i) {
-                final slot = log.hours[i];
-                return Tooltip(
-                  message:
-                      'Hr $i: Rest ${slot.sleepPercent}% Walk ${slot.walkPercent} Run ${slot.runPercent}% Turns ${slot.turns}',
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.background,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      '${i.toString().padLeft(2)}:${slot.sleepPercent.toString().padLeft(2)}/${slot.walkPercent.toString().padLeft(2)}/${slot.runPercent.toString().padLeft(2)}/${slot.turns}',
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontFamily: 'monospace',
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            ),
-            const SizedBox(height: 6),
-            SelectableText(
-              raw,
-              style: const TextStyle(
-                fontSize: 10,
-                fontFamily: 'monospace',
-                color: AppColors.textMuted,
-              ),
             ),
           ],
         ),
@@ -390,13 +266,16 @@ class _HourRecordCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final timeShort = time.length > 19 ? time.substring(11, 19) : time;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: UiConfig.paddingSlim),
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+          horizontal: UiConfig.paddingCompact,
+          vertical: UiConfig.paddingSmall + UiConfig.paddingMicro,
+        ),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(UiConfig.radiusSmall),
           border: Border.all(
             color: isEndMarker ? AppColors.textMuted : AppColors.primary,
             width: 1,
@@ -409,29 +288,26 @@ class _HourRecordCard extends StatelessWidget {
               children: [
                 Text(
                   timeShort,
-                  style: const TextStyle(
-                    fontSize: 11,
+                  style: AppTextStyles.label.copyWith(
                     color: AppColors.textMuted,
-                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
+                    horizontal: UiConfig.paddingSlim,
+                    vertical: UiConfig.paddingMicro,
                   ),
                   decoration: BoxDecoration(
                     color: isEndMarker
                         ? AppColors.textMuted
                         : AppColors.primary,
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(UiConfig.radiusXS),
                   ),
                   child: Text(
                     isEndMarker ? 'END' : 'HourRecord',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
+                    style: AppTextStyles.chipLabel.copyWith(
+                      fontSize: AppFontSizes.micro,
                       color: Colors.white,
                     ),
                   ),
@@ -442,8 +318,7 @@ class _HourRecordCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 parsed!,
-                style: const TextStyle(
-                  fontSize: 12,
+                style: AppTextStyles.bodySmall.copyWith(
                   color: AppColors.textPrimary,
                 ),
               ),
@@ -451,8 +326,7 @@ class _HourRecordCard extends StatelessWidget {
             const SizedBox(height: 4),
             SelectableText(
               raw,
-              style: const TextStyle(
-                fontSize: 10,
+              style: AppTextStyles.axisLabel.copyWith(
                 fontFamily: 'monospace',
                 color: AppColors.textMuted,
               ),
@@ -460,36 +334,6 @@ class _HourRecordCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _LegendDot extends StatelessWidget {
-  const _LegendDot(this.color, this.label);
-
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(color: AppColors.divider),
-          ),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
-        ),
-      ],
     );
   }
 }

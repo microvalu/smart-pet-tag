@@ -1,21 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
 
+/// Slim two-pill row showing the day's **Active** and **Rest** wall-time
+/// totals. The hero score (Motion Index) is rendered in the avatar ring
+/// above; this widget only surfaces the supporting MLP buckets.
+///
+/// There is intentionally no "goal", "step", "walk" or "run" surface here;
+/// see `docs/mlp-spec.md`.
 class DailyGoalCard extends StatelessWidget {
-  final int goalPercentage;
-  final int sleepMinutes;
-  final int walkMinutes;
-  final int runMinutes;
-  final int? totalSteps;
+  final int activeMinutes;
+  final int restMinutes;
   final String? petType;
 
   const DailyGoalCard({
-    required this.goalPercentage,
-    required this.sleepMinutes,
-    required this.walkMinutes,
-    required this.runMinutes,
-    this.totalSteps,
+    required this.activeMinutes,
+    required this.restMinutes,
     this.petType,
     super.key,
   });
@@ -23,142 +24,90 @@ class DailyGoalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meta = getActivityMeta(petType);
-    final sleepM = meta[ActivityFilter.sleep]!;
-    final walkM = meta[ActivityFilter.walk]!;
-    final runM = meta[ActivityFilter.run]!;
-    final stepsM = meta[ActivityFilter.steps]!;
+    final active = meta[ActivityFilter.active]!;
+    final rest = meta[ActivityFilter.rest]!;
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: AppDecorations.card,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Daily Goal',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$goalPercentage%',
-                    style: const TextStyle(
-                      fontSize: 48,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: AppColors.ring.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.ring, width: 2),
-                ),
-                child: const Icon(
-                  Icons.show_chart,
-                  color: AppColors.ring,
-                  size: 28,
-                ),
-              ),
-            ],
+    return Row(
+      children: [
+        Expanded(
+          child: _StatPill(
+            icon: active.icon,
+            color: active.color,
+            label: active.label,
+            value: _formatMinutes(activeMinutes),
           ),
-
-          const SizedBox(height: 20),
-          const Divider(color: AppColors.divider),
-          const SizedBox(height: 16),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _ActivityItem(
-                icon: stepsM.icon,
-                iconColor: stepsM.color,
-                label: stepsM.label,
-                value: totalSteps != null
-                    ? (totalSteps! >= 1000
-                          ? '${(totalSteps! / 1000).toStringAsFixed(1)}k'
-                          : '$totalSteps')
-                    : '—',
-              ),
-              _ActivityItem(
-                icon: walkM.icon,
-                iconColor: walkM.color,
-                label: walkM.label,
-                value: '${walkMinutes}m',
-              ),
-              _ActivityItem(
-                icon: runM.icon,
-                iconColor: runM.color,
-                label: runM.label,
-                value: '${runMinutes}m',
-              ),
-              _ActivityItem(
-                icon: sleepM.icon,
-                iconColor: sleepM.color,
-                label: sleepM.label,
-                value: '${sleepMinutes}m',
-              ),
-            ],
+        ),
+        const SizedBox(width: UiConfig.paddingCompact),
+        Expanded(
+          child: _StatPill(
+            icon: rest.icon,
+            color: rest.color,
+            label: rest.label,
+            value: _formatMinutes(restMinutes),
           ),
-        ],
-      ),
+        ),
+      ],
     );
+  }
+
+  static String _formatMinutes(int minutes) {
+    if (minutes <= 0) return '0m';
+    if (minutes < 60) return '${minutes}m';
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (m == 0) return '${h}h';
+    return '${h}h ${m}m';
   }
 }
 
-class _ActivityItem extends StatelessWidget {
+class _StatPill extends StatelessWidget {
   final IconData icon;
-  final Color iconColor;
+  final Color color;
   final String label;
   final String value;
 
-  const _ActivityItem({
+  const _StatPill({
     required this.icon,
-    required this.iconColor,
+    required this.color,
     required this.label,
     required this.value,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: iconColor.withValues(alpha: 0.1),
-            shape: BoxShape.circle,
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: UiConfig.paddingMedium,
+        vertical: UiConfig.paddingCompact,
+      ),
+      decoration: AppDecorations.card,
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: AppDecorations.iconCircle(color: color),
+            child: Icon(icon, color: color, size: UiConfig.iconMedium),
           ),
-          child: Icon(icon, color: iconColor, size: 22),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
+          const SizedBox(width: UiConfig.paddingSmall + UiConfig.paddingMicro),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label, style: AppTextStyles.activityLabel),
+                const SizedBox(height: 1),
+                Text(
+                  value,
+                  style: AppTextStyles.bodyLarge.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

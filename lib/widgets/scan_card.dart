@@ -35,7 +35,12 @@ class ScanCard extends StatelessWidget {
       right: 0,
       height: cardHeight,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        margin: const EdgeInsets.fromLTRB(
+          UiConfig.paddingMedium,
+          0,
+          UiConfig.paddingMedium,
+          UiConfig.paddingMedium,
+        ),
         decoration: BoxDecoration(
           color: AppColors.card,
           borderRadius: BorderRadius.circular(UiConfig.radiusXLarge),
@@ -103,7 +108,9 @@ class ScanCard extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.textSecondary,
                     side: const BorderSide(color: AppColors.divider),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: UiConfig.paddingButtonVertical,
+                    ),
                   ),
                   child: const Text('Cancel'),
                 ),
@@ -210,9 +217,7 @@ class _ScanResultCard extends StatelessWidget {
                         deviceName.length > 8
                             ? '${deviceName.substring(0, 8)}...'
                             : deviceName,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                        style: AppTextStyles.chipLabel.copyWith(
                           color: isRegistered
                               ? AppColors.success
                               : AppColors.textPrimary,
@@ -225,10 +230,9 @@ class _ScanResultCard extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           'Registered',
-                          style: AppTextStyles.bodySmall.copyWith(
+                          style: AppTextStyles.axisLabel.copyWith(
                             color: AppColors.success,
                             fontWeight: FontWeight.w500,
-                            fontSize: 10,
                           ),
                           overflow: TextOverflow.ellipsis,
                           maxLines: 1,

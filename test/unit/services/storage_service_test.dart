@@ -174,17 +174,16 @@ void main() {
     test('saves single activity data', () async {
       final activity = MockData.createActivityHour(
         petId: pet.id!,
-        sleep: 0.5,
-        rest: 0.3,
-        walk: 0.15,
-        run: 0.05,
+        active: 0.2,
+        rest: 0.8,
       );
 
       await storageService.saveActivityData(activity);
 
       final activities = await storageService.getActivityData(pet.id!);
       expect(activities.length, 1);
-      expect(activities.first.sleep, 0.5);
+      expect(activities.first.activeFraction, closeTo(0.2, 0.01));
+      expect(activities.first.restFraction, closeTo(0.8, 0.01));
     });
 
     test('saves batch activity data', () async {
@@ -381,31 +380,26 @@ void main() {
         MockData.createActivityHour(
           petId: pet.id!,
           timestamp: start.millisecondsSinceEpoch ~/ 1000,
-          sleep: 0.5,
-          rest: 0.3,
-          walk: 0.15,
-          run: 0.05,
+          active: 0.2,
+          rest: 0.8,
         ),
       );
       await storageService.saveActivityData(
         MockData.createActivityHour(
           petId: pet.id!,
           timestamp: end.millisecondsSinceEpoch ~/ 1000,
-          sleep: 0.4,
-          rest: 0.4,
-          walk: 0.15,
-          run: 0.05,
+          active: 0.4,
+          rest: 0.6,
         ),
       );
 
       final stats = await storageService.getActivityStats(pet.id!, start, end);
 
-      // Average of 0.5 and 0.4 = 0.45
-      expect(stats['sleep'], closeTo(0.45, 0.01));
-      // Average of 0.3 and 0.4 = 0.35
-      expect(stats['rest'], closeTo(0.35, 0.01));
-      expect(stats['walk'], closeTo(0.15, 0.01));
-      expect(stats['run'], closeTo(0.05, 0.01));
+      // Average of 0.2 and 0.4 = 0.30
+      expect(stats['activeFraction'], closeTo(0.30, 0.01));
+      // Average of 0.8 and 0.6 = 0.70
+      expect(stats['restFraction'], closeTo(0.70, 0.01));
+      expect(stats['activityIndex'], closeTo(30, 1));
     });
 
     test('returns zero stats when no activities', () async {
@@ -418,10 +412,10 @@ void main() {
 
       final stats = await storageService.getActivityStats(pet.id!, start, end);
 
-      expect(stats['sleep'], 0.0);
-      expect(stats['rest'], 0.0);
-      expect(stats['walk'], 0.0);
-      expect(stats['run'], 0.0);
+      expect(stats['activeFraction'], 0.0);
+      expect(stats['restFraction'], 0.0);
+      expect(stats['activityIndex'], 0);
+      expect(stats['totalSec'], 0);
     });
   });
 

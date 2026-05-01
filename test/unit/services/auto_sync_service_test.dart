@@ -85,30 +85,33 @@ void main() {
     });
   });
 
-  group('ActivityHour.fromHourRecord', () {
-    test('maps firmware seconds to 0-1 fractions and derives rest', () {
-      final rec = _makeRecord(sleepSec: 1440, walkSec: 1080, runSec: 720);
+  group('ActivityHour.fromHourRecord (MLP)', () {
+    test('maps active/rest seconds verbatim with fractions', () {
+      final rec = _makeRecord(activeSec: 720, restSec: 2880);
       final activity = ActivityHour.fromHourRecord(rec, 1);
 
-      expect(activity.sleep, closeTo(0.4, 0.001));
-      expect(activity.walk, closeTo(0.3, 0.001));
-      expect(activity.run, closeTo(0.2, 0.001));
-      expect(activity.rest, closeTo(0.1, 0.001));
+      expect(activity.activeSec, 720);
+      expect(activity.restSec, 2880);
+      expect(activity.totalSec, 3600);
+      expect(activity.activeFraction, closeTo(0.2, 0.001));
+      expect(activity.restFraction, closeTo(0.8, 0.001));
     });
 
-    test('clamps rest to 0 when seconds exceed total', () {
-      final rec = _makeRecord(sleepSec: 1800, walkSec: 1080, runSec: 900);
+    test('preserves device-computed activity index', () {
+      final rec = _makeRecord(
+        activeSec: 1800,
+        restSec: 1800,
+        activityIndex: 50,
+      );
       final activity = ActivityHour.fromHourRecord(rec, 1);
-
-      expect(activity.rest, 0.0);
+      expect(activity.activityIndex, 50);
     });
 
-    test('populates v3 fields from HourRecordParsed', () {
-      final rec = _makeRecord(steps: 1234, temperature: 27, batteryEncoded: 80);
+    test('populates temperature/battery from record', () {
+      final rec = _makeRecord(temperature: 27, batteryEncoded: 80);
       final activity = ActivityHour.fromHourRecord(rec, 5);
 
       expect(activity.petId, 5);
-      expect(activity.steps, 1234);
       expect(activity.temperature, 27);
       expect(activity.batteryMv, 2800);
     });
@@ -131,25 +134,28 @@ HourRecordParsed _makeRecord({
   int month = 1,
   int day = 1,
   int hour = 12,
-  int sleepSec = 1800,
-  int walkSec = 1080,
-  int runSec = 360,
-  int steps = 0,
-  int posChanges = 0,
+  int activeSec = 720,
+  int restSec = 2880,
+  int totalSec = 3600,
+  int? activityIndex,
   int? temperature,
   int? batteryEncoded,
 }) {
+  final idx =
+      activityIndex ??
+      (totalSec > 0
+          ? ((activeSec * 100 + totalSec ~/ 2) ~/ totalSec).clamp(0, 100)
+          : 0);
   return HourRecordParsed(
-    version: 3,
+    version: 4,
     year: year,
     month: month,
     day: day,
     hour: hour,
-    sleepSec: sleepSec,
-    walkSec: walkSec,
-    runSec: runSec,
-    steps: steps,
-    posChanges: posChanges,
+    activeSec: activeSec,
+    restSec: restSec,
+    totalSec: totalSec,
+    activityIndex: idx,
     temperature: temperature,
     batteryEncoded: batteryEncoded,
   );

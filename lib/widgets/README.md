@@ -5,35 +5,34 @@ Shared widgets used across multiple screens.
 ## Widgets
 
 ### `activity_charts.dart`
-Chart widgets for activity visualization.
+Chart widgets for activity visualization. All charts speak the **MLP**
+vocabulary only — `active`, `rest`, and the scalar `activityIndex` (0..100).
+Walk / run / steps / sleep are intentionally absent.
 
 **Components:**
-- `ActivityPieChart` - Pie chart showing activity distribution
-  - Shows sleep, rest, walk, run percentages
-  - Color-coded sections
+- `ActivityPieChart` - Pie chart showing active vs rest fraction
+  - Two slices only (Active, Rest), colour-coded
 - `HourlyBarChart` - Bar chart for hourly breakdown
-  - Stacked bars per hour
-  - Shows all activity types
+  - One bar per hour, height = activityIndex (0..100)
 - `ActivitySummaryCard` - Summary card with icons
-  - Displays daily averages
-  - Icon-based visualization
-- `ActivityLegend` - Legend for chart colors
+  - Active minutes, Rest minutes, Motion Index
+- `ActivityLegend` - Legend for the two pie slices
 
 **Usage:**
+
 ```dart
 ActivityPieChart(
-  sleep: 0.5,
-  rest: 0.3,
-  walk: 0.15,
-  run: 0.05,
+  active: 0.30,
+  rest:   0.70,
 )
 ```
 
 **Colors:**
-- Sleep: Blue (#3B82F6)
-- Rest: Green (#10B981)
-- Walk: Orange (#F59E0B)
-- Run: Red (#EF4444)
+- Active: Amber (#F59E0B)
+- Rest:   Indigo (#6366F1)
+- Motion Index hero: Emerald (#10B981)
+
+See `docs/mlp-spec.md` for the canonical model.
 
 ## Pattern
 

@@ -1,11 +1,13 @@
 /*
- * PET-TRACKER-ROM  v2.2.0
+ * PET-TRACKER-ROM  v3.0.0  (MLP)
  *
- * Every sample  : measure → classify → count
- * Every hour   : close completed hour → append 14 B to flash → clear counters
+ * Every sample  : measure → classify (active vs rest, single threshold)
+ * Every hour   : close completed hour → append 15 B v4 record to flash
  *                (hour cadence: WALL_TIME_SPEEDUP scales wall unix vs real time)
  * On sync      : send all hours → end marker → timestamp ACK → clear log
  * Between reads: sleep (MCU draws ~5 µA instead of ~3 mA)
+ *
+ * No walk, no run, no steps, no sleep on the wire — see docs/mlp-spec.md.
  */
 
 #include "config.h"
@@ -17,12 +19,14 @@
 #include "rtc.h"
 #include "ble_handler.h"
 #include "power.h"
+#include <bluefruit.h>
 
 void setup() {
     debug_init(115200);
     DBG_INFO("PET-TRACKER-ROM v%s\n", FW_VERSION_STR);
 
     power_init();
+    DBG_INFO("PWR: battery=%umV\n", battery_read_mv());
 
     imu_err_t err = imu_init();
     if (err != IMU_OK) {
@@ -34,6 +38,16 @@ void setup() {
         DBG_ERROR("Storage init failed\n");
         while (1) delay(1000);
     }
+
+#if FIRMWARE_CLEAR_STORAGE_ON_BOOT
+    DBG_WARN("Storage: clearing activity log on boot (bench flag)\n");
+    storage_factory_reset();
+    rtc_reset_for_factory_reset();
+    activity.ms_active = 0;
+    activity.ms_rest   = 0;
+    activity.ms_total  = 0;
+    lastRecordedHourIndex = 0;
+#endif
 
     /* Restore RTC from last sync so records use correct dates after power cycle */
     {
@@ -61,6 +75,20 @@ void setup() {
 }
 
 static unsigned long still_since_ms = 0;
+static unsigned long last_power_audit_ms = 0;
+
+static void log_power_audit(unsigned long now_ms) {
+    long as = (long)(activity.ms_active / 1000u);
+    long rs = (long)(activity.ms_rest   / 1000u);
+    long ts = (long)(activity.ms_total  / 1000u);
+    DBG_INFO("PWR-AUDIT: vbat=%umV LP=%d adv=%d conn=%d still_ms=%lu A=%lds R=%lds T=%lds\n",
+             battery_read_mv(),
+             imu_is_low_power() ? 1 : 0,
+             Bluefruit.Advertising.isRunning() ? 1 : 0,
+             Bluefruit.connected() ? 1 : 0,
+             (unsigned long)(now_ms - still_since_ms),
+             as, rs, ts);
+}
 
 void loop() {
     rtc_check_and_write_hours();
@@ -84,12 +112,11 @@ void loop() {
         resetRequested = false;
         storage_factory_reset();
         rtc_reset_for_factory_reset();
-        activity.ms_sleep = 0;
-        activity.ms_walk  = 0;
-        activity.ms_run   = 0;
-        activity.cnt_turns = 0;
-        activity.ms_total = 0;
-        activity.cnt_steps = 0;
+        activity.is_active = false;
+        activity.below_threshold_ms = ACTIVITY_REST_CONFIRM_MS;
+        activity.ms_active = 0;
+        activity.ms_rest   = 0;
+        activity.ms_total  = 0;
         lastRecordedHourIndex = 0;
         syncState = SYNC_IDLE;
         const char *msg = "RST:OK";
@@ -103,7 +130,7 @@ void loop() {
         float motion = 0.0f;
         imu_read_and_classify(&activity, &motion);
 
-        if (motion > TH_WALK) {
+        if (imu_activity_is_active()) {
             still_since_ms = millis();
             if (imu_is_low_power()) imu_exit_low_power();
         } else if (!imu_is_low_power() &&
@@ -114,14 +141,27 @@ void loop() {
         static unsigned long last_print = 0;
         if (millis() - last_print >= SENSOR_PRINT_INTERVAL_MS) {
             last_print = millis();
-            long ss = (long)(activity.ms_sleep / 1000u);
-            long ws = (long)(activity.ms_walk / 1000u);
-            long rs = (long)(activity.ms_run / 1000u);
+            long as = (long)(activity.ms_active / 1000u);
+            long rs = (long)(activity.ms_rest / 1000u);
             long ts = (long)(activity.ms_total / 1000u);
-            DBG_INFO("motion=%.2f  %s%s  S=%lds W=%lds R=%lds (%lds) steps=%ld\n",
-                     motion, imu_activity_label(motion, activity.is_sleeping),
+            DBG_INFO("motion=%.2f low=%lums/%lums  %s%s  A=%lds R=%lds (%lds)\n",
+                     motion,
+                     (unsigned long)activity.below_threshold_ms,
+                     (unsigned long)ACTIVITY_REST_CONFIRM_MS,
+                     imu_activity_label(),
                      imu_is_low_power() ? " [LP]" : "",
-                     ss, ws, rs, ts, activity.cnt_steps);
+                     as, rs, ts);
+        }
+    }
+
+    /* Periodic power-audit log (gated by DEBUG_LEVEL >= INFO).  One line per
+     * minute is enough to trend mV, time-in-LP, and BLE state without keeping
+     * UART meaningfully busy. */
+    {
+        unsigned long now_ms = millis();
+        if (now_ms - last_power_audit_ms >= POWER_AUDIT_LOG_INTERVAL_MS) {
+            last_power_audit_ms = now_ms;
+            log_power_audit(now_ms);
         }
     }
 

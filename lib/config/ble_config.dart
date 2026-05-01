@@ -1,18 +1,14 @@
 /// Bluetooth Low Energy configuration for pet tag communication.
+///
+/// MLP wire format only — see `docs/mlp-spec.md`. The tag exposes
+/// a single GATT service ([romServiceUuid]) with two characteristics:
+/// data (NOTIFY 15-byte `HourRecord` v4) and time (WRITE 7B / 1B commands).
 abstract final class BleConfig {
-  /// UUID of the primary BLE service on pet tags.
-  static const String serviceUuid = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
-
-  /// UUID of the characteristic used for sync commands and data transfer.
-  static const String syncCharacteristicUuid =
-      'beb5483e-36e1-4688-b7f5-ea07361b26a8';
-
-  // --- ROM tag (PET-TRACKER-ROM firmware) ---
-  /// Service UUID for ROM-style pet tags (hourly data + time sync).
+  /// Service UUID for PET-TRACKER-ROM tags (hourly data + time/commands).
   static const String romServiceUuid = '4b9131c3-c9c5-cc8f-9e45-b51f01c2af4f';
 
-  /// Data characteristic: READ + NOTIFY, 14-byte HourRecord v1 (or legacy 55-byte daily log).
-  static const String romDailyCharacteristicUuid =
+  /// Data characteristic: READ + NOTIFY, 15-byte `HourRecord` v4.
+  static const String romDataCharacteristicUuid =
       'a9261b36-07ea-f5b7-8846-e1363e48b5be';
 
   /// Time characteristic: WRITE + NOTIFY (time sync, calibrate, reset, sync).
@@ -21,12 +17,6 @@ abstract final class BleConfig {
 
   /// Name prefix pattern for identifying pet tag devices during scan.
   static const String deviceNamePrefix = 'PET-';
-
-  /// Command to initiate data synchronization from tag.
-  static const String syncStartCommand = 'SYNC_START';
-
-  /// Command to stop data synchronization.
-  static const String syncStopCommand = 'SYNC_STOP';
 
   /// Duration to scan for BLE devices.
   static const Duration scanTimeout = Duration(seconds: 10);
