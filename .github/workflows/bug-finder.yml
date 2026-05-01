@@ -18,7 +18,8 @@ name: Bug Finder
 on:
   schedule:
     # 13:00 UTC ≈ 20:00 ICT, off-peak. Mon = weekly deep sweep + deps,
-    # Thu = focused diff sweep (last 36 h).
+    # Thu = focused diff sweep (last 96 h — see lookback note in
+    # .cursor/agents/bug-finder.task.md).
     - cron: "0 13 * * 1,4"
   workflow_dispatch:
     inputs:

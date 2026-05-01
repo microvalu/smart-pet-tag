@@ -6,7 +6,8 @@ the working tree. Capped at 5 issues per run.
 
 **Schedule:** twice weekly at **13:00 UTC** (≈ 20:00 ICT) — **Mondays**
 (weekly deep sweep + dependency review) and **Thursdays** (focused mid-week
-catchup over the last 36 h of diffs). Adjust the cron in
+catchup over the last **96 h** of diffs — sized for the Mon→Thu = 72 h gap
+plus a 24 h buffer). Adjust the cron in
 [.github/workflows/bug-finder.yml](../../.github/workflows/bug-finder.yml)
 if you want a different cadence; `workflow_dispatch` is always available
 for ad-hoc runs.

@@ -2,8 +2,8 @@
 #
 # bug-finder-open-issues.sh
 #
-# Reads bug-finder-findings.json (produced by the daily Cursor agent) and
-# opens GitHub issues, deduped by fingerprint label.
+# Reads bug-finder-findings.json (produced by the scheduled Cursor agent)
+# and opens GitHub issues, deduped by fingerprint label.
 #
 # Phased rollout (set BUG_FINDER_MODE in the workflow):
 #   shadow  → do nothing, just print what would happen.

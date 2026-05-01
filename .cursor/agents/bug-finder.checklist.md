@@ -1,14 +1,15 @@
 # Bug-Finder Checklist (project-specific)
 
-Tuned to the actual code in this repo. Run **T1 every day**, **T2 if budget
-remains**, **T3 only on Mondays**. Each item lists the *signal* (what to look
-for), the *evidence* (where to look), and the *severity* if found.
+Tuned to the actual code in this repo. Run **T1 on every invocation**,
+**T2 if budget remains**, **T3 only on Mondays** (the weekly deep sweep).
+Each item lists the *signal* (what to look for), the *evidence* (where to
+look), and the *severity* if found.
 
 When a check finds nothing, do not write a finding. Silence is the success case.
 
 ---
 
-## T1 — daily, must run
+## T1 — every invocation, must run
 
 ### T1.1 — `HourRecord` v4 byte-for-byte agreement (P0)
 
@@ -149,7 +150,7 @@ In `lib/`:
 
 ### T1.11 — Recent diff focus (P0/P1 context boost)
 
-- Run `git log --since="36 hours ago" --stat` and `git diff HEAD~7..HEAD --
+- Run `git log --since="96 hours ago" --stat` and `git diff HEAD~7..HEAD --
   lib/ hardware/`.
 - Every file that appears there: walk T1.1–T1.10 against it specifically,
   even if the rest of the tree is untouched. New code is where bugs cluster.
