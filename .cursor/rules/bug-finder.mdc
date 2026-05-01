@@ -1,0 +1,79 @@
+---
+description: Bug-finder agent guardrails and project-specific P0/P1 rules for the smart-pet-tag repo. Auto-attached when editing files in lib/, hardware/firmware/, or test/.
+globs:
+  - "lib/**"
+  - "hardware/firmware/**"
+  - "test/**"
+alwaysApply: false
+---
+
+# Bug-finder rules (smart-pet-tag)
+
+These are encoded as **rules** so any Cursor session — not just the daily
+bug-finder agent — surfaces them when touching the contract surface. They
+mirror the `.cursor/agents/bug-finder.checklist.md`.
+
+## Hard contracts (P0 if violated)
+
+- `HourRecord` is **15 bytes**, packed little-endian. Layout:
+  `[ ver | year LE u16 | month | day | hour | active_sec LE u16 |
+     rest_sec LE u16 | total_sec LE u16 | activity_index | temperature i8 |
+     battery ]`. Source of truth:
+  `hardware/firmware/types.h`. Mirror in
+  `lib/services/hour_record_parser.dart`.
+  Fixtures in
+  `test/protocol/hour_record_vectors.json`.
+- The time-sync packet is **exactly 7 bytes**
+  (`year LE u16, month, day, hour, minute, second`). `BLE_TIME_SYNC_LEN = 7`
+  in `hardware/firmware/config.h`. The same
+  characteristic also accepts 1-byte command codes (0x01 sync, 0x04
+  calibrate, 0x05 factory reset) — that is intentional.
+- BLE UUIDs and command bytes must agree byte-for-byte between
+  `hardware/firmware/config.h` and
+  `lib/config/ble_config.dart`.
+- `WALL_TIME_SPEEDUP` is **firmware-only**. Any reference to it (or its
+  semantics) from any file under `lib/` is a bug.
+- `DatabaseConfig.version` (`lib/config/database_config.dart`)
+  must be incremented whenever `_createTables` in
+  `lib/database/database_helper.dart`
+  changes shape, with a matching `_upgradeTables` branch.
+- Walk, run, step counter, and sleep concepts are **deliberately not in v1**
+  — see `docs/mlp-spec.md` and
+  `.cursor/plans/mlp_motion_intelligence_e4b8c0d1.plan.md`.
+  Re-introducing them anywhere is a P0 product bug.
+
+## Lifecycle (P1 if violated)
+
+- Every `StreamController.broadcast()` in `lib/services/` must be closed in
+  the owner's `dispose()`. See `BleService.dispose()` and
+  `AutoSyncService.dispose()` for the canonical pattern.
+- Every `StreamSubscription` cancels on the same path that created it.
+- Every `Timer` / `Timer.periodic` cancels on the same path that created it.
+- After every `await` in widget `State`, guard `setState` /
+  `Navigator.of(context)` / `ScaffoldMessenger.of(context)` /
+  `context` access with `if (!mounted) return;`.
+- Re-entrancy: `BleService.performRomSync` coalesces via `_romSyncInFlight`;
+  `AutoSyncService` coalesces via `_syncing`. Any path that bypasses these
+  flags is a concurrency bug.
+
+## What this rule does NOT cover
+
+- Style and lints — those are
+  `analysis_options.yaml` and
+  `.githooks/pre-commit` territory.
+- Coverage thresholds — that's the CI workflow at
+  `.github/workflows/ci.yml` (≥ 50%).
+- Pin mappings for the Feather and custom PCB — those are enforced as
+  Dart tests in
+  `test/firmware/firmware_config_test.dart`.
+  Trust the test suite; do not duplicate the assertions here.
+
+## Off-limits to agent edits
+
+Never propose changes to these files unless the user explicitly asks:
+
+- `.github/workflows/` (CI plumbing)
+- `.githooks/` (pre-commit hook)
+- `pubspec.yaml`, `pubspec.lock`
+- `analysis_options.yaml`
+- `ios/Podfile.lock`, `android/gradle/wrapper/gradle-wrapper.properties`
