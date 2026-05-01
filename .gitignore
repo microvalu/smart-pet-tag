@@ -126,7 +126,7 @@ test/.test_coverage.dart
 .vscode/
 .idea/
 # .cursor/ is partially tracked: agent prompts and rules are version-controlled
-# (the daily bug-finder workflow needs them in CI), local plans are not.
+# (the bug-finder workflow needs them in CI), local plans are not.
 .cursor/plans/
 .cursor/cache/
 .cursor/logs/

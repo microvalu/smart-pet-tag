@@ -87,7 +87,7 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 
 ### Specialized agents
 
-- **bug-finder** — daily read-only sweep for real correctness bugs and
+- **bug-finder** — twice-weekly read-only sweep for real correctness bugs and
   firmware-app contract drift. See [docs/bug-finder/README.md](docs/bug-finder/README.md).
 
 ## Default rules for any agent in this repo
