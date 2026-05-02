@@ -74,6 +74,11 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     if (!mounted) return;
     try {
       _lastSyncTime = await widget.storageService.getLastSyncTime(_pet.id!);
+      if (!mounted) return;
+      _batteryPercentage = _percentageFromBatteryMv(
+        await widget.storageService.getLatestBatteryMv(_pet.id!),
+      );
+      if (!mounted) return;
       await _loadActivitiesForDate(_displayDate);
     } catch (_) {}
   }
@@ -119,6 +124,11 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     try {
       // Get last sync time
       _lastSyncTime = await widget.storageService.getLastSyncTime(_pet.id!);
+      if (!mounted) return;
+
+      final latestMv = await widget.storageService.getLatestBatteryMv(_pet.id!);
+      if (!mounted) return;
+      _batteryPercentage = _percentageFromBatteryMv(latestMv);
 
       // Try to load today's activities first
       final today = DateTime.now();
@@ -126,12 +136,14 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         _pet.id!,
         today,
       );
+      if (!mounted) return;
 
       // If no activities for today, find the latest date with data
       if (activities.isEmpty) {
         final allActivities = await widget.storageService.getActivityData(
           _pet.id!,
         );
+        if (!mounted) return;
         if (allActivities.isNotEmpty) {
           // Get the most recent date
           final latestActivity = allActivities.first;
@@ -145,6 +157,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
             _pet.id!,
             _displayDate,
           );
+          if (!mounted) return;
           _latestActivities = allActivities.take(24).toList();
         }
       } else {
@@ -152,14 +165,15 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         _latestActivities = activities;
       }
 
-      _batteryPercentage = _deriveBatteryPercentage(activities);
+      _batteryPercentage ??= _deriveBatteryPercentage(activities);
 
+      if (!mounted) return;
       setState(() {
         _todayActivities = activities;
         _isLoading = false;
       });
     } catch (e) {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -172,7 +186,10 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         date,
       );
       if (!mounted) return;
-      _batteryPercentage = _deriveBatteryPercentage(activities);
+      _batteryPercentage = _percentageFromBatteryMv(
+        await widget.storageService.getLatestBatteryMv(_pet.id!),
+      );
+      if (!mounted) return;
       setState(() {
         _todayActivities = activities;
         _latestActivities = activities;
@@ -192,16 +209,19 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   /// 2000mV = 100% (nominal full). Linear scale down to 1600mV = 0%.
   int? _deriveBatteryPercentage(List<ActivityHour> activities) {
     for (final a in activities.reversed) {
-      if (a.batteryMv != null) {
-        const deadMv = 1600;
-        const fullMv = 2000;
-        final pct = ((a.batteryMv! - deadMv) / (fullMv - deadMv) * 100)
-            .clamp(0, 100)
-            .round();
-        return pct;
-      }
+      final pct = _percentageFromBatteryMv(a.batteryMv);
+      if (pct != null) return pct;
     }
     return null;
+  }
+
+  int? _percentageFromBatteryMv(int? batteryMv) {
+    if (batteryMv == null) return null;
+    const deadMv = 1600;
+    const fullMv = 2000;
+    return ((batteryMv - deadMv) / (fullMv - deadMv) * 100)
+        .clamp(0, 100)
+        .round();
   }
 
   int _sumMinutes(int Function(ActivityHour) selector) {
@@ -278,6 +298,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
 
     if (result == true && mounted) {
       final updated = await widget.storageService.getPet(_pet.id!);
+      if (!mounted) return;
       if (updated == null) {
         if (mounted) Navigator.pop(context);
         return;
@@ -327,8 +348,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
               builder: (context, snap) {
                 final connected =
                     snap.data == true &&
-                    widget.bleService.connectedDevice?.remoteId.str ==
-                        _pet.tagId;
+                    widget.bleService.isPetTagConnected(_pet.tagId);
                 return Container(
                   width: 8,
                   height: 8,

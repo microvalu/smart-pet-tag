@@ -35,7 +35,7 @@
  * phone is actively trying to discover the tag — keep it short to avoid
  * burning battery when the user is not nearby. */
 #ifndef BLE_ADV_FAST_TIMEOUT_S
-#define BLE_ADV_FAST_TIMEOUT_S  15
+#define BLE_ADV_FAST_TIMEOUT_S  10
 #endif
 
 /* ── Board profile / Arduino pin mapping ──────────────────────────── */
@@ -164,7 +164,7 @@
  * MLP classifier is binary: motion above TH_ACTIVE → ACTIVE, otherwise REST.
  * No walk/run separation, no step detector — see docs/mlp-spec.md.
  */
-#define TH_ACTIVE         0.3f
+#define TH_ACTIVE         0.24f
 
 /* Activity classification is intentionally asymmetric:
  * - Any sample above TH_ACTIVE immediately marks Active.

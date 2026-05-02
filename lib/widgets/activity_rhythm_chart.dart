@@ -4,7 +4,9 @@ import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 
-/// MLP filters — binary motion split + the per-hour Motion Index.
+/// MLP chart metadata — Active / Rest / Motion index colors and labels.
+/// [ActivityRhythmChart] shows **Motion index only**; [DailyGoalCard] still
+/// uses Active vs Rest for the day summary.
 enum ActivityFilter { active, rest, score }
 
 typedef ActivityMeta = ({String label, IconData icon, Color color});
@@ -29,7 +31,9 @@ Map<ActivityFilter, ActivityMeta> getActivityMeta(String? petType) {
   };
 }
 
-class ActivityRhythmChart extends StatefulWidget {
+/// Per-hour **Motion index** (0–100) from the tag — single MLP view; no
+/// Active/Rest mode switch on this chart (see `docs/mlp-spec.md`).
+class ActivityRhythmChart extends StatelessWidget {
   final List<ActivityHour> hourlyData;
   final String? petType;
   final double height;
@@ -44,74 +48,25 @@ class ActivityRhythmChart extends StatefulWidget {
   });
 
   @override
-  State<ActivityRhythmChart> createState() => _ActivityRhythmChartState();
-}
-
-class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
-  ActivityFilter _selected = ActivityFilter.score;
-
-  @override
   Widget build(BuildContext context) {
-    if (widget.hourlyData.isEmpty) return _buildEmptyState();
+    if (hourlyData.isEmpty) return _buildEmptyState();
 
-    final meta = getActivityMeta(widget.petType);
+    final meta = getActivityMeta(petType)[ActivityFilter.score]!;
 
     return Container(
       decoration: AppDecorations.card,
       padding: UiInsets.rhythmHeader,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildFilterRow(meta),
-          const SizedBox(height: UiConfig.paddingSmall + UiConfig.paddingMicro),
-          SizedBox(height: widget.height - 56, child: _buildBarChart(meta)),
-        ],
-      ),
+      child: SizedBox(height: height, child: _buildBarChart(meta.color)),
     );
   }
 
-  Widget _buildFilterRow(Map<ActivityFilter, ActivityMeta> meta) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: ActivityFilter.values.map((a) {
-        final m = meta[a]!;
-        final active = _selected == a;
-        final color = active ? m.color : AppColors.textMuted;
-        return GestureDetector(
-          onTap: () => setState(() => _selected = a),
-          child: AnimatedContainer(
-            duration: UiConfig.animationFast,
-            margin: const EdgeInsets.symmetric(
-              horizontal: UiConfig.paddingMicro,
-            ),
-            padding: UiInsets.badge,
-            decoration: AppDecorations.chip(color: m.color, active: active),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(m.icon, size: 14, color: color),
-                const SizedBox(width: UiConfig.paddingXSmall),
-                Text(
-                  m.label,
-                  style: AppTextStyles.chipLabel.copyWith(color: color),
-                ),
-              ],
-            ),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildBarChart(Map<ActivityFilter, ActivityMeta> meta) {
-    final selectedMeta = meta[_selected]!;
-    final isIndex = _selected == ActivityFilter.score;
-    final maxY = isIndex ? 100.0 : 60.0;
-    final interval = isIndex ? 25.0 : 15.0;
+  Widget _buildBarChart(Color color) {
+    const maxY = 100.0;
+    const interval = 25.0;
 
     final groups = <BarChartGroupData>[];
     for (int h = 0; h < 24; h++) {
-      groups.add(_barGroup(h, selectedMeta.color));
+      groups.add(_barGroup(h, color));
     }
 
     return BarChart(
@@ -129,10 +84,7 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
               interval: interval,
               getTitlesWidget: (value, _) {
                 if (value == 0 || value == maxY) return const SizedBox.shrink();
-                final label = isIndex
-                    ? '${value.toInt()}'
-                    : '${value.toInt()}m';
-                return Text(label, style: AppTextStyles.axisLabel);
+                return Text('${value.toInt()}', style: AppTextStyles.axisLabel);
               },
             ),
           ),
@@ -142,7 +94,7 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
           topTitles: const AxisTitles(
             sideTitles: SideTitles(showTitles: false),
           ),
-          bottomTitles: widget.showLabels
+          bottomTitles: showLabels
               ? AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
@@ -170,12 +122,9 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
               final h = group.x;
               final data = _dataForHour(h);
               if (data == null) return null;
-              final val = _valueForActivity(data);
-              final label = isIndex
-                  ? 'Index ${val.round()}'
-                  : '${selectedMeta.label} ${val.round()} min';
+              final val = data.activityIndex.toDouble();
               return BarTooltipItem(
-                '${_formatHourFull(h)}  $label',
+                '${_formatHourFull(h)}  Index ${val.round()}',
                 AppTextStyles.tooltip,
               );
             },
@@ -185,20 +134,9 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
     );
   }
 
-  double _valueForActivity(ActivityHour data) {
-    switch (_selected) {
-      case ActivityFilter.active:
-        return data.activeSec / 60.0;
-      case ActivityFilter.rest:
-        return data.restSec / 60.0;
-      case ActivityFilter.score:
-        return data.activityIndex.toDouble();
-    }
-  }
-
   BarChartGroupData _barGroup(int hour, Color color) {
     final data = _dataForHour(hour);
-    final val = data != null ? _valueForActivity(data) : 0.0;
+    final val = data != null ? data.activityIndex.toDouble() : 0.0;
 
     return BarChartGroupData(
       x: hour,
@@ -214,7 +152,7 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
   }
 
   ActivityHour? _dataForHour(int hour) {
-    for (final a in widget.hourlyData) {
+    for (final a in hourlyData) {
       if (a.dateTime.hour == hour) return a;
     }
     return null;

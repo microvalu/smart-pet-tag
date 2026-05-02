@@ -19,7 +19,7 @@ log can be cross-referenced.
 - **`BLE_CONN_MAX_INTERVAL`** raised from `40` (50 ms) → `60` (75 ms) and
   **`BLE_CONN_SLAVE_LATENCY`** from `4` → `8`. The link can sleep ~600 ms at
   a time when idle while still meeting the 4 s supervision timeout.
-- **`BLE_ADV_FAST_TIMEOUT_S`** new knob; defaults to **15 s** (was 30 s in
+- **`BLE_ADV_FAST_TIMEOUT_S`** new knob; defaults to **10 s** (was 30 s in
   `ble_handler.cpp`). Slow advertising at 1 Hz takes over after that.
 
 ## Implemented: IMU low-power
@@ -56,6 +56,16 @@ log can be cross-referenced.
   battery mV, low-power flag, advertising/connected flags, and the active /
   rest / total counters. Production builds (`DEBUG_LEVEL_NONE`) compile this
   away to nothing.
+
+## Implemented: field-hardening (clock, classifier)
+
+- **`TH_ACTIVE`**: **0.24 g** (was **0.3 g**). Lower motion gate so light
+  activity registers sooner, including from cycle (LP) mode; raise if idle
+  oscillation worsens.
+- **7-byte time sync** (`ble_handler.cpp` `on_time_write`): non-ACK path
+  calls `rtc_check_and_write_hours()` before `rtc_set_last_recorded_hour(...)`
+  so completed hour slots flush when wall time jumps forward on phone sync
+  (avoids multi-hour labeling skew).
 
 ## Bench measurement runbook
 

@@ -102,13 +102,18 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
         rtc_set_time(year, month, day, hour, minute, second);
         storage_save_last_sync(year, month, day, hour, minute, second);
         rtc_record_sync_point();
-        rtc_set_last_recorded_hour(year, month, day, hour);
 
         if (syncState == SYNC_WAIT_ACK) {
             storage_clear();
             rtc_set_last_recorded_hour(year, month, day, hour);
             syncState = SYNC_IDLE;
             DBG_INFO("Sync: ACK, memory cleared, continuing\n");
+        } else {
+            /* Apply new wall time to any completed hour slots before moving the
+             * recording cursor — avoids 1–2 h labeling skew when the tag clock
+             * was stale and jumps on phone sync. */
+            rtc_check_and_write_hours();
+            rtc_set_last_recorded_hour(year, month, day, hour);
         }
         return;
     }

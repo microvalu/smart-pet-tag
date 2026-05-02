@@ -18,6 +18,7 @@ class BleService {
   BluetoothCharacteristic? _dataCharacteristic;
   BluetoothCharacteristic? _timeCharacteristic;
   StreamSubscription<List<int>>? _dataNotifySubscription;
+  StreamSubscription<List<ScanResult>>? _scanResultsSubscription;
   final Map<String, String> _deviceNameCache = {};
 
   final _activityDataController = StreamController<ActivityHour>.broadcast();
@@ -149,8 +150,8 @@ class BleService {
   /// Starts scanning for pet tag devices.
   Future<void> startScan() async {
     await FlutterBluePlus.stopScan();
-
-    FlutterBluePlus.scanResults.listen((results) {
+    await _scanResultsSubscription?.cancel();
+    _scanResultsSubscription = FlutterBluePlus.scanResults.listen((results) {
       _cacheDeviceNames(results);
       final petTags = _filterPetTags(results);
       _scanResultsController.add(petTags);
@@ -213,6 +214,8 @@ class BleService {
 
   Future<void> stopScan() async {
     await FlutterBluePlus.stopScan();
+    await _scanResultsSubscription?.cancel();
+    _scanResultsSubscription = null;
   }
 
   /// Scans for a pet tag by ID and returns the matching [ScanResult], or the
@@ -347,6 +350,9 @@ class BleService {
 
       await _dataCharacteristic!.setNotifyValue(true);
       await Future<void>.delayed(BleConfig.notifySetupDelay);
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await Future<void>.delayed(BleConfig.androidRomSyncNotifyExtraDelay);
+      }
 
       sub = _dataCharacteristic!.onValueReceived.listen((value) {
         if (value.isEmpty) return;
@@ -383,6 +389,11 @@ class BleService {
       }
 
       await Future<void>.delayed(BleConfig.romPreSyncDelay);
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await Future<void>.delayed(
+          BleConfig.androidRomSyncPreCommandExtraDelay,
+        );
+      }
 
       try {
         await _timeCharacteristic!.write(
@@ -398,7 +409,16 @@ class BleService {
       final result = await completer.future;
 
       if (receivedEndMarker) {
-        await _syncTimeToTagWithRetry();
+        if (!await _syncTimeToTagWithRetry()) {
+          await sub.cancel();
+          timeout.cancel();
+          _syncProgressController.add({
+            'type': 'error',
+            'message': 'time_ack_failed',
+            'totalRecords': result.length,
+          });
+          return [];
+        }
       }
 
       _syncProgressController.add({
@@ -472,13 +492,16 @@ class BleService {
     }
   }
 
-  /// Returns device ID of connected device.
-  String? getDeviceId() => _connectedDevice?.remoteId.str;
+  /// Whether [pet]'s BLE device ID matches the currently connected device.
+  bool isPetTagConnected(String tagId) =>
+      isConnected && connectedDevice?.remoteId.str == tagId;
 
   /// Resets connection state without disconnecting.
   void resetConnection() {
     _dataNotifySubscription?.cancel();
     _dataNotifySubscription = null;
+    _scanResultsSubscription?.cancel();
+    _scanResultsSubscription = null;
     _connectedDevice = null;
     _dataCharacteristic = null;
     _timeCharacteristic = null;
@@ -488,6 +511,8 @@ class BleService {
   /// Releases all resources.
   void dispose() {
     _dataNotifySubscription?.cancel();
+    _scanResultsSubscription?.cancel();
+    _scanResultsSubscription = null;
     _activityDataController.close();
     _connectionStateController.close();
     _scanResultsController.close();

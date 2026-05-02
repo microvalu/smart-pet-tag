@@ -46,7 +46,7 @@ download (so the tag always gets an ACK even when the log is empty).
 | Area | Before (v2.2) | After (v3.0 — MLP) |
 |---|---|---|
 | HourRecord | 18 B v3, sleep/walk/run/steps | **15 B v4** — `active_sec`, `rest_sec`, `total_sec`, `activity_index`, °C, mV |
-| Classifier | `TH_WALK` + `TH_RUN` + sleep posture | **raw `TH_ACTIVE` (0.3 g)**: active immediately, rest only after 3 continuous seconds below threshold |
+| Classifier | `TH_WALK` + `TH_RUN` + sleep posture | **raw `TH_ACTIVE` (0.24 g)**: active sooner on light motion; rest only after 3 continuous seconds below threshold |
 | Step counter | Windowed peak with dynamic threshold | **removed** |
 | Turn counter | `cnt_turns` | **removed** |
 | Sleep posture | `is_sleeping`, `SLEEP_STILL_MS` | **removed** (folded into rest) |

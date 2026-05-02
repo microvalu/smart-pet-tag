@@ -58,8 +58,9 @@ buffer, no per-axis turn counter on the wire. Per-sample wall-time `dms`
 `ms_active` or `ms_rest`, and to `ms_total`. Stillness-driven low-power
 mode is unchanged — it keys off the same `motion <= TH_ACTIVE` band.
 
-`TH_ACTIVE` defaults to the previous `TH_WALK` (`0.3 g`). The old
-`TH_RUN` and the entire step-detection block are deleted.
+`TH_ACTIVE` defaults to **0.24 g** (more sensitive than the prior **0.3 g**
+default) so light motion registers earlier, including from cycle (LP)
+mode. The old `TH_RUN` and the entire step-detection block are deleted.
 
 ### Hour record v4 — on-wire layout (15 bytes, packed, little-endian)
 
@@ -120,6 +121,13 @@ tag   → app : 15B HourRecord, hourly, oldest first
 tag   → app : 15B all-zero end marker
 phone → tag : 7B  fresh time sync = ACK; tag clears /hours.bin
 ```
+
+**Wall clock:** The seven bytes are the phone’s **local** civil
+date-time (`DateTime.now()` components on the app). The tag treats them
+as authoritative calendar time for hourly records; the app maps each
+record with `DateTime(year, month, day, hour)` in the device’s local
+timezone so labels match what the user expects. There is no separate UTC
+field on the wire.
 
 ### Database / app migration
 
