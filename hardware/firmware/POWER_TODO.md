@@ -102,3 +102,25 @@ Scope when picking it up:
 - State machine: idle monitor ↔ full sampling; debounce / false-wake vs missed
   gentle motion; keep hourly activity semantics honest.
 - A/B firmware: average µA still, tag on collar, compare to cycle LP baseline.
+
+## TODO: deep-dive field drain (under ~24 h per charge)
+
+Field case: tag battery **runs dry in about a day** — treat as **open** until a
+measured breakdown exists. Shorter fast advertising and IMU LP tuning are
+**incremental**; they do **not** close this by themselves.
+
+When investigating, split the problem:
+
+- **Instrument** average current by mode (Joulescope / µA meter on coin cell):
+  LP still, slow advertising, connected idle (75 ms / latency 8), active sync
+  burst — same runbook as [README_SKETCH.md](README_SKETCH.md).
+- **Duty cycle** in the wild: fraction of time **connected** vs **advertising**
+  only; long connections or chatty phone behavior dominate quickly.
+- **IMU path**: % of wall time at **25 Hz** vs **cycle LP**; borderline threshold
+  oscillation keeps the tag in high-rate sampling.
+- **Cell**: usable mAh above cutoff vs nominal CR2477; self-discharge / cold.
+- **Software sanity**: unintentional **debug** builds (CDC wait, verbose logs),
+  stuck states that prevent sleep.
+
+Goal: either a **weighted µA budget** that explains the short runtime or a
+**targeted P0 fix** (firmware, BLE policy, or hardware) backed by traces.
