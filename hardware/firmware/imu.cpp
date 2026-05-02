@@ -9,9 +9,43 @@
 #include <InternalFileSystem.h>
 using namespace Adafruit_LittleFS_Namespace;
 
+static float s_lp_motion_ring[TH_LP_INTEGRATION_SAMPLES];
+static uint8_t s_lp_ring_count = 0;
+
+static void imu_lp_integration_reset(void) {
+    s_lp_ring_count = 0;
+}
+
+/* Push one motion sample; when ring is full, true iff at least
+ * TH_LP_INTEGRATION_MIN_ABOVE of TH_LP_INTEGRATION_SAMPLES exceed TH_LP_SAMPLE_G. */
+static bool imu_lp_integration_vote(float motion) {
+    if (TH_LP_INTEGRATION_SAMPLES == 0 || TH_LP_INTEGRATION_MIN_ABOVE == 0) {
+        return false;
+    }
+    if (s_lp_ring_count < TH_LP_INTEGRATION_SAMPLES) {
+        s_lp_motion_ring[s_lp_ring_count++] = motion;
+        if (s_lp_ring_count < TH_LP_INTEGRATION_SAMPLES) {
+            return false;
+        }
+    } else {
+        for (uint8_t i = 1; i < TH_LP_INTEGRATION_SAMPLES; i++) {
+            s_lp_motion_ring[i - 1] = s_lp_motion_ring[i];
+        }
+        s_lp_motion_ring[TH_LP_INTEGRATION_SAMPLES - 1] = motion;
+    }
+    uint8_t above = 0;
+    for (uint8_t i = 0; i < TH_LP_INTEGRATION_SAMPLES; i++) {
+        if (s_lp_motion_ring[i] > TH_LP_SAMPLE_G) {
+            above++;
+        }
+    }
+    return above >= TH_LP_INTEGRATION_MIN_ABOVE;
+}
+
 static volatile bool _data_ready = false;
-static bool _low_power = false;
-static uint32_t s_last_activity_sample_ms = 0;
+static bool          _low_power   = false;
+static uint32_t      s_last_activity_sample_ms = 0;
+
 #if POWER_IMU_USE_INTERRUPT
 /* Last successful imu_read_and_classify; drives stall fallback below. */
 static uint32_t s_last_imu_ok_ms = 0;
@@ -148,10 +182,12 @@ bool imu_data_ready(void) {
  * MLP: gravity-removed motion uses an asymmetric raw threshold classifier.
  * Any sample above TH_ACTIVE marks Active immediately. Rest is accepted only
  * after ACTIVITY_REST_CONFIRM_MS continuous milliseconds below TH_ACTIVE, so
- * brief pauses do not split Active/Rest/Active. No walk/run/idle/sleep, no
- * step detector. Real elapsed milliseconds since the previous successful
- * sample are added to ms_active or ms_rest and to ms_total, so low-power and
- * normal modes advance counters at the same wall-clock rate.
+ * brief pauses do not split Active/Rest/Active.
+ *
+ * In low-power cycle mode (~1.25 Hz), the last TH_LP_INTEGRATION_SAMPLES
+ * motion values are tracked; if more than three of five have motion > 0
+ * (defaults: TH_LP_SAMPLE_G 0, TH_LP_INTEGRATION_MIN_ABOVE 4), that also
+ * marks Active (mitigates undersampling without lowering TH_ACTIVE globally).
  */
 
 imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
@@ -199,7 +235,12 @@ imu_err_t imu_read_and_classify(ActivityState *state, float *out_motion) {
         dms = ACTIVITY_COUNTER_MAX_SAMPLE_MS;
     }
 
-    if (motion > TH_ACTIVE) {
+    bool lp_vote = false;
+    if (_low_power) {
+        lp_vote = imu_lp_integration_vote(motion);
+    }
+
+    if (motion > TH_ACTIVE || lp_vote) {
         state->is_active = true;
         state->below_threshold_ms = 0;
     } else {
@@ -259,6 +300,7 @@ void imu_enter_low_power(void) {
     mpu_write_reg(MPU_PWR_MGMT_2, (IMU_LP_WAKE_CTRL << 6) | 0x07);
 
     _low_power = true;
+    imu_lp_integration_reset();
     _data_ready = false;
     DBG_INFO("IMU: low-power cycle mode\n");
 }
@@ -272,6 +314,7 @@ void imu_exit_low_power(void) {
     mpu_write_reg(MPU_SMPLRT_DIV, IMU_SAMPLE_DIV);
 
     _low_power = false;
+    imu_lp_integration_reset();
     _data_ready = false;
     DBG_INFO("IMU: normal mode (%d Hz)\n", IMU_SAMPLE_RATE_HZ);
 }

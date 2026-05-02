@@ -166,6 +166,19 @@
  */
 #define TH_ACTIVE         0.24f
 
+/* Low-power (cycle mode) ~1.25 Hz undersamples motion.  Count recent samples
+ * with motion > TH_LP_SAMPLE_G; if strictly more than three of the last five
+ * (i.e. >= TH_LP_INTEGRATION_MIN_ABOVE with defaults), declare instant-active. */
+#ifndef TH_LP_SAMPLE_G
+#define TH_LP_SAMPLE_G    0.0f
+#endif
+#ifndef TH_LP_INTEGRATION_SAMPLES
+#define TH_LP_INTEGRATION_SAMPLES  5
+#endif
+#ifndef TH_LP_INTEGRATION_MIN_ABOVE
+#define TH_LP_INTEGRATION_MIN_ABOVE 4
+#endif
+
 /* Activity classification is intentionally asymmetric:
  * - Any sample above TH_ACTIVE immediately marks Active.
  * - Rest is accepted only after motion stays below TH_ACTIVE for a continuous

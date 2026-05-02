@@ -85,3 +85,20 @@ Before enabling `POWER_DC_DC_ENABLE=true` on production builds:
 - Reflash a diagnostic build with `DEBUG_LEVEL=DEBUG_LEVEL_INFO` and
   `POWER_DC_DC_ENABLE=true`; verify BLE advertises and `PWR: DCDCEN=1` appears
   before measuring current.
+
+## TODO: explore MPU6050 wake-on-motion (incremental idle improvement)
+
+Cycle mode (~1.25 Hz) keeps predictable samples but still wakes the IMU on a
+fixed schedule when still. **Wake-on-motion** (motion interrupt / minimal
+monitoring, then full rate after INT) may shave **a few µA** of average idle
+current **if** the MPU share of “LP sleep ~5 µA” is material — often secondary
+to BLE advertising/connection, so **measure before investing** (same bench
+runbook as above).
+
+Scope when picking it up:
+
+- Datasheet-accurate motion-detect register path vs current `imu_enter_low_power`
+  cycle mode; INT pin handling (motion IRQ vs data-ready).
+- State machine: idle monitor ↔ full sampling; debounce / false-wake vs missed
+  gentle motion; keep hourly activity semantics honest.
+- A/B firmware: average µA still, tag on collar, compare to cycle LP baseline.
