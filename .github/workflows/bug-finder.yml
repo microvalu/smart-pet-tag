@@ -46,6 +46,9 @@ concurrency:
 permissions:
   contents: read
   issues: write
+  # Required by dawidd6/action-download-artifact@v6 to list prior workflow
+  # runs and find the previous bug-finder-report artifact for dedupe.
+  actions: read
 
 jobs:
   scan:
