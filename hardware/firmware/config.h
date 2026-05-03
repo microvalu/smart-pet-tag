@@ -170,7 +170,7 @@
  * with motion > TH_LP_SAMPLE_G; if at least three of the last five
  * (>= TH_LP_INTEGRATION_MIN_ABOVE; default 3), declare instant-active. */
 #ifndef TH_LP_SAMPLE_G
-#define TH_LP_SAMPLE_G    0.0f
+#define TH_LP_SAMPLE_G    0.1f
 #endif
 #ifndef TH_LP_INTEGRATION_SAMPLES
 #define TH_LP_INTEGRATION_SAMPLES  5

@@ -185,8 +185,8 @@ bool imu_data_ready(void) {
  * brief pauses do not split Active/Rest/Active.
  *
  * In low-power cycle mode (~1.25 Hz), the last TH_LP_INTEGRATION_SAMPLES
- * motion values are tracked; if at least three of five have motion > 0
- * (defaults: TH_LP_SAMPLE_G 0, TH_LP_INTEGRATION_MIN_ABOVE 3), that also
+ * motion values are tracked; if at least three of five exceed TH_LP_SAMPLE_G
+ * (defaults: TH_LP_SAMPLE_G 0.1 g, TH_LP_INTEGRATION_MIN_ABOVE 3), that also
  * marks Active (mitigates undersampling without lowering TH_ACTIVE globally).
  */
 
