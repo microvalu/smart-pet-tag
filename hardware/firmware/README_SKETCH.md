@@ -149,23 +149,21 @@ From repo root, CLI (matches **custom PCB**, `DEBUG_LEVEL_NONE`; sets UTF-8 loca
 for the nRF52 toolchain):
 
 ```bash
+# Compile only
 scripts/compile-production-firmware.sh custom
-# Feather nRF52840 dev board:
-scripts/compile-production-firmware.sh feather
+
+# Compile + flash over USB (double-tap RESET if the port does not appear)
+scripts/compile-production-firmware.sh custom -p /dev/cu.usbmodem1101
+
+# Feather nRF52840 dev board
+scripts/compile-production-firmware.sh feather -p /dev/cu.usbmodem1101
+
+# Pass a measured battery cal offset (signed mV) and force a clean rebuild
+scripts/compile-production-firmware.sh custom -p /dev/cu.usbmodem1101 -b 80 --clean
 ```
 
-Flash over USB (pick the correct `/dev/cu.usbmodem*`; double-tap **RESET** for
-bootloader if the port does not appear). `arduino-cli upload` does not take
-`--build-property`, so compile + flash in one step:
-
-```bash
-LC_ALL=C.UTF-8 LANG=C.UTF-8 arduino-cli compile --upload \
-  -p /dev/cu.usbmodemXXXX --fqbn adafruit:nrf52:pca10056 \
-  --build-property "compiler.cpp.extra_flags=-DDEBUG_LEVEL=0 -DBOARD_PROFILE=2" \
-  hardware/firmware/firmware.ino
-```
-
-(Omit `-DBOARD_PROFILE=2` for the default Feather profile.)
+Under the hood this runs `arduino-cli compile --upload` because
+`arduino-cli upload` alone does not accept `--build-property`.
 
 Set in Arduino IDE via build flags, or edit `config.h`:
 

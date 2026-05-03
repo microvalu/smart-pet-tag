@@ -1,16 +1,25 @@
 #!/usr/bin/env bash
-# compile-production-firmware.sh — build PET-TRACKER-ROM with production-like flags.
+# compile-production-firmware.sh — build PET-TRACKER-ROM with production flags.
 #
-# Usage (from repo root):
-#   scripts/compile-production-firmware.sh              # custom PCB, silent UART / no CDC wait
-#   scripts/compile-production-firmware.sh feather     # Adafruit Feather nRF52840 profile
+# Usage (from repo root or anywhere):
+#   scripts/compile-production-firmware.sh                       # custom PCB, compile only
+#   scripts/compile-production-firmware.sh -p PORT                # custom PCB, compile + flash
+#   scripts/compile-production-firmware.sh feather -p PORT        # Feather dev board, flash
+#   scripts/compile-production-firmware.sh -p PORT --clean        # force rebuild then flash
 #
-# Prereqs: arduino-cli, core `adafruit:nrf52` (see README_SKETCH.md).
+# Flags:
+#   -p, --port PORT     USB port (e.g. /dev/cu.usbmodem1101). If set, flashes after compile.
+#   -c, --clean         Pass --clean to arduino-cli compile (skip build cache).
+#   -b, --bat-cal MV    Signed mV offset → -DBATTERY_ADC_CAL_MV=MV.
+#   -h, --help          Show this help.
 #
-# Flash when the tag is on USB (double-tap reset for bootloader if needed):
-#   arduino-cli upload -p /dev/cu.usbmodemXXXX --fqbn adafruit:nrf52:pca10056 \
-#     hardware/firmware/firmware.ino
-# Use the .hex/.zip path printed after a successful compile if you prefer nrfutil.
+# Profile (positional, default `custom`):
+#   custom | pcb | pca10056      — custom collar PCB (BOARD_PROFILE=2, DEBUG_LEVEL=0)
+#   feather | feather52840       — Adafruit Feather nRF52840 (DEBUG_LEVEL=0)
+#
+# Prereqs: arduino-cli, core `adafruit:nrf52`. See README_SKETCH.md.
+# Note: `arduino-cli upload` does NOT accept --build-property. The one-shot
+#       flash uses `arduino-cli compile --upload` so flags propagate.
 
 set -euo pipefail
 
@@ -22,30 +31,65 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SKETCH="$ROOT/hardware/firmware/firmware.ino"
 FQBN="adafruit:nrf52:pca10056"
 
-PROFILE="${1:-custom}"
+PROFILE=""
+PORT=""
+CLEAN=0
+BAT_CAL=""
+
+usage() {
+  awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -p|--port) PORT="${2:?}"; shift 2 ;;
+    -c|--clean) CLEAN=1; shift ;;
+    -b|--bat-cal) BAT_CAL="${2:?}"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*)
+      echo "unknown flag: $1" >&2; usage; exit 1
+      ;;
+    *)
+      [[ -z "$PROFILE" ]] || { echo "unexpected extra argument: $1" >&2; exit 1; }
+      PROFILE="$1"; shift
+      ;;
+  esac
+done
+PROFILE="${PROFILE:-custom}"
+
+command -v arduino-cli >/dev/null 2>&1 || {
+  echo "error: arduino-cli not found in PATH" >&2; exit 127;
+}
+
 case "$PROFILE" in
   custom|pcb|pca10056)
-    # BOARD_PROFILE_CUSTOM_PCB == 2 in config.h
     EXTRA="-DDEBUG_LEVEL=0 -DBOARD_PROFILE=2"
-    UPLOAD_EXTRA="${EXTRA}"
     ;;
   feather|feather52840)
     EXTRA="-DDEBUG_LEVEL=0"
-    UPLOAD_EXTRA="${EXTRA}"
     ;;
   *)
-    echo "usage: $0 [feather|custom]" >&2
-    exit 1
+    echo "unknown profile: $PROFILE" >&2; usage; exit 1
     ;;
 esac
 
-echo "Building production (DEBUG_LEVEL=0) profile=$PROFILE ..."
-arduino-cli compile --fqbn "$FQBN" \
-  --build-property "compiler.cpp.extra_flags=${EXTRA}" \
-  "$SKETCH"
+[[ -n "$BAT_CAL" ]] && EXTRA="$EXTRA -DBATTERY_ADC_CAL_MV=${BAT_CAL}"
 
-echo "OK — to compile + flash in one step (board on USB, RESET double-tap if needed):"
-echo "  LC_ALL=C.UTF-8 LANG=C.UTF-8 arduino-cli compile --upload \\"
-echo "    -p /dev/cu.usbmodemXXXX --fqbn $FQBN \\"
-echo "    --build-property \"compiler.cpp.extra_flags=${UPLOAD_EXTRA}\" \\"
-echo "    \"$SKETCH\""
+COMPILE_ARGS=(compile --fqbn "$FQBN")
+[[ $CLEAN -eq 1 ]] && COMPILE_ARGS+=(--clean)
+if [[ -n "$PORT" ]]; then
+  COMPILE_ARGS+=(--upload -p "$PORT")
+  ACTION="compile + flash"
+else
+  ACTION="compile only"
+fi
+COMPILE_ARGS+=(--build-property "compiler.cpp.extra_flags=${EXTRA}" "$SKETCH")
+
+echo "profile=$PROFILE  action=$ACTION  extra='${EXTRA}'"
+arduino-cli "${COMPILE_ARGS[@]}"
+
+if [[ -z "$PORT" ]]; then
+  echo
+  echo "Compile OK. To flash when USB is connected (RESET double-tap if bootloader):"
+  echo "  scripts/compile-production-firmware.sh $PROFILE -p /dev/cu.usbmodemXXXX"
+fi
