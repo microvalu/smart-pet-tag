@@ -44,7 +44,8 @@ arduino-cli compile --fqbn "$FQBN" \
   --build-property "compiler.cpp.extra_flags=${EXTRA}" \
   "$SKETCH"
 
-echo "OK — upload when USB is connected (same flags as this build):"
-echo "  arduino-cli upload -p /dev/cu.usbmodemAREA --fqbn $FQBN \\"
+echo "OK — to compile + flash in one step (board on USB, RESET double-tap if needed):"
+echo "  LC_ALL=C.UTF-8 LANG=C.UTF-8 arduino-cli compile --upload \\"
+echo "    -p /dev/cu.usbmodemXXXX --fqbn $FQBN \\"
 echo "    --build-property \"compiler.cpp.extra_flags=${UPLOAD_EXTRA}\" \\"
 echo "    \"$SKETCH\""

@@ -155,10 +155,12 @@ scripts/compile-production-firmware.sh feather
 ```
 
 Flash over USB (pick the correct `/dev/cu.usbmodem*`; double-tap **RESET** for
-bootloader if the port does not appear):
+bootloader if the port does not appear). `arduino-cli upload` does not take
+`--build-property`, so compile + flash in one step:
 
 ```bash
-arduino-cli upload -p /dev/cu.usbmodemXXXX --fqbn adafruit:nrf52:pca10056 \
+LC_ALL=C.UTF-8 LANG=C.UTF-8 arduino-cli compile --upload \
+  -p /dev/cu.usbmodemXXXX --fqbn adafruit:nrf52:pca10056 \
   --build-property "compiler.cpp.extra_flags=-DDEBUG_LEVEL=0 -DBOARD_PROFILE=2" \
   hardware/firmware/firmware.ino
 ```
