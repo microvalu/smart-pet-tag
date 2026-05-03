@@ -145,6 +145,26 @@ and rerun the firmware pin-map tests.
 
 ### Production
 
+From repo root, CLI (matches **custom PCB**, `DEBUG_LEVEL_NONE`; sets UTF-8 locale
+for the nRF52 toolchain):
+
+```bash
+scripts/compile-production-firmware.sh custom
+# Feather nRF52840 dev board:
+scripts/compile-production-firmware.sh feather
+```
+
+Flash over USB (pick the correct `/dev/cu.usbmodem*`; double-tap **RESET** for
+bootloader if the port does not appear):
+
+```bash
+arduino-cli upload -p /dev/cu.usbmodemXXXX --fqbn adafruit:nrf52:pca10056 \
+  --build-property "compiler.cpp.extra_flags=-DDEBUG_LEVEL=0 -DBOARD_PROFILE=2" \
+  hardware/firmware/firmware.ino
+```
+
+(Omit `-DBOARD_PROFILE=2` for the default Feather profile.)
+
 Set in Arduino IDE via build flags, or edit `config.h`:
 
 ```text
