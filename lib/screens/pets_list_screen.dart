@@ -46,9 +46,9 @@ class _PetsListScreenState extends State<PetsListScreen>
   Map<int, DateTime?> _lastSyncTimes = {};
   bool _isScanning = false;
   bool _isLoading = true;
-  String? _connectedTagId;
   StreamSubscription<AutoSyncEvent>? _autoSyncSub;
   StreamSubscription<bool>? _connSub;
+  StreamSubscription<List<ScanResult>>? _scanSub;
 
   @override
   void initState() {
@@ -65,17 +65,13 @@ class _PetsListScreenState extends State<PetsListScreen>
     WidgetsBinding.instance.removeObserver(this);
     _autoSyncSub?.cancel();
     _connSub?.cancel();
+    _scanSub?.cancel();
     super.dispose();
   }
 
   void _setupConnectionListener() {
-    _connSub = widget.bleService.connectionStateStream.listen((connected) {
-      if (!mounted) return;
-      setState(() {
-        _connectedTagId = connected
-            ? widget.bleService.connectedDevice?.remoteId.str
-            : null;
-      });
+    _connSub = widget.bleService.connectionStateStream.listen((_) {
+      if (mounted) setState(() {});
     });
   }
 
@@ -92,7 +88,8 @@ class _PetsListScreenState extends State<PetsListScreen>
   }
 
   void _setupScanListener() {
-    widget.bleService.scanResultsStream.listen((results) {
+    _scanSub?.cancel();
+    _scanSub = widget.bleService.scanResultsStream.listen((results) {
       if (mounted) {
         setState(() {
           _scanResults = results;
@@ -114,9 +111,11 @@ class _PetsListScreenState extends State<PetsListScreen>
 
     try {
       final pets = await widget.storageService.getAllPets();
+      if (!mounted) return;
       final syncTimes = <int, DateTime?>{};
 
       for (final pet in pets) {
+        if (!mounted) return;
         if (pet.id != null) {
           syncTimes[pet.id!] = await widget.storageService.getLastSyncTime(
             pet.id!,
@@ -124,13 +123,14 @@ class _PetsListScreenState extends State<PetsListScreen>
         }
       }
 
+      if (!mounted) return;
       setState(() {
         _pets = pets;
         _lastSyncTimes = syncTimes;
         _isLoading = false;
       });
     } catch (_) {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -519,7 +519,7 @@ class _PetsListScreenState extends State<PetsListScreen>
               pet: pet,
               lastSyncTime: _lastSyncTimes[pet.id],
               needsSync: _needsSync(pet.id),
-              isConnected: _connectedTagId == pet.tagId,
+              isConnected: widget.bleService.isPetTagConnected(pet.tagId),
               onTap: () => _navigateToPetDetail(pet),
             ),
           );

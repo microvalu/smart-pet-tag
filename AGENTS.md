@@ -89,6 +89,12 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 
 - **bug-finder** — twice-weekly read-only sweep for real correctness bugs and
   firmware-app contract drift. See [docs/bug-finder/README.md](docs/bug-finder/README.md).
+- **issue-followup** — after a PR fixes GitHub issues, add the standard
+  **“not tested yet”** label and per-issue comments via `gh` /
+  [scripts/gh-issue-followup.sh](scripts/gh-issue-followup.sh).
+  Prompts: [.cursor/agents/issue-followup.system.md](.cursor/agents/issue-followup.system.md),
+  [.cursor/agents/issue-followup.task.md](.cursor/agents/issue-followup.task.md);
+  operator notes: [docs/issue-followup/README.md](docs/issue-followup/README.md).
 
 ## Default rules for any agent in this repo
 

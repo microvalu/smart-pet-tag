@@ -180,8 +180,8 @@ void main() {
       expect(configDefines['BLE_CONN_SLAVE_LATENCY'], 8);
     });
 
-    test('BLE fast advertising timeout is 15 s', () {
-      expect(configDefines['BLE_ADV_FAST_TIMEOUT_S'], 15);
+    test('BLE fast advertising timeout is 10 s', () {
+      expect(configDefines['BLE_ADV_FAST_TIMEOUT_S'], 10);
     });
 
     test('Power audit log cadence is 60 s', () {

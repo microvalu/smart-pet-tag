@@ -167,6 +167,21 @@ class StorageService {
     return results.isEmpty ? null : ActivityHour.fromMap(results.first);
   }
 
+  /// Newest non-null battery sample for [petId] (by activity timestamp).
+  Future<int?> getLatestBatteryMv(int petId) async {
+    final db = await _dbHelper.database;
+    final results = await db.query(
+      'activity_data',
+      columns: ['batteryMv'],
+      where: 'petId = ? AND batteryMv IS NOT NULL',
+      whereArgs: [petId],
+      orderBy: 'timestamp DESC',
+      limit: 1,
+    );
+    if (results.isEmpty) return null;
+    return results.first['batteryMv'] as int?;
+  }
+
   /// Deletes all activity data for a pet.
   Future<void> deleteActivityData(int petId) async {
     final db = await _dbHelper.database;

@@ -46,7 +46,7 @@ download (so the tag always gets an ACK even when the log is empty).
 | Area | Before (v2.2) | After (v3.0 — MLP) |
 |---|---|---|
 | HourRecord | 18 B v3, sleep/walk/run/steps | **15 B v4** — `active_sec`, `rest_sec`, `total_sec`, `activity_index`, °C, mV |
-| Classifier | `TH_WALK` + `TH_RUN` + sleep posture | **raw `TH_ACTIVE` (0.3 g)**: active immediately, rest only after 3 continuous seconds below threshold |
+| Classifier | `TH_WALK` + `TH_RUN` + sleep posture | **raw `TH_ACTIVE` (0.24 g)**: active sooner on light motion; rest only after 3 continuous seconds below threshold |
 | Step counter | Windowed peak with dynamic threshold | **removed** |
 | Turn counter | `cnt_turns` | **removed** |
 | Sleep posture | `is_sleeping`, `SLEEP_STILL_MS` | **removed** (folded into rest) |
@@ -144,6 +144,26 @@ and rerun the firmware pin-map tests.
 | `BOOT` | `P0.13` | `D13` |
 
 ### Production
+
+From repo root, CLI (matches **custom PCB**, `DEBUG_LEVEL_NONE`; sets UTF-8 locale
+for the nRF52 toolchain):
+
+```bash
+# Compile only
+scripts/compile-production-firmware.sh custom
+
+# Compile + flash over USB (double-tap RESET if the port does not appear)
+scripts/compile-production-firmware.sh custom -p /dev/cu.usbmodem1101
+
+# Feather nRF52840 dev board
+scripts/compile-production-firmware.sh feather -p /dev/cu.usbmodem1101
+
+# Pass a measured battery cal offset (signed mV) and force a clean rebuild
+scripts/compile-production-firmware.sh custom -p /dev/cu.usbmodem1101 -b 80 --clean
+```
+
+Under the hood this runs `arduino-cli compile --upload` because
+`arduino-cli upload` alone does not accept `--build-property`.
 
 Set in Arduino IDE via build flags, or edit `config.h`:
 

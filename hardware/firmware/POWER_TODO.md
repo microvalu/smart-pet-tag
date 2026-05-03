@@ -19,7 +19,7 @@ log can be cross-referenced.
 - **`BLE_CONN_MAX_INTERVAL`** raised from `40` (50 ms) → `60` (75 ms) and
   **`BLE_CONN_SLAVE_LATENCY`** from `4` → `8`. The link can sleep ~600 ms at
   a time when idle while still meeting the 4 s supervision timeout.
-- **`BLE_ADV_FAST_TIMEOUT_S`** new knob; defaults to **15 s** (was 30 s in
+- **`BLE_ADV_FAST_TIMEOUT_S`** new knob; defaults to **10 s** (was 30 s in
   `ble_handler.cpp`). Slow advertising at 1 Hz takes over after that.
 
 ## Implemented: IMU low-power
@@ -57,6 +57,16 @@ log can be cross-referenced.
   rest / total counters. Production builds (`DEBUG_LEVEL_NONE`) compile this
   away to nothing.
 
+## Implemented: field-hardening (clock, classifier)
+
+- **`TH_ACTIVE`**: **0.24 g** (was **0.3 g**). Lower motion gate so light
+  activity registers sooner, including from cycle (LP) mode; raise if idle
+  oscillation worsens.
+- **7-byte time sync** (`ble_handler.cpp` `on_time_write`): non-ACK path
+  calls `rtc_check_and_write_hours()` before `rtc_set_last_recorded_hour(...)`
+  so completed hour slots flush when wall time jumps forward on phone sync
+  (avoids multi-hour labeling skew).
+
 ## Bench measurement runbook
 
 Physical levers can only be validated with a current meter. Use the
@@ -75,3 +85,42 @@ Before enabling `POWER_DC_DC_ENABLE=true` on production builds:
 - Reflash a diagnostic build with `DEBUG_LEVEL=DEBUG_LEVEL_INFO` and
   `POWER_DC_DC_ENABLE=true`; verify BLE advertises and `PWR: DCDCEN=1` appears
   before measuring current.
+
+## TODO: explore MPU6050 wake-on-motion (incremental idle improvement)
+
+Cycle mode (~1.25 Hz) keeps predictable samples but still wakes the IMU on a
+fixed schedule when still. **Wake-on-motion** (motion interrupt / minimal
+monitoring, then full rate after INT) may shave **a few µA** of average idle
+current **if** the MPU share of “LP sleep ~5 µA” is material — often secondary
+to BLE advertising/connection, so **measure before investing** (same bench
+runbook as above).
+
+Scope when picking it up:
+
+- Datasheet-accurate motion-detect register path vs current `imu_enter_low_power`
+  cycle mode; INT pin handling (motion IRQ vs data-ready).
+- State machine: idle monitor ↔ full sampling; debounce / false-wake vs missed
+  gentle motion; keep hourly activity semantics honest.
+- A/B firmware: average µA still, tag on collar, compare to cycle LP baseline.
+
+## TODO: deep-dive field drain (under ~24 h per charge)
+
+Field case: tag battery **runs dry in about a day** — treat as **open** until a
+measured breakdown exists. Shorter fast advertising and IMU LP tuning are
+**incremental**; they do **not** close this by themselves.
+
+When investigating, split the problem:
+
+- **Instrument** average current by mode (Joulescope / µA meter on coin cell):
+  LP still, slow advertising, connected idle (75 ms / latency 8), active sync
+  burst — same runbook as [README_SKETCH.md](README_SKETCH.md).
+- **Duty cycle** in the wild: fraction of time **connected** vs **advertising**
+  only; long connections or chatty phone behavior dominate quickly.
+- **IMU path**: % of wall time at **25 Hz** vs **cycle LP**; borderline threshold
+  oscillation keeps the tag in high-rate sampling.
+- **Cell**: usable mAh above cutoff vs nominal CR2477; self-discharge / cold.
+- **Software sanity**: unintentional **debug** builds (CDC wait, verbose logs),
+  stuck states that prevent sleep.
+
+Goal: either a **weighted µA budget** that explains the short runtime or a
+**targeted P0 fix** (firmware, BLE policy, or hardware) backed by traces.

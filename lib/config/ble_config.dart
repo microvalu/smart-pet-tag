@@ -35,6 +35,17 @@ abstract final class BleConfig {
   /// Delay after enabling notifications before sending commands.
   static const Duration notifySetupDelay = Duration(milliseconds: 200);
 
+  /// Android: extra idle after notify setup before ROM sync traffic (reduces
+  /// GATT_ERROR 133 on some stacks when writes follow notify too tightly).
+  static const Duration androidRomSyncNotifyExtraDelay = Duration(
+    milliseconds: 180,
+  );
+
+  /// Android: extra idle after [romPreSyncDelay] before the 0x01 sync write.
+  static const Duration androidRomSyncPreCommandExtraDelay = Duration(
+    milliseconds: 220,
+  );
+
   /// Warmup before ROM sync request after connect/time-sync.
   /// Gives firmware time to roll at least one accelerated hour in test mode.
   static const Duration romPreSyncDelay = Duration(milliseconds: 1200);
