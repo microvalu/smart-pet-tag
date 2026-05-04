@@ -39,7 +39,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   late Pet _pet;
   DateTime? _lastSyncTime;
   List<ActivityHour> _todayActivities = [];
-  List<ActivityHour> _latestActivities = [];
   DateTime _displayDate = DateTime.now();
   int? _batteryPercentage;
   bool _isLoading = true;
@@ -158,11 +157,9 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
             _displayDate,
           );
           if (!mounted) return;
-          _latestActivities = allActivities.take(24).toList();
         }
       } else {
         _displayDate = today;
-        _latestActivities = activities;
       }
 
       _batteryPercentage ??= _deriveBatteryPercentage(activities);
@@ -192,7 +189,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       if (!mounted) return;
       setState(() {
         _todayActivities = activities;
-        _latestActivities = activities;
         _isLoadingDate = false;
       });
     } catch (e) {
@@ -443,9 +439,10 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     ),
                     const SizedBox(height: UiConfig.paddingSmall),
                     ActivityRhythmChart(
-                      hourlyData: _latestActivities.isNotEmpty
-                          ? _latestActivities
-                          : _todayActivities,
+                      // Always the selected calendar day only — never a global
+                      // "last 24 rows" mix (that made the chart change after
+                      // date navigation).
+                      hourlyData: _todayActivities,
                       height: 180,
                       petType: _pet.petType,
                     ),
