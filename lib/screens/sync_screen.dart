@@ -145,36 +145,69 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
 
   Future<void> _syncRom() async {
     _setStatus('Receiving data…');
-    final records = await widget.bleService.performRomSync(widget.pet.id!);
-    await widget.storageService.saveActivityDataBatch(records);
 
-    if (!mounted) return;
-    setState(() {
-      _syncedData.addAll(records);
-      _progress = SyncProgress.completed(
-        recordsSynced: records.length,
-        totalRecords: records.length,
-        startTime: _progress.startTime,
-      );
+    // Tick a live record count under the spinner as records arrive, so a
+    // user staring at the screen can tell "still flowing" from "frozen."
+    final progSub = widget.bleService.syncProgressStream.listen((m) {
+      if (!mounted) return;
+      if (m['type'] != 'progress') return;
+      final n = m['records'];
+      if (n is! int || n <= 0) return;
+      setState(() {
+        _progress = SyncProgress.syncing(
+          recordsSynced: n,
+          totalRecords: n,
+          startTime: _progress.startTime,
+        );
+      });
+      _setStatus('Receiving data… ($n)');
     });
-    _checkCtrl.forward();
 
-    if (records.isEmpty) {
-      _setStatus(
-        'No completed hours on the tag yet — keep it on your pet; '
-        'a full hour must finish before data appears. Sync again later.',
-      );
-    } else {
-      final n = records.length;
-      _setStatus(
-        n == 1 ? 'Synced 1 completed hour' : 'Synced $n completed hours',
-      );
+    try {
+      final records = await widget.bleService.performRomSync(widget.pet.id!);
+      await widget.storageService.saveActivityDataBatch(records);
+
+      if (!mounted) return;
+      setState(() {
+        _syncedData.addAll(records);
+        _progress = SyncProgress.completed(
+          recordsSynced: records.length,
+          totalRecords: records.length,
+          startTime: _progress.startTime,
+        );
+      });
+      _checkCtrl.forward();
+
+      if (records.isEmpty) {
+        _setStatus(
+          'No completed hours on the tag yet — keep it on your pet; '
+          'a full hour must finish before data appears. Sync again later.',
+        );
+      } else {
+        final n = records.length;
+        _setStatus(
+          n == 1 ? 'Synced 1 completed hour' : 'Synced $n completed hours',
+        );
+      }
+
+      await _logSync(true);
+      Future.delayed(const Duration(seconds: 3), () {
+        if (mounted) Navigator.pop(context, true);
+      });
+    } on BleSyncStalledException catch (e) {
+      // Tailored message + Try Again button via SyncProgress.error.
+      if (!mounted) return;
+      setState(() {
+        _progress = SyncProgress.error(
+          errorMessage: e.toString(),
+          startTime: _progress.startTime,
+        );
+        _status = '';
+      });
+      await _logSync(false);
+    } finally {
+      await progSub.cancel();
     }
-
-    await _logSync(true);
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) Navigator.pop(context, true);
-    });
   }
 
   void _setStatus(String s) {

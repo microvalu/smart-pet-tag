@@ -40,6 +40,13 @@ static void build_device_identity(void) {
 static uint16_t s_active_conn_hdl = BLE_CONN_HANDLE_INVALID;
 static bool     s_link_upgraded   = false;
 
+/* SYNC_WAIT_ACK deadline: armed when ble_execute_sync() finishes sending records,
+ * cleared on time ACK / disconnect / connect. A bool flag (rather than a 0
+ * sentinel on s_sync_wait_started_ms) avoids ambiguity when millis() is
+ * actually 0, which can collide briefly at 49.7-day rollover. */
+static bool     s_sync_wait_armed       = false;
+static uint32_t s_sync_wait_started_ms  = 0;
+
 static void ble_upgrade_link(uint16_t conn_hdl) {
     if (s_link_upgraded) return;
     BLEConnection *conn = Bluefruit.Connection(conn_hdl);
@@ -70,6 +77,7 @@ static void on_connect(uint16_t conn_hdl) {
     blebas.write(pct);
     syncState = SYNC_IDLE;
     syncRequested = false;
+    s_sync_wait_armed = false;
     DBG_INFO("BLE: connected (hdl=%u), battery=%umV (%u%%)\n", conn_hdl, mv, pct);
 }
 
@@ -78,6 +86,7 @@ static void on_disconnect(uint16_t conn_hdl, uint8_t reason) {
     if (syncState == SYNC_WAIT_ACK) {
         syncState = SYNC_IDLE;
     }
+    s_sync_wait_armed = false;
     s_active_conn_hdl = BLE_CONN_HANDLE_INVALID;
     s_link_upgraded   = false;
     DBG_INFO("BLE: disconnected (reason=0x%02X)\n", reason);
@@ -107,6 +116,7 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
             storage_clear();
             rtc_set_last_recorded_hour(year, month, day, hour);
             syncState = SYNC_IDLE;
+            s_sync_wait_armed = false;
             DBG_INFO("Sync: ACK, memory cleared, continuing\n");
         } else {
             /* Apply new wall time to any completed hour slots before moving the
@@ -183,6 +193,7 @@ void ble_init(void) {
 void ble_execute_sync(void) {
     if (!Bluefruit.connected()) {
         syncState = SYNC_IDLE;
+        s_sync_wait_armed = false;
         return;
     }
 
@@ -203,7 +214,19 @@ void ble_execute_sync(void) {
     }
 
     syncState = SYNC_WAIT_ACK;
+    s_sync_wait_armed      = true;
+    s_sync_wait_started_ms = millis();
     DBG_INFO("Sync: %d record(s) sent, waiting for ACK\n", sent);
+}
+
+void ble_sync_poll_deadline(void) {
+    if (!s_sync_wait_armed || syncState != SYNC_WAIT_ACK) return;
+    /* Subtraction-then-compare is wrap-safe across the 49.7-day rollover. */
+    uint32_t elapsed = (uint32_t)(millis() - s_sync_wait_started_ms);
+    if (elapsed < SYNC_ACK_DEADLINE_MS) return;
+    syncState         = SYNC_IDLE;
+    s_sync_wait_armed = false;
+    DBG_WARN("Sync: ACK deadline exceeded — idle (data kept on tag)\n");
 }
 
 /* ── Identity accessors ──────────────────────────────────────────── */

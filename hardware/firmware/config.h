@@ -265,6 +265,17 @@
  * the stack if notifies drop. */
 #define SYNC_NOTIFY_DELAY_MS     50
 
+/* If the phone disappears (or stalls) after the tag entered SYNC_WAIT_ACK and
+ * never sends the trailing 7-byte time ACK, the FSM would otherwise stay
+ * blocked indefinitely while the link is still up — `rtc_check_and_write_hours`
+ * keeps running but a fresh sync request is ignored. After this many ms in
+ * SYNC_WAIT_ACK, force SYNC_IDLE without touching flash so the data remains
+ * for the next successful sync. Disconnect already resets the FSM; this only
+ * fires when the link stays up but the phone never ACKs. */
+#ifndef SYNC_ACK_DEADLINE_MS
+#define SYNC_ACK_DEADLINE_MS     180000UL
+#endif
+
 /* ── Power management ─────────────────────────────────────────────── */
 #ifndef POWER_USE_SLEEP
 #define POWER_USE_SLEEP          true       /* use sd_app_evt_wait() in idle */

@@ -5,6 +5,18 @@ import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/services/hour_record_parser.dart';
 
+/// Thrown by [BleService.performRomSync] when no record-bearing notify
+/// arrives within [BleConfig.romSyncStallTimeout] after the sync command.
+/// Distinct from a generic transport exception so the sync screen can show
+/// a tailored "move closer / try again" message instead of a raw error.
+class BleSyncStalledException implements Exception {
+  const BleSyncStalledException();
+
+  @override
+  String toString() =>
+      'Sync stalled — no data from the tag. Move closer and tap Try again.';
+}
+
 /// Manages Bluetooth Low Energy communication with PET-TRACKER-ROM tags.
 ///
 /// MLP wire format only: 15-byte `HourRecord` v4 records over the ROM
@@ -330,7 +342,15 @@ class BleService {
   String? getDeviceName(String deviceId) => _deviceNameCache[deviceId];
 
   /// ROM sync: 7B time → 0x01 → notifies of 15B v4 records → 15B end marker → 7B time ACK.
-  /// Empty list on failure or timeout.
+  ///
+  /// Emits progress on [syncProgressStream] as records arrive
+  /// (`{'type': 'progress', 'records': N}`), so the UI can tick a live count
+  /// instead of a static spinner.
+  ///
+  /// Throws [BleSyncStalledException] if no record-bearing notify arrives
+  /// within [BleConfig.romSyncStallTimeout] after the sync command — the
+  /// connection is dropped first so the tag can leave its `SYNC_WAIT_ACK`
+  /// state cleanly. Empty list on other transport failures.
   Future<List<ActivityHour>> performRomSync(int petId) {
     return _romSyncInFlight ??= _performRomSyncBody(petId);
   }
@@ -347,6 +367,35 @@ class BleService {
 
       StreamSubscription<List<int>>? sub;
       Timer? timeout;
+      Timer? stallTimer;
+
+      void cancelStall() {
+        stallTimer?.cancel();
+        stallTimer = null;
+      }
+
+      void armStallTimer() {
+        cancelStall();
+        if (receivedEndMarker || completer.isCompleted) return;
+        stallTimer = Timer(BleConfig.romSyncStallTimeout, () async {
+          if (completer.isCompleted) return;
+          await sub?.cancel();
+          timeout?.cancel();
+          cancelStall();
+          _syncProgressController.add(<String, dynamic>{
+            'type': 'error',
+            'message': 'sync_stalled',
+            'totalRecords': records.length,
+          });
+          // Drop the link so the tag can leave SYNC_WAIT_ACK on its side.
+          // The firmware backstop (SYNC_ACK_DEADLINE_MS) covers the case
+          // where disconnect itself fails to land.
+          await disconnect();
+          if (!completer.isCompleted) {
+            completer.completeError(const BleSyncStalledException());
+          }
+        });
+      }
 
       await _dataCharacteristic!.setNotifyValue(true);
       await Future<void>.delayed(BleConfig.notifySetupDelay);
@@ -355,11 +404,14 @@ class BleService {
       }
 
       sub = _dataCharacteristic!.onValueReceived.listen((value) {
+        // Treat empty notifies as non-progress: re-arming on them would let
+        // a tag wedged sending only keepalives defeat the stall guard.
         if (value.isEmpty) return;
         if (HourRecordParser.isEndMarkerBytes(value)) {
           receivedEndMarker = true;
           sub?.cancel();
           timeout?.cancel();
+          cancelStall();
           if (!completer.isCompleted) completer.complete(records);
           return;
         }
@@ -370,6 +422,12 @@ class BleService {
             try {
               records.add(ActivityHour.fromHourRecord(parsed, petId));
               _activityDataController.add(records.last);
+              _syncProgressController.add(<String, dynamic>{
+                'type': 'progress',
+                'records': records.length,
+              });
+              // Real progress; reset the stall window.
+              armStallTimer();
             } on ArgumentError catch (e, st) {
               debugPrint('BleService: skipped bad HourRecord: $e\n$st');
             }
@@ -379,12 +437,14 @@ class BleService {
 
       timeout = Timer(BleConfig.syncTimeout, () {
         sub?.cancel();
+        cancelStall();
         if (!completer.isCompleted) completer.complete(records);
       });
 
       if (!await _syncTimeToTagWithRetry()) {
         await sub.cancel();
         timeout.cancel();
+        cancelStall();
         return [];
       }
 
@@ -403,8 +463,12 @@ class BleService {
       } catch (_) {
         await sub.cancel();
         timeout.cancel();
+        cancelStall();
         return [];
       }
+
+      // Arm the stall guard now: from this point a silent tag is a stall.
+      armStallTimer();
 
       final result = await completer.future;
 
@@ -412,6 +476,7 @@ class BleService {
         if (!await _syncTimeToTagWithRetry()) {
           await sub.cancel();
           timeout.cancel();
+          cancelStall();
           _syncProgressController.add({
             'type': 'error',
             'message': 'time_ack_failed',
@@ -420,6 +485,8 @@ class BleService {
           return [];
         }
       }
+
+      cancelStall();
 
       _syncProgressController.add({
         'type': 'complete',

@@ -91,6 +91,7 @@ static void log_power_audit(unsigned long now_ms) {
 }
 
 void loop() {
+    ble_sync_poll_deadline();
     rtc_check_and_write_hours();
 
     if (syncRequested && Bluefruit.connected()) {

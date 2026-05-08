@@ -32,6 +32,13 @@ abstract final class BleConfig {
   /// Maximum time allowed for complete sync operation.
   static const Duration syncTimeout = Duration(minutes: 5);
 
+  /// If no record-bearing notify arrives within this window after the 0x01
+  /// sync command, the app treats the sync as stalled, disconnects, and
+  /// surfaces a "Try Again" affordance instead of leaving the user staring
+  /// at a frozen progress spinner. Re-armed on every non-empty notify, so
+  /// a tag that's actively streaming records won't trip the timer mid-stream.
+  static const Duration romSyncStallTimeout = Duration(seconds: 45);
+
   /// Delay after enabling notifications before sending commands.
   static const Duration notifySetupDelay = Duration(milliseconds: 200);
 

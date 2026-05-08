@@ -187,6 +187,14 @@ void main() {
     test('Power audit log cadence is 60 s', () {
       expect(configDefines['POWER_AUDIT_LOG_INTERVAL_MS'], 60000);
     });
+
+    test('Sync ACK deadline is 180 s (#27 backstop)', () {
+      // If the phone never sends the trailing 7B time ACK while the link is
+      // still up, the tag would otherwise stay in SYNC_WAIT_ACK forever and
+      // ignore the next sync request. After this many ms the FSM forces IDLE
+      // without touching flash.
+      expect(configDefines['SYNC_ACK_DEADLINE_MS'], 180000);
+    });
   });
 
   group('Custom PCB power knobs', () {
