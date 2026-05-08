@@ -208,9 +208,14 @@ void main() {
       expect(msgMax, entry - 10);
     });
 
-    test('POSTMORTEM_RING_CAPACITY is 510 (~32 KB total file)', () {
-      // 510 × 64 + 16-byte header = 32 656 B; fits 8 LittleFS sectors.
-      expect(configDefines['POSTMORTEM_RING_CAPACITY'], 510);
+    test('POSTMORTEM_RING_CAPACITY is 60 (~4 KB total file)', () {
+      // 60 × 64 + 16-byte header = 3 856 B. Adafruit BSP's LittleFS
+      // partition is only 28 KB total (7 × 4096) and /hours.bin
+      // reserves up to ~24.5 KB; a larger ring fails to pre-allocate
+      // and silently breaks post-mortem retrieval entirely. Bumping
+      // requires a coordinated reduction of STORAGE_MAX_RECORDS or a
+      // v2 design that moves the ring outside LittleFS.
+      expect(configDefines['POSTMORTEM_RING_CAPACITY'], 60);
     });
 
     test('POSTMORTEM_RAM_ENTRIES is 16 (1 KB front buffer)', () {

@@ -337,11 +337,24 @@
 #define POSTMORTEM_ENTRY_SIZE         64
 #define POSTMORTEM_ENTRY_MSG_MAX      54
 
-/* Ring capacity (entries). 510 × 64 + 16-byte header = 32 656 B (~32 KB).
- * Holds ~3.7 h of context at the typical 135 lines/h cadence; bump up to
- * trade flash for a wider hang-window. */
+/* Ring capacity (entries). 60 × 64 + 16-byte header = 3 856 B (~4 KB).
+ *
+ * Hard ceiling: Adafruit BSP's LittleFS partition is 7×4096 = 28 KB total
+ * (InternalFileSystem.cpp: LFS_FLASH_TOTAL_SIZE) and /hours.bin reserves
+ * up to ~24.5 KB (STORAGE_MAX_RECORDS=1750 × HOUR_RECORD_SIZE=15). That
+ * leaves ~3 KB for everything else after LittleFS metadata. A larger
+ * ring means pmlog_create_fresh() fails to pre-allocate, s_initialized
+ * stays false, and the BLE 0x06 retrieval streams 0 bytes — the v1 bug
+ * we hit on the bench. Keep this such that
+ *   (N×64 + 16) + (STORAGE_MAX_RECORDS×15) + ~2 KB margin <= 28 KB.
+ *
+ * 60 entries holds ~1 h of typical-cadence context (heartbeat 1/min +
+ * state-transition lines). Enough for #26's 2 h hang signature if we
+ * capture from failure backwards; not enough for the full pre-failure
+ * history. v2 should move the ring to a dedicated flash region outside
+ * LittleFS to escape this constraint. */
 #ifndef POSTMORTEM_RING_CAPACITY
-#define POSTMORTEM_RING_CAPACITY      510
+#define POSTMORTEM_RING_CAPACITY      60
 #endif
 
 /* RAM front-buffer entries. Flushed to flash in batch when full or after
