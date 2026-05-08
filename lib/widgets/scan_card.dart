@@ -13,6 +13,14 @@ class ScanCard extends StatelessWidget {
   final void Function(BluetoothDevice) onRegisterNewPet;
   final String Function(ScanResult) getDeviceName;
 
+  /// Wall-clock start of the current scan session. Within
+  /// [BleConfig.scanEmptyStateGrace] of this timestamp the header reads
+  /// "Searching…" instead of "No tags found", so the card doesn't flash a
+  /// misleading empty-state in the moment between scan-end and a successful
+  /// connect. Null disables the grace (e.g. external callers that didn't
+  /// kick off the session).
+  final DateTime? scanSessionStart;
+
   const ScanCard({
     required this.isScanning,
     required this.scanResults,
@@ -20,8 +28,29 @@ class ScanCard extends StatelessWidget {
     required this.onStopScan,
     required this.onRegisterNewPet,
     required this.getDeviceName,
+    this.scanSessionStart,
     super.key,
   });
+
+  String _headerTitle() {
+    if (scanResults.isNotEmpty) {
+      final n = scanResults.length;
+      return '$n tag${n > 1 ? 's' : ''} found';
+    }
+    if (isScanning) return 'Scanning for tags...';
+    final start = scanSessionStart;
+    if (start != null &&
+        DateTime.now().difference(start) < BleConfig.scanEmptyStateGrace) {
+      return 'Searching…';
+    }
+    return 'No tags found';
+  }
+
+  bool _isWithinGrace() {
+    final start = scanSessionStart;
+    return start != null &&
+        DateTime.now().difference(start) < BleConfig.scanEmptyStateGrace;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +59,10 @@ class ScanCard extends StatelessWidget {
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOutCubic,
-      bottom: (isScanning || scanResults.isNotEmpty) ? 0 : -cardHeight,
+      bottom:
+          (isScanning || scanResults.isNotEmpty || _isWithinGrace())
+              ? 0
+              : -cardHeight,
       left: 0,
       right: 0,
       height: cardHeight,
@@ -78,14 +110,7 @@ class ScanCard extends StatelessWidget {
                   ),
                   const SizedBox(width: UiConfig.paddingMedium),
                   Expanded(
-                    child: Text(
-                      isScanning
-                          ? 'Scanning for tags...'
-                          : scanResults.isEmpty
-                          ? 'No tags found'
-                          : '${scanResults.length} tag${scanResults.length > 1 ? 's' : ''} found',
-                      style: AppTextStyles.heading3,
-                    ),
+                    child: Text(_headerTitle(), style: AppTextStyles.heading3),
                   ),
                 ],
               ),

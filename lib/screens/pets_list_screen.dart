@@ -46,6 +46,12 @@ class _PetsListScreenState extends State<PetsListScreen>
   Map<int, DateTime?> _lastSyncTimes = {};
   bool _isScanning = false;
   bool _isLoading = true;
+  // For #28: hold the scan card visible (showing "Searching…") for a short
+  // grace window after an empty scan ends, so the "no tags found" flash
+  // doesn't appear immediately before a successful connect.
+  DateTime? _scanSessionStart;
+  DateTime? _scanCardVisibleUntil;
+  Timer? _scanCardHoldTimer;
   StreamSubscription<AutoSyncEvent>? _autoSyncSub;
   StreamSubscription<bool>? _connSub;
   StreamSubscription<List<ScanResult>>? _scanSub;
@@ -63,6 +69,7 @@ class _PetsListScreenState extends State<PetsListScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _scanCardHoldTimer?.cancel();
     _autoSyncSub?.cancel();
     _connSub?.cancel();
     _scanSub?.cancel();
@@ -93,6 +100,11 @@ class _PetsListScreenState extends State<PetsListScreen>
       if (mounted) {
         setState(() {
           _scanResults = results;
+          if (results.isNotEmpty) {
+            // Real results arrived; drop any pending "Searching…" hold.
+            _scanCardHoldTimer?.cancel();
+            _scanCardVisibleUntil = null;
+          }
         });
       }
     });
@@ -168,9 +180,13 @@ class _PetsListScreenState extends State<PetsListScreen>
       return;
     }
 
+    _scanCardHoldTimer?.cancel();
+    _scanCardVisibleUntil = null;
+
     setState(() {
       _isScanning = true;
       _scanResults = [];
+      _scanSessionStart = DateTime.now();
     });
 
     try {
@@ -180,6 +196,23 @@ class _PetsListScreenState extends State<PetsListScreen>
       if (mounted) AppSnackBars.showError(context, 'Scan error: $e');
     } finally {
       if (mounted) {
+        // If the scan ended with no results, briefly hold the card on
+        // "Searching…" before the card collapses — this absorbs the moment
+        // when a tag is about to connect via the connection callback.
+        final empty = _scanResults.isEmpty;
+        _scanCardHoldTimer?.cancel();
+        if (empty) {
+          _scanCardVisibleUntil = DateTime.now().add(
+            BleConfig.scanEmptyStateGrace,
+          );
+          _scanCardHoldTimer = Timer(BleConfig.scanEmptyStateGrace, () {
+            if (mounted) {
+              setState(() => _scanCardVisibleUntil = null);
+            }
+          });
+        } else {
+          _scanCardVisibleUntil = null;
+        }
         setState(() {
           _isScanning = false;
         });
@@ -188,11 +221,18 @@ class _PetsListScreenState extends State<PetsListScreen>
   }
 
   void _stopScan() {
+    _scanCardHoldTimer?.cancel();
+    _scanCardVisibleUntil = null;
     widget.bleService.stopScan();
     setState(() {
       _isScanning = false;
       _scanResults = [];
     });
+  }
+
+  bool _shouldHoldScanCardForEmpty() {
+    final until = _scanCardVisibleUntil;
+    return until != null && DateTime.now().isBefore(until);
   }
 
   Future<void> _registerNewPet(BluetoothDevice device) async {
@@ -402,8 +442,13 @@ class _PetsListScreenState extends State<PetsListScreen>
                       _buildAddButton(),
                     ],
                   ),
-                  // Scan card slides up from bottom (overlay)
-                  if (_isScanning || _scanResults.isNotEmpty) _buildScanCard(),
+                  // Scan card slides up from bottom (overlay).
+                  // Held visible during the post-scan grace window even
+                  // when results are empty — see #28.
+                  if (_isScanning ||
+                      _scanResults.isNotEmpty ||
+                      _shouldHoldScanCardForEmpty())
+                    _buildScanCard(),
                   // Auto-sync banner slides down from top
                   if (widget.autoSyncService != null)
                     Positioned(
@@ -544,6 +589,7 @@ class _PetsListScreenState extends State<PetsListScreen>
     return ScanCard(
       isScanning: _isScanning,
       scanResults: _scanResults,
+      scanSessionStart: _scanSessionStart,
       pets: _pets,
       onStopScan: _stopScan,
       onRegisterNewPet: _registerNewPet,

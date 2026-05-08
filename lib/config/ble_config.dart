@@ -21,6 +21,13 @@ abstract final class BleConfig {
   /// Duration to scan for BLE devices.
   static const Duration scanTimeout = Duration(seconds: 10);
 
+  /// During the first [scanEmptyStateGrace] of a scan session, the scan card
+  /// header reads "Searching…" instead of "No tags found" — the connect
+  /// callback usually fires within this window after a fresh app launch, so
+  /// without the grace the user sees a spurious "no tags" flash en route to
+  /// a successful connect.
+  static const Duration scanEmptyStateGrace = Duration(seconds: 2);
+
   /// Minimum RSSI (signal strength) to show a device. Only devices with
   /// signal stronger than this are listed (e.g. -80 = nearby, -90 = far).
   /// Values are negative dBm; higher (closer to 0) = closer.
