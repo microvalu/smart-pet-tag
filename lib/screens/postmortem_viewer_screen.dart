@@ -154,9 +154,9 @@ class _EntryList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (entries.isEmpty) {
-      return Center(
+      return const Center(
         child: Padding(
-          padding: const EdgeInsets.all(UiConfig.paddingLarge),
+          padding: EdgeInsets.all(UiConfig.paddingLarge),
           child: Text(
             'No entries — the ring buffer was empty when the tag was last read. '
             'This is normal for a freshly-formatted tag.',
@@ -168,7 +168,7 @@ class _EntryList extends StatelessWidget {
     }
     return ListView.separated(
       itemCount: entries.length,
-      separatorBuilder: (_, __) =>
+      separatorBuilder: (_, _) =>
           const Divider(height: 1, color: AppColors.divider),
       itemBuilder: (_, i) => _EntryTile(entry: entries[i]),
     );
@@ -223,10 +223,10 @@ class _EntryTile extends StatelessWidget {
                 ),
               ],
               if (entry.isBootMarker)
-                _Tag(label: 'BOOT', color: AppColors.primary),
+                const _Tag(label: 'BOOT', color: AppColors.primary),
               if (entry.isPreFault) ...[
                 const SizedBox(width: UiConfig.paddingSlim),
-                _Tag(label: 'FAULT', color: AppColors.error),
+                const _Tag(label: 'FAULT', color: AppColors.error),
               ],
             ],
           ),

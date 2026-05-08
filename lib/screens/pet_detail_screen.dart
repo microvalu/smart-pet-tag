@@ -285,7 +285,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   }
 
   /// Pulls the post-mortem ring from the connected tag, parses it, persists
-  /// the rendered text under <docs>/pet_logs/<petId>/<bootCount>.log, and
+  /// the rendered text under `<docs>/pet_logs/<petId>/<bootCount>.log`, and
   /// pushes the viewer screen on top. Used for #26 forensics: when a tag
   /// has had a hang event, this is how the dev or field tester reads what
   /// the firmware was doing in the minutes before silence.
@@ -359,7 +359,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         child: ListView.separated(
           shrinkWrap: true,
           itemCount: files.length,
-          separatorBuilder: (_, __) => const Divider(height: 1),
+          separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (_, i) {
             final f = files[i];
             final boot = p.basenameWithoutExtension(f.path);
@@ -379,6 +379,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     );
     if (picked == null || !mounted) return;
     final text = await picked.readAsString();
+    if (!mounted) return;
     // We saved the rendered text only; re-parsing the raw file would
     // require keeping the bytes. For v1, we re-render the saved .log via
     // a synthetic PostMortemFile — but since we don't have the binary,

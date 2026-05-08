@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -132,7 +131,7 @@ class PostMortemLogService {
 
     final entries = <PostMortemEntry>[];
     var offset = BleConfig.postMortemHeaderSize;
-    final entrySize = BleConfig.postMortemEntrySize;
+    const entrySize = BleConfig.postMortemEntrySize;
 
     while (offset + entrySize <= bytes.lengthInBytes) {
       final entryBytes = bytes.sublist(offset, offset + entrySize);
@@ -172,7 +171,7 @@ class PostMortemLogService {
     final wallRaw = view.getUint32(4, Endian.little);
     final flags = view.getUint8(8);
     final msgLen = view.getUint8(9);
-    final maxMsg = BleConfig.postMortemEntrySize - 10;
+    const maxMsg = BleConfig.postMortemEntrySize - 10;
     final actualLen = msgLen <= maxMsg ? msgLen : maxMsg;
 
     final msgBytes = bytes.sublist(10, 10 + actualLen);
