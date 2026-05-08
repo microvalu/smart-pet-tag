@@ -189,6 +189,27 @@ void main() {
     });
   });
 
+  group('BOOT button multi-press pattern (#30)', () {
+    // Verbatim from the issue body: 3 releases, 25 ms debounce, 700 ms gap,
+    // 2 s window. Bumping any of these is a UX-affecting decision (pet owner
+    // discoverability vs. accidental-trigger risk), so pin them in CI.
+    test('BUTTON_PATTERN_COUNT defaults to 3', () {
+      expect(configDefines['BUTTON_PATTERN_COUNT'], 3);
+    });
+
+    test('BUTTON_PATTERN_WINDOW_MS defaults to 2 s', () {
+      expect(configDefines['BUTTON_PATTERN_WINDOW_MS'], 2000);
+    });
+
+    test('BUTTON_PATTERN_MAX_GAP_MS defaults to 700 ms', () {
+      expect(configDefines['BUTTON_PATTERN_MAX_GAP_MS'], 700);
+    });
+
+    test('BUTTON_DEBOUNCE_MS defaults to 25 ms', () {
+      expect(configDefines['BUTTON_DEBOUNCE_MS'], 25);
+    });
+  });
+
   group('Custom PCB power knobs', () {
     test('POWER_DC_DC_ENABLE defaults to false on custom PCB', () {
       // The regex parser only captures integer #define values, so check the

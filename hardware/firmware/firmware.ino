@@ -19,6 +19,7 @@
 #include "rtc.h"
 #include "ble_handler.h"
 #include "power.h"
+#include "button_pattern.h"
 #include <bluefruit.h>
 
 void setup() {
@@ -64,6 +65,8 @@ void setup() {
 
     ble_init();
 
+    button_pattern_init();
+
     imu_load_calibration();
 
     DBG_INFO("Ready [%s]. wall×%lu, bucket=%lus, %d Hz, stored=%d rec\n",
@@ -92,6 +95,8 @@ static void log_power_audit(unsigned long now_ms) {
 
 void loop() {
     rtc_check_and_write_hours();
+
+    button_pattern_poll();
 
     if (syncRequested && Bluefruit.connected()) {
         syncRequested = false;

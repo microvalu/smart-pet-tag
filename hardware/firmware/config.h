@@ -301,6 +301,29 @@
 #define DEBUG_LEVEL DEBUG_LEVEL_ERROR
 #endif
 
+/* ── Physical button pattern (#30) ─────────────────────────────────
+ * On the custom PCB the BOOT_PIN switch is wired but not bound to any
+ * destructive action by default — issue #30 asks for a multi-press pattern
+ * (debounced) before factory reset can be triggered from the tag side, so a
+ * single accidental press is a no-op. Defaults match the issue body verbatim.
+ *
+ * The FSM lives in button_pattern.cpp and counts release edges, enforcing
+ * BOTH a max gap between releases AND a max total window. On match, it sets
+ * the existing `resetRequested` global, reusing the BLE_CMD_FACTORY_RESET
+ * (0x05) pipeline — no new factory-reset code path. */
+#ifndef BUTTON_PATTERN_COUNT
+#define BUTTON_PATTERN_COUNT       3
+#endif
+#ifndef BUTTON_PATTERN_WINDOW_MS
+#define BUTTON_PATTERN_WINDOW_MS   2000UL
+#endif
+#ifndef BUTTON_PATTERN_MAX_GAP_MS
+#define BUTTON_PATTERN_MAX_GAP_MS  700UL
+#endif
+#ifndef BUTTON_DEBOUNCE_MS
+#define BUTTON_DEBOUNCE_MS         25UL
+#endif
+
 /* ── BLE command bytes (written to time characteristic) ───────────── */
 #define BLE_CMD_SYNC_REQUEST          0x01
 #define BLE_CMD_CALIBRATE             0x04
