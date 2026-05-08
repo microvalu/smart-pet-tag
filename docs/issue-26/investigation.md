@@ -133,13 +133,19 @@ production sleep + IMU IRQ on, flashed to a tag in DFU mode.
 ### Capture
 
 1. Connect a USB-UART cable to UART TX/RX on the tag (CR2477 still seated).
-2. `screen /dev/cu.usbmodemXXXX 115200 | tee /tmp/issue-26-bench-$(date +%s).log`
-   (or `tio`, or `arduino-cli monitor`).
+2. [`scripts/monitor-serial.py`](../../scripts/monitor-serial.py) `/dev/cu.usbmodemXXXX` —
+   timestamps every line, emits a `[silent for 30s]` heartbeat when the line
+   stream goes quiet (so a wedge is visually obvious in the scroll), tees to
+   `/tmp/issue26-bench-<UTC-ts>.log` by default, and auto-reconnects when the
+   USB endpoint disappears (which it does the moment the tag wedges hard enough
+   to drop off the bus, so a single capture session spans failure +
+   battery-pull recovery cycles). Requires `pyserial` (`pip install pyserial`).
 3. Leave the tag advertising for **≥3 hours** (cell freshly charged).
 4. While capturing: do **not** sync from the phone (rules out #27 interaction
    on this run — book a separate bench for the sync-during-runtime variant).
-5. Stop capture when the phone reports the tag has gone offline. Note wall-clock
-   time of last serial line vs first-offline-on-phone.
+5. Stop capture when the phone reports the tag has gone offline. The heartbeat
+   line gives the wall-clock delta between the last real serial line and the
+   first `[silent for 30s]` heartbeat — that delta is the failure window.
 
 ### Triage from the log
 
