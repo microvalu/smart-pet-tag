@@ -17,6 +17,7 @@ volatile bool         syncRequested  = false;
 volatile sync_state_t syncState      = SYNC_IDLE;
 volatile bool calibrationRequested = false;
 volatile bool resetRequested       = false;
+volatile bool postmortemReadRequested = false;
 
 BLEService        petService(SERVICE_UUID_STR);
 BLECharacteristic dataChar(DATA_UUID_STR);

@@ -18,6 +18,7 @@ extern volatile bool         syncRequested;
 extern volatile sync_state_t syncState;
 extern volatile bool calibrationRequested;
 extern volatile bool resetRequested;
+extern volatile bool postmortemReadRequested;
 
 extern BLEService        petService;
 extern BLECharacteristic dataChar;

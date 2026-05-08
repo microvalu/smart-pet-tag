@@ -1,9 +1,28 @@
 import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/services/hour_record_parser.dart';
+
+/// Thrown by [BleService.readPostMortem] when the retrieval times out
+/// before the tag streams the trailing 64-byte end marker. Distinct from
+/// transport failures so the UI can show a "Tag returned partial logs"
+/// message and let the user retry without losing the partial content.
+class BleSyncStalledPostMortemException implements Exception {
+  /// Raw bytes received before the timeout. Includes the header (when
+  /// present) and any whole entries that landed; the consumer can decide
+  /// whether to parse-best-effort or discard.
+  final Uint8List partial;
+  const BleSyncStalledPostMortemException(this.partial);
+
+  @override
+  String toString() =>
+      'Post-mortem retrieval stalled before end marker '
+      '(${partial.lengthInBytes} B received).';
+}
 
 /// Manages Bluetooth Low Energy communication with PET-TRACKER-ROM tags.
 ///
@@ -430,6 +449,95 @@ class BleService {
     } finally {
       _romSyncInFlight = null;
     }
+  }
+
+  /// Reads the tag's post-mortem ring buffer (#26 forensics).
+  ///
+  /// Sends `0x06` (`BLE_CMD_READ_POSTMORTEM`) on the time characteristic;
+  /// the tag streams the file as a sequence of notifies on the data
+  /// characteristic — 16-byte header, then up to 510 × 64-byte entries in
+  /// chronological order, then a 64-byte all-zero end marker.
+  ///
+  /// Returns the raw concatenated bytes including the end marker on
+  /// success. Throws [BleSyncStalledPostMortemException] if the end
+  /// marker doesn't arrive within [BleConfig.postMortemReadTimeout]
+  /// (the partial bytes are attached to the exception so the caller
+  /// can render a best-effort view).
+  ///
+  /// Reuses the data characteristic notify subscription, but does NOT
+  /// emit `_pushHourRecordDebug` — those debug entries are scoped to the
+  /// 15-byte HourRecord shape and post-mortem entries are 64 B.
+  Future<Uint8List> readPostMortem({
+    Duration? timeout,
+  }) async {
+    final dataChar = _dataCharacteristic;
+    final timeChar = _timeCharacteristic;
+    if (dataChar == null || timeChar == null) {
+      throw StateError('Tag is not connected to ROM characteristics.');
+    }
+
+    final completer = Completer<Uint8List>();
+    final buffer = BytesBuilder();
+
+    StreamSubscription<List<int>>? sub;
+    Timer? timer;
+
+    void cleanup() {
+      sub?.cancel();
+      timer?.cancel();
+    }
+
+    await dataChar.setNotifyValue(true);
+    await Future<void>.delayed(BleConfig.notifySetupDelay);
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await Future<void>.delayed(BleConfig.androidRomSyncNotifyExtraDelay);
+    }
+
+    sub = dataChar.onValueReceived.listen((value) {
+      if (value.isEmpty) return;
+      buffer.add(value);
+
+      // End marker = trailing 64 zero bytes. Cheap check: scan only the
+      // last entry-sized window once we've collected enough bytes.
+      const entrySize = 64; // BleConfig.postMortemEntrySize
+      const headerSize = 16; // BleConfig.postMortemHeaderSize
+      if (buffer.length < headerSize + entrySize) return;
+
+      final tail = buffer.toBytes().sublist(buffer.length - entrySize);
+      var allZero = true;
+      for (final b in tail) {
+        if (b != 0) {
+          allZero = false;
+          break;
+        }
+      }
+      if (allZero) {
+        cleanup();
+        if (!completer.isCompleted) {
+          completer.complete(buffer.toBytes());
+        }
+      }
+    });
+
+    timer = Timer(timeout ?? BleConfig.postMortemReadTimeout, () {
+      if (completer.isCompleted) return;
+      cleanup();
+      completer.completeError(
+        BleSyncStalledPostMortemException(buffer.toBytes()),
+      );
+    });
+
+    try {
+      await timeChar.write(
+        BleConfig.readPostMortemCommand,
+        withoutResponse: false,
+      );
+    } catch (e) {
+      cleanup();
+      rethrow;
+    }
+
+    return completer.future;
   }
 
   /// Disconnects from the current device.

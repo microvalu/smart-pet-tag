@@ -1,12 +1,18 @@
 import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/services/auto_sync_service.dart';
+import 'package:smart_pet_tag/services/postmortem_log_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
+import 'package:smart_pet_tag/widgets/app_snackbars.dart';
 import 'package:smart_pet_tag/widgets/profile_photo_ring.dart';
 import 'package:smart_pet_tag/widgets/edit_profile_sheet.dart';
 import 'package:smart_pet_tag/widgets/day_header_strip.dart';
@@ -14,6 +20,7 @@ import 'package:smart_pet_tag/widgets/daily_goal_card.dart';
 import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
 import 'package:smart_pet_tag/widgets/persistent_sync_bar.dart';
 import 'package:smart_pet_tag/screens/sync_screen.dart';
+import 'package:smart_pet_tag/screens/postmortem_viewer_screen.dart';
 import 'package:smart_pet_tag/widgets/tag_connection_sheet.dart';
 import 'package:smart_pet_tag/widgets/calibration_sheet.dart';
 
@@ -43,8 +50,10 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   int? _batteryPercentage;
   bool _isLoading = true;
   bool _isLoadingDate = false;
+  bool _isFetchingPostMortem = false;
   double _swipeDelta = 0;
   StreamSubscription<AutoSyncEvent>? _autoSyncSub;
+  final PostMortemLogService _postMortemService = PostMortemLogService();
 
   @override
   void initState() {
@@ -275,6 +284,118 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     }
   }
 
+  /// Pulls the post-mortem ring from the connected tag, parses it, persists
+  /// the rendered text under <docs>/pet_logs/<petId>/<bootCount>.log, and
+  /// pushes the viewer screen on top. Used for #26 forensics: when a tag
+  /// has had a hang event, this is how the dev or field tester reads what
+  /// the firmware was doing in the minutes before silence.
+  Future<void> _fetchPostMortem() async {
+    if (_isFetchingPostMortem) return;
+    final connected = widget.bleService.isPetTagConnected(_pet.tagId);
+    if (!connected) {
+      // Try to connect first; the user wants logs from THIS tag.
+      final ok = await TagConnectionSheet.show(
+        context: context,
+        tagId: _pet.tagId,
+        bleService: widget.bleService,
+      );
+      if (ok != true || !mounted) return;
+    }
+
+    setState(() => _isFetchingPostMortem = true);
+    try {
+      final bytes = await widget.bleService.readPostMortem();
+      final parsed = _postMortemService.parse(bytes);
+      File? saved;
+      if (_pet.id != null) {
+        saved = await _postMortemService.saveLog(_pet.id!, parsed);
+      }
+      if (!mounted) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => PostMortemViewerScreen(
+            log: parsed,
+            petName: _pet.petName,
+            sourceFile: saved,
+          ),
+        ),
+      );
+    } on BleSyncStalledPostMortemException catch (e) {
+      if (!mounted) return;
+      AppSnackBars.showWarning(
+        context,
+        'Tag returned partial logs (${e.partial.lengthInBytes} B). '
+        'Move closer and try again.',
+      );
+    } on PostMortemParseException catch (e) {
+      if (!mounted) return;
+      AppSnackBars.showError(context, 'Could not parse log: ${e.message}');
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackBars.showError(context, 'Log retrieval failed: $e');
+    } finally {
+      if (mounted) setState(() => _isFetchingPostMortem = false);
+    }
+  }
+
+  /// Lists previously saved post-mortem logs for this pet (newest first)
+  /// and pushes the viewer for whichever the user picks. No BLE traffic.
+  Future<void> _viewSavedPostMortems() async {
+    if (_pet.id == null) return;
+    final files = await _postMortemService.listLogs(_pet.id!);
+    if (!mounted) return;
+    if (files.isEmpty) {
+      AppSnackBars.showInfo(
+        context,
+        'No saved logs yet — pull "Get tag logs" while connected to capture one.',
+      );
+      return;
+    }
+    final picked = await showModalBottomSheet<File>(
+      context: context,
+      backgroundColor: AppColors.background,
+      builder: (ctx) => SafeArea(
+        child: ListView.separated(
+          shrinkWrap: true,
+          itemCount: files.length,
+          separatorBuilder: (_, __) => const Divider(height: 1),
+          itemBuilder: (_, i) {
+            final f = files[i];
+            final boot = p.basenameWithoutExtension(f.path);
+            return ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: Text('Boot #${int.tryParse(boot) ?? boot}'),
+              subtitle: Text(
+                f.path,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onTap: () => Navigator.pop(ctx, f),
+            );
+          },
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final text = await picked.readAsString();
+    // We saved the rendered text only; re-parsing the raw file would
+    // require keeping the bytes. For v1, we re-render the saved .log via
+    // a synthetic PostMortemFile — but since we don't have the binary,
+    // we'd lose structure. Cheaper for v1: just show raw text in a
+    // simple scaffold reusing the viewer's clipboard affordance.
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => _SavedLogTextScreen(
+          petName: _pet.petName,
+          path: picked.path,
+          text: text,
+        ),
+      ),
+    );
+  }
+
   Future<void> _editPetProfile() async {
     final result = await showModalBottomSheet<bool>(
       context: context,
@@ -359,6 +480,51 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         ),
         centerTitle: true,
         actions: [
+          PopupMenuButton<_PetMenuAction>(
+            icon: _isFetchingPostMortem
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.textPrimary,
+                    ),
+                  )
+                : const Icon(
+                    Icons.more_vert,
+                    color: AppColors.textPrimary,
+                  ),
+            onSelected: (action) {
+              switch (action) {
+                case _PetMenuAction.fetchPostMortem:
+                  _fetchPostMortem();
+                  break;
+                case _PetMenuAction.viewSavedPostMortem:
+                  _viewSavedPostMortems();
+                  break;
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: _PetMenuAction.fetchPostMortem,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.bug_report_outlined),
+                  title: Text('Get tag logs'),
+                  subtitle: Text('Pull post-mortem from the tag now'),
+                ),
+              ),
+              PopupMenuItem(
+                value: _PetMenuAction.viewSavedPostMortem,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.history_rounded),
+                  title: Text('Saved logs'),
+                  subtitle: Text('Open a previously fetched log'),
+                ),
+              ),
+            ],
+          ),
           Padding(
             padding: const EdgeInsets.only(right: UiConfig.paddingLarge),
             child: Center(child: _BatteryPill(percentage: _batteryPercentage)),
@@ -666,6 +832,75 @@ class _BatteryPill extends StatelessWidget {
           Text(
             unknown ? '--%' : '$pct%',
             style: AppTextStyles.chipLabel.copyWith(color: color),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _PetMenuAction { fetchPostMortem, viewSavedPostMortem }
+
+/// Minimal viewer for an already-rendered .log file on disk. Used when the
+/// user picks a previously-saved log: we don't keep the raw bytes around,
+/// so re-rendering through the structured viewer isn't possible — instead
+/// we show the saved text with a copy-to-clipboard action so it can land
+/// in a bug report unchanged.
+class _SavedLogTextScreen extends StatelessWidget {
+  final String petName;
+  final String path;
+  final String text;
+  const _SavedLogTextScreen({
+    required this.petName,
+    required this.path,
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.background,
+        title: Text('$petName saved log', style: AppTextStyles.appBarTitle),
+        actions: [
+          IconButton(
+            tooltip: 'Copy to clipboard',
+            icon: const Icon(Icons.copy_rounded),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: text));
+              if (context.mounted) {
+                AppSnackBars.showSuccess(context, 'Log copied to clipboard');
+              }
+            },
+          ),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(UiConfig.paddingMedium),
+            child: Text(
+              path,
+              style: AppTextStyles.bodySmall.copyWith(
+                color: AppColors.textMuted,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(UiConfig.paddingMedium),
+              child: SelectableText(
+                text,
+                style: AppTextStyles.bodySmall.copyWith(
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ),
           ),
         ],
       ),

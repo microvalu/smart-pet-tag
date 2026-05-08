@@ -189,6 +189,57 @@ void main() {
     });
   });
 
+  group('Post-mortem log (#26 forensics)', () {
+    // The on-disk format is part of the contract with the app's parser.
+    // Bumping any of these is a wire-format break that needs a coordinated
+    // app + firmware change AND a POSTMORTEM_VERSION bump.
+    test('POSTMORTEM_VERSION is 1', () {
+      expect(configDefines['POSTMORTEM_VERSION'], 1);
+    });
+
+    test('POSTMORTEM_ENTRY_SIZE is 64 bytes', () {
+      expect(configDefines['POSTMORTEM_ENTRY_SIZE'], 64);
+    });
+
+    test('POSTMORTEM_ENTRY_MSG_MAX leaves header room (entry - 10 B)', () {
+      // Entry layout: 4B millis + 4B wall_unix + 1B flags + 1B msg_len + msg.
+      final entry = configDefines['POSTMORTEM_ENTRY_SIZE']!;
+      final msgMax = configDefines['POSTMORTEM_ENTRY_MSG_MAX']!;
+      expect(msgMax, entry - 10);
+    });
+
+    test('POSTMORTEM_RING_CAPACITY is 510 (~32 KB total file)', () {
+      // 510 × 64 + 16-byte header = 32 656 B; fits 8 LittleFS sectors.
+      expect(configDefines['POSTMORTEM_RING_CAPACITY'], 510);
+    });
+
+    test('POSTMORTEM_RAM_ENTRIES is 16 (1 KB front buffer)', () {
+      expect(configDefines['POSTMORTEM_RAM_ENTRIES'], 16);
+    });
+
+    test('POSTMORTEM_FLUSH_INTERVAL_MS is 5 minutes', () {
+      // Drives the battery cost (~0.003 %/day at this cadence). Lower is
+      // a knob, but moves the trade against cell life.
+      expect(configDefines['POSTMORTEM_FLUSH_INTERVAL_MS'], 300000);
+    });
+
+    test('POSTMORTEM_HEARTBEAT_MS is 1 minute', () {
+      expect(configDefines['POSTMORTEM_HEARTBEAT_MS'], 60000);
+    });
+
+    test('BLE_CMD_READ_POSTMORTEM is 0x06', () {
+      expect(configDefines['BLE_CMD_READ_POSTMORTEM'], 0x06);
+    });
+
+    test('Entry flags use distinct single bits', () {
+      final preFault = configDefines['POSTMORTEM_FLAG_PRE_FAULT']!;
+      final boot = configDefines['POSTMORTEM_FLAG_BOOT_MARKER']!;
+      expect(preFault & boot, 0, reason: 'flag bits must not overlap');
+      expect(preFault, isNonZero);
+      expect(boot, isNonZero);
+    });
+  });
+
   group('Custom PCB power knobs', () {
     test('POWER_DC_DC_ENABLE defaults to false on custom PCB', () {
       // The regex parser only captures integer #define values, so check the
