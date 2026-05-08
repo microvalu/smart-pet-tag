@@ -30,6 +30,14 @@
           }
         },
         {
+          "client_id": "49059399647-isd8nn136kk1j4ttui12a692e8rmdktr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.smart_pet_tag",
+            "certificate_hash": "f42f7292bdc03510c01c821ab3eb39339fd3dc0e"
+          }
+        },
+        {
           "client_id": "49059399647-l61t04teasbr49l69ouqro6d07t28d1t.apps.googleusercontent.com",
           "client_type": 3
         }
