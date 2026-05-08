@@ -143,77 +143,96 @@ and rerun the firmware pin-map tests.
 | Battery divider | `P0.28` | `A2` / `D28` |
 | `BOOT` | `P0.13` | `D13` |
 
-### Production
+### Build / flash
 
-From repo root, CLI (matches **custom PCB**, `DEBUG_LEVEL_NONE`; sets UTF-8 locale
-for the nRF52 toolchain):
+`scripts/compile-production-firmware.sh` is the single entry point. From repo
+root:
 
 ```bash
-# Compile only
-scripts/compile-production-firmware.sh custom
-
-# Compile + flash over USB (double-tap RESET if the port does not appear)
-scripts/compile-production-firmware.sh custom -p /dev/cu.usbmodem1101
-
-# Feather nRF52840 dev board
-scripts/compile-production-firmware.sh feather -p /dev/cu.usbmodem1101
-
-# Pass a measured battery cal offset (signed mV) and force a clean rebuild
-scripts/compile-production-firmware.sh custom -p /dev/cu.usbmodem1101 -b 80 --clean
+scripts/compile-production-firmware.sh                    # compile, custom PCB
+scripts/compile-production-firmware.sh -p PORT            # compile + flash
+scripts/compile-production-firmware.sh bench -p PORT      # custom PCB + INFO logs
+scripts/compile-production-firmware.sh feather -p PORT    # Feather dev board
 ```
 
-Under the hood this runs `arduino-cli compile --upload` because
-`arduino-cli upload` alone does not accept `--build-property`.
+`-p` requires the tag in DFU mode first — double-tap RESET; the script
+prints a reminder. Under the hood it runs `arduino-cli compile --upload`
+because `arduino-cli upload` alone does not accept `--build-property`.
 
-Set in Arduino IDE via build flags, or edit `config.h`:
+#### Profiles
 
-```text
--DBOARD_PROFILE=BOARD_PROFILE_CUSTOM_PCB
--DDEBUG_LEVEL=DEBUG_LEVEL_NONE
--DPOWER_USE_SLEEP=true
--DPOWER_IMU_USE_INTERRUPT=true
--DPOWER_DC_DC_ENABLE=false
--DBATTERY_ADC_CAL_MV=<measured>
+Positional first arg picks a starting set of defaults; any flag below
+punches through.
+
+|                        | `custom` (default) | `bench`     | `feather`         | `feather-debug` |
+|------------------------|--------------------|-------------|-------------------|-----------------|
+| `BOARD_PROFILE`        | 2 (custom PCB)     | 2           | 1 (Feather)       | 1               |
+| `DEBUG_LEVEL`          | 0 (silent)         | **3 (INFO)**| 0                 | **3**           |
+| `POWER_DC_DC_ENABLE`   | **false** (LDO)    | **false**   | true              | true            |
+| Other knobs            | firmware defaults  | "           | firmware defaults | "               |
+
+#### Flag reference
+
+| Flag                   | Default     | Effect (build macro)                       | When to use |
+|------------------------|-------------|---------------------------------------------|-------------|
+| `-p, --port PORT`      | none        | flash after compile                         | put the binary on a tag |
+| `-c, --clean`          | off         | `arduino-cli compile --clean`               | force full rebuild after weird build-cache state |
+| `-b, --bat-cal MV`     | 0           | `BATTERY_ADC_CAL_MV=MV` (signed)            | per-board calibration vs multimeter (custom PCB only) |
+| `--debug-level N`      | per profile | `DEBUG_LEVEL=N` (0–4)                       | raise to 3 for `PWR-AUDIT:` / `motion=` / `Sync:` / `BLE:` lines |
+| `--dc-dc on\|off`      | per profile | `POWER_DC_DC_ENABLE=true\|false`            | only `on` if the L/C network is verified |
+| `--imu-irq on\|off`    | on          | `POWER_IMU_USE_INTERRUPT=true\|false`       | `off` removes the IMU IRQ from the suspect list during triage |
+| `--sleep on\|off`      | on          | `POWER_USE_SLEEP=true\|false`               | `off` swaps `sd_app_evt_wait()` for a busy-wait (bench only) |
+| `--tx-power N`         | -4 dBm      | `BLE_TX_POWER=N`                            | range tests; valid: `-40,-20,-16,-12,-8,-4,0,+4` |
+| `--wall-speedup N`     | 1           | `WALL_TIME_SPEEDUP=N`                       | bench: `3600` = each real second adds 3600 tag-seconds |
+| `--store-bucket SEC`   | 3600        | `STORE_BUCKET_SECONDS=SEC`                  | bench: `60` for minute-grain testing |
+| `--clear-storage`      | off         | `FIRMWARE_CLEAR_STORAGE_ON_BOOT=true`       | one-shot wipe of `/hours.bin` + `/last_sync.bin` (keeps calibration) |
+| `--format-fs`          | off         | `FIRMWARE_FORMAT_FS_ON_BOOT=true`           | one-shot LittleFS recovery — **requires a `storage.cpp` patch not yet landed** |
+
+Resolution order: `-D` from script > per-profile block in `config.h` >
+bottom-of-file fallback. So `--dc-dc on` overrides the custom-PCB block's
+`false`, which overrides the bottom default of `true`. One-shot flags
+(`--clear-storage`, `--format-fs`) are baked into the binary — reflash
+without them after recovery so they don't fire on every reboot.
+
+#### Recipes
+
+```bash
+# Production flash (custom PCB, silent, with battery calibration)
+scripts/compile-production-firmware.sh -p /dev/cu.usbmodem11101 -b 80
+
+# Bench session for #26 (DEBUG_LEVEL=3, capture with scripts/monitor-serial.py)
+scripts/compile-production-firmware.sh bench -p /dev/cu.usbmodem11101
+
+# Diagnostic safe-mode build (everything risky off)
+scripts/compile-production-firmware.sh bench -p /dev/cu.usbmodem11101 \
+  --dc-dc off --imu-irq off --sleep off
+
+# Compressed-time bench (~1 minute-bucket per real second)
+scripts/compile-production-firmware.sh bench -p /dev/cu.usbmodem11101 \
+  --wall-speedup 3600 --store-bucket 60
+
+# Wipe activity log without losing IMU calibration; then re-flash clean
+scripts/compile-production-firmware.sh -p /dev/cu.usbmodem11101 --clear-storage
+scripts/compile-production-firmware.sh -p /dev/cu.usbmodem11101
 ```
 
-Notes:
+#### Knob notes (when the table isn't enough)
 
-- `WALL_TIME_SPEEDUP` defaults to **1** (one stored hour per real UTC hour
-  after the first phone time sync).
+- `WALL_TIME_SPEEDUP`: scaled unix is `(elapsed_real_ms × N) / 1000` past
+  the 7-byte clock sync from the phone. See [docs/mlp-spec.md](../../docs/mlp-spec.md)
+  for the wire-format detail.
 - `DEBUG_LEVEL_NONE` also short-circuits the 2 s USB-CDC wait in
   `debug_init()`, saving boot energy and avoiding the USB clock on every reset.
-- `BLE_TX_POWER` defaults to **-4** dBm; raise only if range tests show
-  drops at the user's typical phone-to-collar distance.
-- `POWER_DC_DC_ENABLE` stays **false** on the current custom PCB until the
-  nRF52840 `DCC`/`DCCH`/`VDDH` inductor-capacitor network is verified against
-  the Nordic reference design and the populated BOM. Field bring-up showed BLE
-  advertising works with DC-DC disabled and fails when enabled.
+- `POWER_DC_DC_ENABLE=true` requires the nRF52840 `DCC`/`DCCH`/`VDDH`
+  inductor-capacitor network on the board. Field bring-up showed BLE
+  advertising works with DC-DC disabled and fails when enabled on the
+  current custom PCB; do not flip without verifying populated parts.
 - `BATTERY_ADC_CAL_MV` is a signed offset measured against a multimeter on a
   known-good board; bake it in once per hardware revision.
 
-### Testing / bench
-
-For first custom-PCB bring-up, keep the CPU awake and poll the IMU before
-turning interrupts and sleep back on:
-
-```text
--DBOARD_PROFILE=BOARD_PROFILE_CUSTOM_PCB
--DDEBUG_LEVEL=3
--DPOWER_USE_SLEEP=false
--DPOWER_IMU_USE_INTERRUPT=false
--DPOWER_DC_DC_ENABLE=false
--DWALL_TIME_SPEEDUP=3600
--DSTORE_BUCKET_SECONDS=60
-```
-
-**Compressed tag time** — set **`WALL_TIME_SPEEDUP`** (e.g. **3600** in `config.h` or `-DWALL_TIME_SPEEDUP=3600`):
-- After the 7-byte clock sync, scaled unix is `(elapsed_real_ms × WALL_TIME_SPEEDUP) / 1000` past the sync instant.
-
-For verbose serial logging, keep or raise `DEBUG_LEVEL` in `config.h`.
-
-After the board proves USB serial, I2C, and BLE sync, test the production power
-path by removing the `POWER_USE_SLEEP=false` and `POWER_IMU_USE_INTERRUPT=false`
-overrides.
+After first custom-PCB bring-up validates USB serial, I²C, and BLE sync,
+re-test the production power path by dropping `--sleep off` and
+`--imu-irq off`.
 
 ### Custom PCB staged bring-up checklist
 
