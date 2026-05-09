@@ -10,6 +10,7 @@ import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/services/auto_sync_service.dart';
 import 'package:smart_pet_tag/services/postmortem_log_service.dart';
+import 'package:smart_pet_tag/utils/battery_curve.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/widgets/app_snackbars.dart';
@@ -211,7 +212,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   }
 
   /// Derives battery percentage from the most recent activity with batteryMv.
-  /// 2000mV = 100% (nominal full). Linear scale down to 1600mV = 0%.
+  /// See [BatteryCurve] for the CR2477 mV → % mapping (piecewise per #45).
   int? _deriveBatteryPercentage(List<ActivityHour> activities) {
     for (final a in activities.reversed) {
       final pct = _percentageFromBatteryMv(a.batteryMv);
@@ -220,14 +221,8 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     return null;
   }
 
-  int? _percentageFromBatteryMv(int? batteryMv) {
-    if (batteryMv == null) return null;
-    const deadMv = 1600;
-    const fullMv = 2000;
-    return ((batteryMv - deadMv) / (fullMv - deadMv) * 100)
-        .clamp(0, 100)
-        .round();
-  }
+  int? _percentageFromBatteryMv(int? batteryMv) =>
+      BatteryCurve.percentFromMillivolts(batteryMv);
 
   int _sumMinutes(int Function(ActivityHour) selector) {
     if (_todayActivities.isEmpty) return 0;

@@ -103,13 +103,18 @@ void main() {
       );
     });
 
-    test('CUSTOM_PCB_BATTERY_SENSE_PIN matches pca10056 A2', () {
+    test('CUSTOM_PCB_BATTERY_SENSE_PIN matches schematic 2026-04-28', () {
+      // Schematic shows R15 divider midpoint → P0.24. NOTE: P0.24 is
+      // NOT a SAADC channel on nRF52840 (issue #45). This test pins the
+      // schematic's stated pin so future-us doesn't silently change it
+      // and forget; the actual fix for percentage reading is either a
+      // hardware ECO to a SAADC pin (P0.28-31) or analogReadVDDH().
       final pin = configDefines['CUSTOM_PCB_BATTERY_SENSE_PIN']!;
-      expect(pin, 28, reason: 'pca10056 A2 is Arduino pin 28');
+      expect(pin, 24, reason: 'schematic 2026-04-28 routes divider to P0.24');
       expect(
         pca10056PinMap[pin],
-        28,
-        reason: 'pca10056 A2 should map directly to GPIO P0.28',
+        24,
+        reason: 'pca10056 D24 maps directly to GPIO P0.24',
       );
     });
 
