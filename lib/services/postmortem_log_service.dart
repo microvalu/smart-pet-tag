@@ -254,9 +254,7 @@ class PostMortemLogService {
       final tSec = (e.millisAtWrite / 1000).toStringAsFixed(3);
       final wall = e.wallTime?.toIso8601String() ?? 'unsynced';
       final flagsHex = e.flags.toRadixString(16).padLeft(2, '0');
-      buf.writeln(
-        '[T+${tSec}s wall=$wall f=0x$flagsHex] ${e.message}',
-      );
+      buf.writeln('[T+${tSec}s wall=$wall f=0x$flagsHex] ${e.message}');
     }
     return buf.toString();
   }

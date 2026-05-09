@@ -491,10 +491,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                       color: AppColors.textPrimary,
                     ),
                   )
-                : const Icon(
-                    Icons.more_vert,
-                    color: AppColors.textPrimary,
-                  ),
+                : const Icon(Icons.more_vert, color: AppColors.textPrimary),
             onSelected: (action) {
               switch (action) {
                 case _PetMenuAction.fetchPostMortem:

@@ -467,9 +467,7 @@ class BleService {
   /// Reuses the data characteristic notify subscription, but does NOT
   /// emit `_pushHourRecordDebug` — those debug entries are scoped to the
   /// 15-byte HourRecord shape and post-mortem entries are 64 B.
-  Future<Uint8List> readPostMortem({
-    Duration? timeout,
-  }) async {
+  Future<Uint8List> readPostMortem({Duration? timeout}) async {
     final dataChar = _dataCharacteristic;
     final timeChar = _timeCharacteristic;
     if (dataChar == null || timeChar == null) {

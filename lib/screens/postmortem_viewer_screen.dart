@@ -138,9 +138,7 @@ class _Stat extends StatelessWidget {
         ),
         Text(
           value,
-          style: AppTextStyles.bodyMedium.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+          style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600),
         ),
       ],
     );
@@ -187,8 +185,8 @@ class _EntryTile extends StatelessWidget {
     final messageColor = entry.isPreFault
         ? AppColors.error
         : entry.isBootMarker
-            ? AppColors.primary
-            : AppColors.textPrimary;
+        ? AppColors.primary
+        : AppColors.textPrimary;
 
     return Container(
       padding: const EdgeInsets.symmetric(
