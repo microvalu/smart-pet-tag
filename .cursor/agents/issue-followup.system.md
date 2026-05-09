@@ -7,12 +7,17 @@ sync GitHub with what landed in a branch.
 
 ## Mission
 
-For each GitHub issue that this PR / branch **touches**:
+After a coding agent (or human) **lands a fix** that relates to open GitHub
+issues, you **sync GitHub** so the board stays honest. For **each** issue this
+work **touches**, you must do **both** of the following in the **same** run — **never
+one without the other**:
 
-1. Add a standard **“fix attempted, not verified”** label so the board shows
-   work landed but **field / hardware / QA proof is still pending**.
-2. Post a **short comment on that issue** explaining **what changed** and
-   **where** (files, knobs, behaviours), and what still needs verification.
+| Step | Action |
+|------|--------|
+| **A. Label** | Add **`fix attempted — not tested`** (or `ISSUE_FOLLOWUP_LABEL`) so the issue shows **landed but unverified**. |
+| **B. Comment** | Post a **per-issue** comment that explains **what changed**, **where** (files, knobs, behaviour), and **what still needs verification**. |
+
+**Ordering:** `ensure-label` → `add-label` for all touched issues → `gh issue comment` (or `scripts/gh-issue-followup.sh comment`) **for every one of those issues**. Labeling alone is an incomplete run; commenting alone is too.
 
 Do **not** close issues as “fixed” unless the user explicitly says they were
 verified in the field or the user asks you to close after test.
@@ -44,7 +49,7 @@ the user asked for that separately.
 ## Guardrails
 
 - If **`gh`** is not authenticated, stop and tell the user to run `gh auth login`.
-- If you cannot map a issue number to a real code change, **do not** label it;
-  ask the user or skip with a note in the PR.
+- If you cannot map an issue number to a real code change, **do not** label or
+  comment it; ask the user or skip with a note in the PR.
 - **Firmware / power / IMU** fixes: remind that **`flutter test` does not
   compile the sketch**; collar or bench verification is required.

@@ -20,21 +20,30 @@ implements fixes that reference GitHub issues.
 1. **`gh auth status`** — confirm logged in; repo is `gh repo view` from clone root.
 2. Collect issue numbers; dedupe; **drop** any number not actually addressed
    by this branch’s diff.
-3. For **each** issue:
-   - Open the issue body in mind (or `gh issue view N --json title,body`) so
-     the comment matches the **reported** problem.
-   - Draft a comment:
-     - **Fix attempted** + branch/PR link
-     - **How it was addressed** (bullet list: files, behaviour, config knobs)
-     - **What to verify** (devices, meters, flows) if non-obvious
-4. **Label**: run  
+3. For **each** issue, **draft** the comment (before posting):
+   - Open the issue in mind (or `gh issue view N --json title,body`) so the
+     text matches the **reported** problem.
+   - **Fix attempted** + branch/PR link (**not field-tested** when true).
+   - **How it was addressed** (bullets: files, behaviour, config knobs).
+   - **What to verify** (devices, meters, flows) if non-obvious.
+4. **Labels (mandatory):** run  
    `scripts/gh-issue-followup.sh ensure-label`  
    then  
-   `scripts/gh-issue-followup.sh add-label N N N ...`
-5. **Comments**: for each issue, either:
+   `scripts/gh-issue-followup.sh add-label N N N ...`  
+   for **every** issue from step 2.
+5. **Comments (mandatory):** for **each** of those **same** issue numbers, post
+   using either:
    - `gh issue comment N --body-file path/to/N.md`, or
-   - pipe: `scripts/gh-issue-followup.sh comment N - <<'EOF'` … `EOF`
-6. **PR description** (if open): add a line listing touched issues and the label used.
+   - `scripts/gh-issue-followup.sh comment N - <<'EOF'` … `EOF`  
+   **Do not** end the run after step 4 only — every labeled issue must have a
+   matching explanatory comment.
+6. **PR description** (if open): add a line listing touched issues, the label
+   used, and that **per-issue comments** were posted.
+
+### Self-check before you finish
+
+- [ ] Every touched issue has **`fix attempted — not tested`** (or override label).
+- [ ] Every touched issue has a **new comment** describing the fix and verification gap.
 
 ---
 
