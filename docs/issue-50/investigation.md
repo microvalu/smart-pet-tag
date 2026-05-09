@@ -1,0 +1,154 @@
+# Issue #50 — Pre-sync hour records bucketed at 1970-01-01 00:00
+
+> Field-reported by the user 2026-05-09 ~22:54 ICT: the activity chart was
+> showing bars at 12 AM when local time was 10 PM. Investigation traces
+> the symptom to firmware bucketing activity from Unix epoch zero before
+> the phone has set wall time at least once. This doc records the
+> evidence so the next person doesn't re-derive it from scratch.
+
+## TL;DR
+
+The 15-byte `HourRecord` carries `year/month/day/hour` bytes that the
+firmware writes literally from its internal RTC. Before the first
+time-sync packet arrives from the phone, the firmware's RTC is `0` (Unix
+epoch), so records get stamped `1970-01-01 hour=N` where `N` is the
+elapsed-since-boot hour. The phone's parser is correct; it renders the
+record exactly as written. The bug is the firmware logging records
+before it knows wall time.
+
+The fix is one new boolean and three branches: don't run
+`rtc_check_and_write_hours()` (or `storage_append_hour()`) until
+`s_time_synced == true`. Pre-sync activity is dropped, not buffered —
+RAM is volatile across the brown-out paths the bug already triggers on.
+
+## Symptom
+
+- Phone chart shows activity bars at hour `0` (12 AM in the legend).
+- Real local time at the moment of observation: ~22:00 ICT.
+- Records do **not** show a 7-hour skew (would have been the UTC bug
+  — see suspect 2 below; ruled out).
+- Skew is exactly the elapsed-since-boot hour, not a fixed offset.
+
+## Smoking gun
+
+[hardware/firmware/rtc.cpp:11-12](../../hardware/firmware/rtc.cpp#L11-L12):
+
+```cpp
+/* Monotonic unix: s_sync_unix_sec + (elapsed_ms × WALL_TIME_SPEEDUP) / 1000 */
+static uint32_t s_sync_unix_sec = 0;
+```
+
+Default value is `0` — Unix epoch (1970-01-01 00:00 UTC). The wall-clock
+helper at [rtc.cpp:74-76](../../hardware/firmware/rtc.cpp#L74-L76)
+returns `s_sync_unix_sec + elapsed_ms / 1000UL`, so before any time-sync
+arrives the "wall time" is just the millis-since-boot stamp on top of
+epoch zero. Activity bucketing
+([rtc_check_and_write_hours()](../../hardware/firmware/rtc.cpp), called
+from `firmware.ino`'s main loop) writes 15-byte records whose `year`,
+`month`, `day`, `hour` bytes derive from this fake wall time.
+
+`s_sync_unix_sec` is **only** assigned in two places:
+
+1. [rtc.cpp:92](../../hardware/firmware/rtc.cpp#L92) — `rtc_set_time()`,
+   called from `on_time_write` ([ble_handler.cpp:103](../../hardware/firmware/ble_handler.cpp#L103))
+   when the phone writes a 7-byte time-sync packet, **and** from
+   [firmware.ino:62-64](../../hardware/firmware/firmware.ino#L62-L64) at
+   boot when `storage_load_last_sync()` succeeds.
+2. [rtc.cpp:304](../../hardware/firmware/rtc.cpp#L304) — reset to 0 (e.g.
+   on a state-machine resync).
+
+So the unsynced window opens whenever:
+
+- **First-ever boot** — no `/last_sync.bin` to restore from.
+- **`--format-fs` or `--clear-storage` flash** — wipes
+  `/last_sync.bin`. (We used both today during PR #44 / #47 testing.)
+- **Brown-out before first save** — the firmware saves last-sync to
+  flash on every successful sync ACK, so this is rare but possible.
+
+## Ranked suspect table (post-investigation)
+
+| # | Suspect | Confidence | Status |
+|---|---------|------------|--------|
+| 1 | Firmware logs `HourRecord` with epoch-derived stamps before first time-sync | **High** | Confirmed — see smoking gun above. |
+| 2 | App parses records as UTC instead of local | Low | Ruled out. [`hour_record_parser.dart`](../../lib/services/hour_record_parser.dart) uses local-time `DateTime` constructor. Would manifest as 7-hour skew (UTC+7), not 2 hours. |
+| 3 | `WALL_TIME_SPEEDUP > 1` leaked from bench profile | Low | Ruled out. [config.h:231-233](../../hardware/firmware/config.h#L231-L233) defaults to `1`; production profile does not override. |
+| 4 | Phone sends UTC instead of local | Low | Ruled out. [`BleService.syncTimeToTag()`](../../lib/services/ble_service.dart) uses `DateTime.now()` (local). |
+| 5 | PR #43 "show only selected day" filter shifts hour buckets | Low | Ruled out. PR #43 only filters by date; doesn't transform hour values. |
+| 6 | `pet_detail_screen.dart` does timezone math | Low | Ruled out. All `DateTime` constructions in the screen are local. |
+
+The 2-hour observed skew at the user's report wasn't 7 hours, so suspect
+1 is the only consistent fit: the tag had been running for ~2 hours
+since boot when the user observed the chart, and pre-sync records were
+sitting at hour `0`, `1` (still rendered as the `1970-01-01` row,
+displayed at the leftmost bucket which is "12 AM" in the legend).
+
+## Why the bug went unnoticed before today
+
+- `firmware.ino:62-69` restores RTC from `/last_sync.bin` at boot, which
+  is on every normal reboot path.
+- The `--format-fs` / `--clear-storage` script flag has only been
+  routinely used during the PR #44 / #47 / #48 development cycle today —
+  before that, fresh-flash + cleared-storage was rare.
+- Records dated `1970-01-01` would normally be filtered out of the
+  per-day chart added in PR #43, masking the visible symptom.
+- The user happened to view a surface (or had storage in a state) where
+  the 1970 records broke through to a visible bucket.
+
+## Fix outline
+
+Single firmware change in [rtc.cpp](../../hardware/firmware/rtc.cpp):
+
+```cpp
+static bool s_time_synced = false;
+
+void rtc_set_time(uint16_t y, uint8_t mo, uint8_t d,
+                  uint8_t h, uint8_t mi, uint8_t s) {
+    /* … existing body … */
+    s_sync_unix_sec = rtc_to_unix_seconds(&rtc);
+    s_time_synced = true;          // ← new
+}
+
+bool rtc_time_is_synced(void) {
+    return s_time_synced;
+}
+```
+
+Then gate the bucket-writing call in `rtc_check_and_write_hours()`:
+
+```cpp
+void rtc_check_and_write_hours(void) {
+    if (!s_time_synced) return;     // ← new guard
+    /* … existing body … */
+}
+```
+
+`storage_load_last_sync()` already calls `rtc_set_time()` at boot
+([firmware.ino:63](../../hardware/firmware/firmware.ino#L63)), so the
+flag is set on the post-reboot path automatically. The unsynced window
+only stays open for first-ever-boot and post-clear-storage paths, until
+the phone connects and writes the 7-byte time packet.
+
+**Pre-sync activity is dropped.** Buffering pre-sync records in RAM was
+considered and rejected: the brown-out paths that this bug already
+triggers on are exactly the paths where RAM-buffered records would also
+be lost, so RAM-buffering doesn't add reliability — it just adds
+complexity and a different failure mode.
+
+## Tests / verification
+
+1. **Firmware-config test** — assert `rtc_time_is_synced()` exists and
+   is `false` at module init. Add to
+   [test/firmware/firmware_config_test.dart](../../test/firmware/firmware_config_test.dart)
+   if a runtime assertion already exists nearby; otherwise this fix is
+   firmware-only and `flutter test` won't exercise it.
+2. **Bench repro** —
+   `scripts/compile-production-firmware.sh prod -p PORT --format-fs`,
+   wait 30 min without opening the app, then sync. Expect zero records
+   labeled 1970 (vs the pre-fix behavior of N records, where N =
+   elapsed hours since boot).
+3. **Regression check** — confirm normal flow still works: flash without
+   `--format-fs`, sync, leave for 2 h, sync again; expect the
+   `last_sync.bin`-restored RTC path to keep working unchanged.
+
+`flutter test` does **not** compile the firmware; collar / bench
+verification is required before declaring this fixed.
