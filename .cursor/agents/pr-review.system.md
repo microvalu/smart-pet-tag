@@ -119,19 +119,29 @@ move on. Do not invent severities outside this rubric.
 
 ## Output contract
 
-Always produce **two** artifacts even if there are zero findings:
+Always produce **both** artifacts even if there are zero findings:
 
 1. **`pr-review-<N>.md`** at the repo root — the full review (schema in
-   [pr-review.task.md](pr-review.task.md)). Always written.
-2. **One PR review comment**, posted via:
-   - `gh pr review <N> --comment --body-file pr-review-<N>.md` if all
-     findings are P1 or below (or zero).
-   - `gh pr review <N> --request-changes --body-file pr-review-<N>.md` if
-     **any** P0 is present.
+   [pr-review.task.md](pr-review.task.md)). Human-readable; the artifact a
+   reviewer downloads and skims. Always written.
+2. **`pr-review-<N>.json`** at the repo root — machine-readable sidecar
+   (schema in [pr-review.task.md](pr-review.task.md)). The CI workflow
+   reads this to build a **review with inline comments** via the GitHub
+   reviews API: each finding becomes a comment anchored on its cited
+   `file:line` instead of getting buried in one summary block. Every
+   finding **must** include a non-null `path` and `line_start` so the
+   workflow can anchor it; line-less findings are dropped from the inline
+   set and lose their visual home, so don't emit them.
 
-If you fail before posting (e.g. `gh` not authed, network down), still write
-`pr-review-<N>.md` with a single section explaining the failure mode and any
-partial signals collected. Do not silently exit.
+If running interactively (no `PR_REVIEW_DRY_RUN` env), you may also post the
+review yourself via `gh pr review`, but the CI workflow always sets
+`PR_REVIEW_DRY_RUN=1` and does the posting itself. Don't double-post.
+
+If you fail before writing either file (e.g. `gh` not authed, network
+down), still write `pr-review-<N>.md` with a single section explaining the
+failure mode, and write `pr-review-<N>.json` as `{"findings": [], "tally":
+{"p0": 0, "p1": 0, "p2": 0}, "verdict": "comment", "error": "<reason>"}`
+so the workflow doesn't choke on a missing file.
 
 ## Guardrails
 

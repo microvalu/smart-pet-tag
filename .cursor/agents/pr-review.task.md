@@ -55,18 +55,30 @@ want a focused review of a single open PR.
    For each check, either record a finding or write a one-line "skipped:
    diff doesn't touch X" so the author can see it was considered.
 5. **Decide severity** per finding (P0 / P1 / P2). Tally:
-   - Any P0 → review verb is `--request-changes`.
-   - Otherwise → review verb is `--comment`.
-6. **Write `pr-review-<N>.md`** at the repo root using the schema below.
-7. **Post one review** with `gh pr review <N> <verb> --body-file
-   pr-review-<N>.md`. Confirm with `gh pr view <N> --json reviews | tail`.
+   - Any P0 → verdict `request-changes`.
+   - Otherwise → verdict `comment`.
+6. **Write both artifacts** at the repo root:
+   - `pr-review-<N>.md` — human-readable review (schema below).
+   - `pr-review-<N>.json` — machine-readable sidecar (schema below). The
+     CI workflow uses this to post **inline review comments** anchored at
+     each finding's `file:line`, so every finding **must** carry a
+     non-null `path` and `line_start`.
+7. **Posting**:
+   - Under CI: `PR_REVIEW_DRY_RUN=1` is always set; the workflow does the
+     posting from the JSON sidecar. **You do not call `gh pr review`.**
+   - Interactive only: post with `gh pr review <N> <verb> --body-file
+     pr-review-<N>.md`. Confirm with `gh pr view <N> --json reviews | tail`.
 
 ### Self-check before you finish
 
 - [ ] Six checks each have a finding **or** a skip-reason — no silent skips.
-- [ ] No finding without a `file:line-line` citation.
+- [ ] Every finding has `path`, `line_start`, and (where applicable)
+      `line_end` in the JSON. The workflow drops findings without a line
+      from the inline set; that's a regression in review value, so don't
+      emit them.
+- [ ] Markdown's `Findings: P0=N P1=N P2=N` line and JSON's `tally` agree.
 - [ ] No suggested fix > 30 lines.
-- [ ] Posted exactly **one** review (no duplicates).
+- [ ] Posted at most **one** review (skip the call entirely under CI).
 - [ ] If the PR touches firmware, the review notes that bench / collar
       verification is still required.
 
@@ -106,6 +118,64 @@ want a focused review of a single open PR.
 - (optional) "Linked issues #X #Y — leave to the issue-followup agent after
   merge; do not pre-emptively label."
 ````
+
+---
+
+## Output schema — `pr-review-<N>.json`
+
+```json
+{
+  "pr": 49,
+  "verdict": "comment",
+  "tally": {"p0": 0, "p1": 1, "p2": 0},
+  "ci_status": "pass",
+  "findings": [
+    {
+      "severity": "P1",
+      "check": "Pin map vs schematic",
+      "title": "MPU shorthand drifts from firmware_config_test.dart",
+      "path": ".cursor/agents/pr-review.checklist.md",
+      "line_start": 144,
+      "line_end": 146,
+      "body_md": "**What**: …\n\n**Why it's wrong**: …\n\n**Failure path**: …\n\n**Suggested fix**: …"
+    }
+  ],
+  "skipped": [
+    {"check": 1, "name": "Cross-stack contract", "reason": "diff touches no contract files"}
+  ],
+  "notes": [
+    "Firmware not touched — no bench verification needed."
+  ]
+}
+```
+
+Rules for the JSON:
+
+- `pr` — PR number, integer.
+- `verdict` — `"comment"` if `tally.p0 == 0`, else `"request-changes"`.
+- `tally.p0` / `p1` / `p2` — finding counts, must match the markdown header.
+- `ci_status` — `"pass"`, `"fail"`, or `"unknown"`.
+- `findings[]` — one entry per finding, sorted P0 → P2:
+  - `severity` — `"P0"`, `"P1"`, or `"P2"`.
+  - `check` — short check name (e.g. `"Cross-stack contract"`).
+  - `title` — one-line title without severity prefix (the workflow adds it).
+  - `path` — repo-relative path. **Must** be a file in the PR's diff,
+    otherwise the GitHub API rejects the inline anchor.
+  - `line_start` — required, the first line of the cited range.
+  - `line_end` — optional; if present and `> line_start`, the inline
+    comment is multi-line; if absent or equal to `line_start`, single-line.
+  - `body_md` — markdown body for the inline comment. Should include the
+    What / Why / Failure path / Suggested fix sub-headers from the markdown
+    schema, minus the redundant `**File**:` line (the inline anchor is the
+    file pointer).
+- `skipped[]` — one entry per skipped check; `check` is the integer ID
+  (1–6), `name` is the human-readable name, `reason` is the one-line skip
+  reason.
+- `notes[]` — author-facing notes (e.g. firmware verification reminder).
+  Strings, not objects.
+
+If there are zero findings, emit `findings: []` (a valid empty array). The
+workflow handles it correctly.
 
 ---
 

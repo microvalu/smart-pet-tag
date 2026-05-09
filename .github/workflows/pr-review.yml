@@ -177,45 +177,149 @@ jobs:
               exit 1
             }
 
-      - name: Locate review file and parse verdict
+      - name: Locate review files and parse verdict
         id: file
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.PR }}
         run: |
           set -euo pipefail
-          F="pr-review-${{ steps.pr.outputs.PR }}.md"
-          if [[ ! -f "$F" ]]; then
-            echo "::warning::Agent did not produce $F"
+          MD="pr-review-${PR_NUMBER}.md"
+          JSON="pr-review-${PR_NUMBER}.json"
+
+          if [[ ! -f "$MD" ]]; then
+            echo "::warning::Agent did not produce $MD"
             echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "verb=none" >> "$GITHUB_OUTPUT"
-            echo "p0=0" >> "$GITHUB_OUTPUT"
+            echo "verb=none"     >> "$GITHUB_OUTPUT"
+            echo "event=none"    >> "$GITHUB_OUTPUT"
+            echo "p0=0"          >> "$GITHUB_OUTPUT"
+            echo "has_json=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "found=true" >> "$GITHUB_OUTPUT"
-          echo "path=$F" >> "$GITHUB_OUTPUT"
+          echo "md_path=$MD"   >> "$GITHUB_OUTPUT"
+          echo "json_path=$JSON" >> "$GITHUB_OUTPUT"
 
-          # Parse the canonical "Findings: P0=N P1=N P2=N" line. Defaults to
-          # 0 if the line is missing or malformed.
-          P0=$(grep -oE 'P0=[0-9]+' "$F" | head -n1 | cut -d= -f2 || true)
-          P0="${P0:-0}"
+          # Prefer JSON sidecar for verdict (structured, reliable). Fall back
+          # to grepping the markdown header line. The two should agree.
+          P0=0
+          HAS_JSON=false
+          if [[ -f "$JSON" ]] && jq -e '.tally.p0' "$JSON" >/dev/null 2>&1; then
+            P0=$(jq -r '.tally.p0 // 0' "$JSON")
+            HAS_JSON=true
+          else
+            P0=$(grep -oE 'P0=[0-9]+' "$MD" | head -n1 | cut -d= -f2 || true)
+            P0="${P0:-0}"
+          fi
+
           if [[ "$P0" -gt 0 ]]; then
             VERB="--request-changes"
+            EVENT="REQUEST_CHANGES"
           else
             VERB="--comment"
+            EVENT="COMMENT"
           fi
-          echo "p0=$P0" >> "$GITHUB_OUTPUT"
-          echo "verb=$VERB" >> "$GITHUB_OUTPUT"
-          wc -l "$F" || true
-          echo "Parsed: P0=$P0 verb=$VERB"
+          echo "p0=$P0"             >> "$GITHUB_OUTPUT"
+          echo "verb=$VERB"         >> "$GITHUB_OUTPUT"
+          echo "event=$EVENT"       >> "$GITHUB_OUTPUT"
+          echo "has_json=$HAS_JSON" >> "$GITHUB_OUTPUT"
+          wc -l "$MD" || true
+          [[ "$HAS_JSON" == "true" ]] && wc -l "$JSON" || true
+          echo "Parsed: P0=$P0 verb=$VERB event=$EVENT json=$HAS_JSON"
 
       - name: Post review (live mode only)
         if: env.PR_REVIEW_MODE == 'live' && steps.file.outputs.found == 'true'
         env:
           PR_NUMBER: ${{ steps.pr.outputs.PR }}
           VERB: ${{ steps.file.outputs.verb }}
-          BODY: ${{ steps.file.outputs.path }}
+          EVENT: ${{ steps.file.outputs.event }}
+          MD_PATH: ${{ steps.file.outputs.md_path }}
+          JSON_PATH: ${{ steps.file.outputs.json_path }}
+          HAS_JSON: ${{ steps.file.outputs.has_json }}
         run: |
           set -euo pipefail
-          echo "Posting review on PR #$PR_NUMBER with $VERB..."
-          gh pr review "$PR_NUMBER" "$VERB" --body-file "$BODY"
+
+          # Strategy:
+          #   1. If JSON sidecar present, build a review with INLINE COMMENTS
+          #      via the reviews API: each finding becomes a comment anchored
+          #      at its file:line. Filter findings to paths that exist in the
+          #      PR's diff (the API rejects anchors on non-diff files).
+          #   2. If no findings can be anchored, post a body-only review with
+          #      the full markdown.
+          #   3. If the inline API call fails for any reason (line not in
+          #      diff, schema reject, etc.), fall back to body-only too.
+
+          post_body_only () {
+            echo "Posting body-only review on PR #$PR_NUMBER with $VERB"
+            gh pr review "$PR_NUMBER" "$VERB" --body-file "$MD_PATH"
+          }
+
+          if [[ "$HAS_JSON" != "true" ]]; then
+            echo "No JSON sidecar — body-only review"
+            post_body_only
+            exit 0
+          fi
+
+          # Get the list of paths in this PR's diff. Inline anchors must
+          # reference one of these.
+          PR_FILES_JSON=$(gh pr view "$PR_NUMBER" --json files --jq '[.files[].path]')
+          echo "PR files: $(jq 'length' <<<"$PR_FILES_JSON")"
+
+          # Build the comments[] array from findings[]. Each comment carries
+          # path + line(s) + body. Multi-line ranges use start_line + line.
+          COMMENTS=$(jq --argjson files "$PR_FILES_JSON" '
+            (.findings // [])
+            | map(select(.path != null and .line_start != null))
+            | map(select(.path as $p | $files | index($p)))
+            | map(
+                {
+                  path: .path,
+                  body: ("**[\(.severity)]** \(.check // "review"): \(.title // "")\n\n\(.body_md // "")"),
+                } +
+                (if (.line_end // null) != null
+                      and (.line_end | type == "number")
+                      and (.line_end > .line_start)
+                  then {start_line: .line_start, start_side: "RIGHT", line: .line_end, side: "RIGHT"}
+                  else {line: .line_start, side: "RIGHT"}
+                end)
+              )
+          ' "$JSON_PATH")
+          COMMENT_COUNT=$(jq 'length' <<<"$COMMENTS")
+          echo "Inline comments to post: $COMMENT_COUNT"
+
+          if [[ "$COMMENT_COUNT" -eq 0 ]]; then
+            echo "No anchorable findings — body-only review"
+            post_body_only
+            exit 0
+          fi
+
+          # Strip the "## Findings ... " section from the markdown body — its
+          # contents are now inline. Keep header / Skipped / Notes / etc.
+          BODY_TEXT=$(awk '
+            BEGIN { skip = 0 }
+            /^## Findings([ \t]|$)/ { skip = 1; next }
+            /^## / && skip { skip = 0 }
+            !skip { print }
+          ' "$MD_PATH")
+          if ! grep -q "[A-Za-z]" <<<"$BODY_TEXT"; then
+            BODY_TEXT="(see inline comments)"
+          fi
+
+          PAYLOAD=$(jq -n \
+            --arg body "$BODY_TEXT" \
+            --arg event "$EVENT" \
+            --argjson comments "$COMMENTS" \
+            '{body: $body, event: $event, comments: $comments}')
+
+          echo "Posting inline review on PR #$PR_NUMBER (event=$EVENT, comments=$COMMENT_COUNT)..."
+          if printf '%s' "$PAYLOAD" | gh api -X POST \
+              -H "Accept: application/vnd.github+json" \
+              "/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
+              --input - >/dev/null; then
+            echo "Inline review posted."
+          else
+            echo "::warning::Inline review post failed; falling back to body-only"
+            post_body_only
+          fi
 
       - name: Upload review artifact
         if: always() && steps.file.outputs.found == 'true'
