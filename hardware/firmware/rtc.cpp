@@ -11,6 +11,35 @@
 /* Monotonic unix: s_sync_unix_sec + (elapsed_ms × WALL_TIME_SPEEDUP) / 1000 */
 static uint32_t s_sync_unix_sec = 0;
 
+/* Set true atomically with s_sync_unix_sec inside rtc_record_sync_point()
+ * (NOT rtc_set_time() — that path leaves s_sync_unix_sec stale, which
+ * would make the bucket-writer guard pass while reading wrong wall time);
+ * cleared by rtc_reset_for_factory_reset(). Hour-bucket writing
+ * (rtc_check_and_write_hours) is gated on this so pre-sync activity goes
+ * to the back-fill ring instead of being stamped 1970-01-01. The
+ * rtc.year < 2020 check below is the legacy implicit guard for the same
+ * condition; this flag makes the intent explicit. See issue #50. */
+static bool s_time_synced = false;
+
+/* Pre-sync hour-snapshot ring. While the tag is running unsynced (no phone
+ * has set wall time yet), we capture a HourRecord at every elapsed hour
+ * boundary into this buffer with placeholder year/month/day/hour fields.
+ * On the first time-sync we fix up the timestamps from the freshly known
+ * sync unix time and persist to /hours.bin. Cap at PRE_SYNC_BUFFER_HOURS
+ * so a worst-case unsynced wear of >24 h doesn't blow RAM; newer entries
+ * past the cap are dropped (older are kept since they're already
+ * timestamped relative to `now`). See issue #50. */
+#define PRE_SYNC_BUFFER_HOURS 24
+static HourRecord s_pre_sync_buf[PRE_SYNC_BUFFER_HOURS];
+static uint8_t s_pre_sync_count = 0;
+/* millis() at the most recent buffered hour boundary (or at first tick if
+ * no hours have crossed yet). 0 = uninitialized. */
+static uint32_t s_pre_sync_last_ms = 0;
+
+/* Forward declaration: rtc_record_sync_point() (defined early) calls
+ * backfill_pre_sync_records (defined later) on the unsynced→synced edge. */
+static void backfill_pre_sync_records(void);
+
 /* ── Max hours to backfill per wake (avoid long blocks) ────────────── */
 #define BACKFILL_MAX_HOURS 24
 
@@ -88,8 +117,16 @@ uint32_t rtc_wall_unix_seconds(void) {
 
 void rtc_record_sync_point(void) {
     if (rtc.year < 2020) return;
+    bool was_unsynced = !s_time_synced;
     millisAtSync = millis();
     s_sync_unix_sec = rtc_to_unix_seconds(&rtc);
+    s_time_synced = true;
+    /* Back-fill any pre-sync hour snapshots — must run AFTER s_sync_unix_sec
+     * is populated. No-op when the buffer is empty (typical post-reboot
+     * /last_sync.bin restore path). */
+    if (was_unsynced) {
+        backfill_pre_sync_records();
+    }
 }
 
 static void advance_clock_hour(void) {
@@ -176,8 +213,16 @@ void rtc_set_time(uint16_t year, uint8_t month, uint8_t day,
     rtc.hour   = hour;
     rtc.minute = minute;
     rtc.second = second;
+    /* Note: s_time_synced is flipped in rtc_record_sync_point(), not here,
+     * because the bucket-writer guard reads s_sync_unix_sec which is only
+     * populated by rtc_record_sync_point. Flipping the flag here would
+     * open a window of inconsistent state. */
     DBG_INFO("RTC: synced %02d/%02d/%04d %02d:%02d:%02d\n",
              day, month, year, hour, minute, second);
+}
+
+bool rtc_is_time_synced(void) {
+    return s_time_synced;
 }
 
 void rtc_trigger_hour(void) {
@@ -260,8 +305,99 @@ static bool flush_completed_hour_slots(uint32_t from, uint32_t to,
     return true;
 }
 
+/* ── Pre-sync hour-snapshot ring (issue #50, layer 3) ─────────────── */
+
+static uint32_t pre_sync_hour_interval_ms(void) {
+    /* Real-time ms between pre-sync hour boundaries. Mirrors the wall-time
+     * STORE_BUCKET_SECONDS but compressed by WALL_TIME_SPEEDUP for bench. */
+    return (uint32_t)STORE_BUCKET_SECONDS * 1000UL / (uint32_t)WALL_TIME_SPEEDUP;
+}
+
+static void pre_sync_tick(void) {
+    /* Called every loop iteration while !s_time_synced. Snapshots the
+     * accumulated activity into the ring at every elapsed-hour boundary
+     * with placeholder ymdh; rtc_set_time() fixes them up post-sync. */
+    uint32_t now = millis();
+    if (s_pre_sync_last_ms == 0u) {
+        s_pre_sync_last_ms = now;
+        return;
+    }
+    uint32_t interval = pre_sync_hour_interval_ms();
+    if (interval == 0u) interval = 1u;
+    while (now - s_pre_sync_last_ms >= interval) {
+        if (s_pre_sync_count < PRE_SYNC_BUFFER_HOURS) {
+            HourRecord *rec = &s_pre_sync_buf[s_pre_sync_count++];
+            pack_hour_record_for_hour(rec, 0, 0, 0, 0, true);
+        }
+        clear_counters();
+        s_pre_sync_last_ms += interval;
+    }
+}
+
+static void backfill_pre_sync_records(void) {
+    /* Called by rtc_record_sync_point() on the unsynced→synced transition
+     * (after s_sync_unix_sec is populated). Walks the ring; each entry
+     * gets stamped at a wall-clock hour bucket relative to the sync
+     * hour. We don't try to be ms-accurate about when the real-time
+     * captures actually happened — count + sync time is sufficient. The
+     * chart groups by hour anyway, so a bucket-aligned label is what the
+     * UI wants. The first post-sync flush writes the bucket containing
+     * the sync time itself, so we walk back from there. */
+    if (s_pre_sync_count == 0u) return;
+    if (!s_time_synced) return;
+    if (s_sync_unix_sec == 0u) return;
+
+    /* Bucket containing the sync moment, e.g. sync at 22:30 → 22:00 bucket. */
+    uint32_t sync_bucket_start =
+        s_sync_unix_sec - (s_sync_unix_sec % (uint32_t)STORE_BUCKET_SECONDS);
+
+    for (uint8_t i = 0; i < s_pre_sync_count; i++) {
+        uint32_t hours_before_sync = (uint32_t)(s_pre_sync_count - i);
+        uint32_t offset_sec = hours_before_sync * (uint32_t)STORE_BUCKET_SECONDS;
+        if (offset_sec >= sync_bucket_start) continue;     /* defensive */
+        uint32_t hour_unix = sync_bucket_start - offset_sec;
+
+        RtcTime ht;
+        unix_seconds_to_rtc(hour_unix, &ht);
+        if (ht.year < 2020) {
+            DBG_WARN("RTC: backfill skipped i=%u (derived year %u < 2020)\n",
+                     i, ht.year);
+            continue;
+        }
+
+        s_pre_sync_buf[i].year  = ht.year;
+        s_pre_sync_buf[i].month = ht.month;
+        s_pre_sync_buf[i].day   = ht.day;
+        s_pre_sync_buf[i].hour  = ht.hour;
+
+        if (!storage_append_hour(&s_pre_sync_buf[i])) {
+            DBG_WARN("RTC: backfill flash full at i=%u; %u entr%s lost\n",
+                     i, (s_pre_sync_count - i),
+                     (s_pre_sync_count - i) == 1 ? "y" : "ies");
+            break;
+        }
+        DBG_INFO("RTC: backfill [%u] %04d-%02d-%02d %02d:00 A=%us R=%us idx=%u\n",
+                 i, s_pre_sync_buf[i].year, s_pre_sync_buf[i].month,
+                 s_pre_sync_buf[i].day, s_pre_sync_buf[i].hour,
+                 s_pre_sync_buf[i].active_sec, s_pre_sync_buf[i].rest_sec,
+                 s_pre_sync_buf[i].activity_index);
+    }
+    s_pre_sync_count = 0u;
+    /* s_pre_sync_last_ms intentionally not touched — pre_sync_tick
+     * early-returns once s_time_synced=true, so the value is moot. */
+}
+
 void rtc_check_and_write_hours(void) {
     if (syncState != SYNC_IDLE) return;
+
+    /* Pre-sync: capture hour-boundary snapshots into the RAM ring instead
+     * of writing 1970-stamped records. rtc_record_sync_point() will call
+     * backfill_pre_sync_records() once wall time is known to fix up the
+     * placeholder year/month/day/hour and persist them (issue #50, layer 3). */
+    if (!s_time_synced) {
+        pre_sync_tick();
+        return;
+    }
 
     uint32_t current_unix = rtc_wall_unix_now();
     if (current_unix == 0u) {
@@ -302,6 +438,9 @@ void rtc_reset_for_factory_reset(void) {
     rtc.second = 0;
     millisAtSync = millis();
     s_sync_unix_sec = 0;
+    s_time_synced = false;
+    s_pre_sync_count = 0u;
+    s_pre_sync_last_ms = 0u;
     lastRecordedHourIndex = 0;
     DBG_INFO("RTC: reset after factory reset (wall clock invalid until next phone sync)\n");
 }
