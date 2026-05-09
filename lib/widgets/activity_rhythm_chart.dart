@@ -20,7 +20,9 @@ Map<ActivityFilter, ActivityMeta> getActivityMeta(String? petType) {
     ),
     ActivityFilter.rest: (
       label: 'Rest',
-      icon: Icons.nightlight_round,
+      // Zz "snooze" glyph — distinguishable from the day/night view
+      // toggle's crescent-moon icon (`nightlight_outlined`).
+      icon: Icons.snooze,
       color: AppColors.activityRest,
     ),
     ActivityFilter.score: (

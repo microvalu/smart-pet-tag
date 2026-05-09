@@ -264,7 +264,7 @@ class ActivitySummaryCard extends StatelessWidget {
                 'Rest',
                 rest,
                 AppColors.activityRest,
-                Icons.nightlight_round,
+                Icons.snooze,
               ),
               _buildStatItem(
                 'Active',
