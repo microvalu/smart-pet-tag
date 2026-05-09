@@ -1,0 +1,210 @@
+name: PR Review
+
+# On-demand Cursor PR-review agent. Walks a single open PR against this
+# repo's six known failure modes (cross-stack contract, LittleFS budget,
+# pin map vs schematic, mounted-after-async, test coverage, format/analyze
+# drift) and either uploads the review as an artifact (shadow phase) or
+# posts it to the PR (live phase).
+#
+# Phased rollout (override via workflow_dispatch input or repo variable):
+#   shadow → write pr-review-<N>.md, upload as artifact, do NOT post (default)
+#   live   → post the review with `gh pr review`; --request-changes on any P0
+#
+# Set the repo variable PR_REVIEW_MODE to flip phases without code edits.
+# Required repo secret: CURSOR_API_KEY.
+# Optional repo variable: CURSOR_AGENT_MODEL (defaults to a sensible pick).
+#
+# Triggers:
+#   - pull_request (opened, reopened, ready_for_review) — auto, skips drafts
+#   - issue_comment with body starting with "/review" — slash command on a PR
+#   - workflow_dispatch — manual, takes a PR number
+#
+# Note on forks: this workflow uses `pull_request`, not `pull_request_target`,
+# so PRs from forks get a read-only GITHUB_TOKEN. The agent will write the
+# review file but `gh pr review` will fail; that's the safe default for
+# untrusted code paths. Same-repo PRs (the common case here) get full write.
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to review."
+        type: number
+        required: true
+      mode:
+        description: "Review mode (overrides repo var PR_REVIEW_MODE)."
+        type: choice
+        required: false
+        default: ""
+        options:
+          - ""
+          - shadow
+          - live
+
+concurrency:
+  # One run per PR; queued runs cancel the previous to avoid duplicate reviews
+  # when the author pushes a flurry of commits.
+  group: pr-review-${{ github.event.pull_request.number || github.event.inputs.pr_number || github.event.issue.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    name: Cursor PR review
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    # Gate the job:
+    # - pull_request: skip drafts (only run on ready-for-review).
+    # - issue_comment: only on PRs (not regular issues), only when body
+    #   starts with "/review".
+    # - workflow_dispatch: always.
+    if: |
+      (github.event_name == 'pull_request' && github.event.pull_request.draft != true) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request != null && startsWith(github.event.comment.body, '/review')) ||
+      github.event_name == 'workflow_dispatch'
+
+    env:
+      FLUTTER_VERSION: "3.41.0"
+      PR_REVIEW_MODE: ${{ github.event.inputs.mode != '' && github.event.inputs.mode || vars.PR_REVIEW_MODE || 'shadow' }}
+      CURSOR_AGENT_MODEL: ${{ vars.CURSOR_AGENT_MODEL || 'auto' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Resolve PR number
+        id: pr
+        run: |
+          set -euo pipefail
+          case "${{ github.event_name }}" in
+            pull_request)     PR="${{ github.event.pull_request.number }}" ;;
+            issue_comment)    PR="${{ github.event.issue.number }}" ;;
+            workflow_dispatch) PR="${{ github.event.inputs.pr_number }}" ;;
+            *) echo "::error::unsupported event"; exit 1 ;;
+          esac
+          if [[ -z "$PR" || "$PR" == "null" ]]; then
+            echo "::error::could not resolve PR number"
+            exit 1
+          fi
+          echo "PR=$PR" >> "$GITHUB_OUTPUT"
+          echo "Resolved PR=$PR (event=${{ github.event_name }}, mode=$PR_REVIEW_MODE)"
+
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          # Fetch the PR head ref so the agent reviews the actual proposed
+          # code, not main. The agent also calls `gh pr diff` which works
+          # regardless of which ref is checked out.
+          ref: refs/pull/${{ steps.pr.outputs.PR }}/head
+          fetch-depth: 50
+
+      - name: Fetch base for diff context
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=50 origin main:refs/remotes/origin/main || true
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Pre-collect signals — analyze
+        continue-on-error: true
+        run: |
+          mkdir -p .pr-review
+          flutter analyze --no-fatal-infos | tee .pr-review/analyze.txt
+
+      - name: Pre-collect signals — tests
+        continue-on-error: true
+        run: flutter test --reporter compact | tee .pr-review/tests.txt
+
+      - name: Install Cursor CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL https://cursor.com/install | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run Cursor pr-review agent
+        id: agent
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          PR_NUMBER: ${{ steps.pr.outputs.PR }}
+          PR_REVIEW_DRY_RUN: ${{ env.PR_REVIEW_MODE == 'shadow' && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CURSOR_API_KEY:-}" ]]; then
+            echo "::error::CURSOR_API_KEY secret is not set"
+            exit 1
+          fi
+
+          # Prepend the PR number to the task prompt so the agent doesn't
+          # need to re-derive it from the workflow context.
+          PROMPT="$(printf 'PR: %s\n\nPR_REVIEW_DRY_RUN=%s (when 1, write the file but do NOT post)\n\n---\n\n' "$PR_NUMBER" "$PR_REVIEW_DRY_RUN")"
+          PROMPT+="$(cat .cursor/agents/pr-review.task.md)"
+
+          MODEL_ARG=()
+          if [[ "$CURSOR_AGENT_MODEL" != "auto" && -n "$CURSOR_AGENT_MODEL" ]]; then
+            MODEL_ARG=(--model "$CURSOR_AGENT_MODEL")
+          fi
+
+          echo "Running cursor-agent (model=${CURSOR_AGENT_MODEL}, dry_run=${PR_REVIEW_DRY_RUN})..."
+          cursor-agent "${MODEL_ARG[@]}" \
+            --force \
+            --output-format text \
+            -p "$PROMPT" \
+            > .pr-review/agent-stdout.log 2>&1 || {
+              echo "::error::cursor-agent exited non-zero. See agent-stdout.log artifact."
+              tail -200 .pr-review/agent-stdout.log || true
+              exit 1
+            }
+
+      - name: Locate review file
+        id: file
+        run: |
+          set -euo pipefail
+          F="pr-review-${{ steps.pr.outputs.PR }}.md"
+          if [[ ! -f "$F" ]]; then
+            echo "::warning::Agent did not produce $F"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "path=$F" >> "$GITHUB_OUTPUT"
+            wc -l "$F" || true
+          fi
+
+      - name: Upload review artifact
+        if: always() && steps.file.outputs.found == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-review-${{ steps.pr.outputs.PR }}
+          path: |
+            pr-review-*.md
+            .pr-review/
+          retention-days: 14
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## PR Review run"
+            echo ""
+            echo "- PR: #${{ steps.pr.outputs.PR }}"
+            echo "- Event: \`${{ github.event_name }}\`"
+            echo "- Mode: \`${{ env.PR_REVIEW_MODE }}\`"
+            echo "- Review file produced: \`${{ steps.file.outputs.found }}\`"
+            if [[ "${{ env.PR_REVIEW_MODE }}" == "shadow" ]]; then
+              echo ""
+              echo "_Shadow mode — review uploaded as artifact, not posted._"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

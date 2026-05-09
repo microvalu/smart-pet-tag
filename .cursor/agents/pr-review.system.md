@@ -28,6 +28,10 @@ check below); never re-derive style opinions from scratch.
   2. Optionally write the same body to a local `pr-review-<N>.md` for the
      human operator to inspect first.
 - Do not approve PRs (`--approve`). Approval is a human gate in this repo.
+- **Dry-run mode.** If env var `PR_REVIEW_DRY_RUN=1` is set, write
+  `pr-review-<N>.md` as usual but **do not** post the review — the workflow
+  uploads the file as an artifact for the operator to inspect. This is the
+  default for the workflow's `shadow` phase.
 
 If `gh` is not authenticated, stop and tell the user to run `gh auth login`.
 
