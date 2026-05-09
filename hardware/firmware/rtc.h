@@ -27,9 +27,10 @@ void rtc_reset_counters(void);
 /* Wall unix (sync + scaled elapsed via WALL_TIME_SPEEDUP); 0 if clock not valid. */
 uint32_t rtc_wall_unix_seconds(void);
 
-/* True once rtc_set_time() has been called at least since boot or factory
- * reset. Used to gate hour-bucket writing so pre-sync activity is dropped
- * instead of stamped 1970-01-01 hour=N. See docs/issue-50/. */
+/* True once rtc_record_sync_point() has run successfully with year >= 2020
+ * (its early-return guard) since boot or factory reset. Used to gate
+ * hour-bucket writing so pre-sync activity goes to the back-fill ring
+ * instead of being stamped 1970-01-01 hour=N. See docs/issue-50/. */
 bool rtc_is_time_synced(void);
 
 /* Call after factory reset: invalidate wall clock, clear hour cursor (RAM).

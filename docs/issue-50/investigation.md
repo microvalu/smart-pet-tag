@@ -149,19 +149,24 @@ within minutes for typical users).
 
 ### Layer 1: write-time guard
 
-Single firmware change in [rtc.cpp](../../hardware/firmware/rtc.cpp):
+Two firmware changes in [rtc.cpp](../../hardware/firmware/rtc.cpp). The
+flag flip lives in `rtc_record_sync_point()`, **not** `rtc_set_time()`,
+so that `s_time_synced=true` is atomic with `s_sync_unix_sec` being
+populated — the bucket-writer guard reads both, and flipping the flag
+in `rtc_set_time()` would open a window of inconsistent state:
 
 ```cpp
 static bool s_time_synced = false;
 
-void rtc_set_time(uint16_t y, uint8_t mo, uint8_t d,
-                  uint8_t h, uint8_t mi, uint8_t s) {
-    /* … existing body … */
+void rtc_record_sync_point(void) {
+    if (rtc.year < 2020) return;          // existing guard
+    millisAtSync = millis();
     s_sync_unix_sec = rtc_to_unix_seconds(&rtc);
-    s_time_synced = true;          // ← new
+    s_time_synced = true;                 // ← new (atomic with s_sync_unix_sec)
+    /* layer-3 back-fill call goes here */
 }
 
-bool rtc_time_is_synced(void) {
+bool rtc_is_time_synced(void) {
     return s_time_synced;
 }
 ```
@@ -175,21 +180,19 @@ void rtc_check_and_write_hours(void) {
 }
 ```
 
-`storage_load_last_sync()` already calls `rtc_set_time()` at boot
-([firmware.ino:63](../../hardware/firmware/firmware.ino#L63)), so the
-flag is set on the post-reboot path automatically. The unsynced window
-only stays open for first-ever-boot and post-clear-storage paths, until
-the phone connects and writes the 7-byte time packet.
+`storage_load_last_sync()` at boot calls `rtc_set_time()` then
+`rtc_record_sync_point()` ([firmware.ino:63-64](../../hardware/firmware/firmware.ino#L63-L64)),
+so the flag is set on the post-reboot path automatically. The unsynced
+window only stays open for first-ever-boot and post-clear-storage paths,
+until the phone connects and writes the 7-byte time packet.
 
-**Pre-sync activity is dropped.** Buffering pre-sync records in RAM was
-considered and rejected: the brown-out paths that this bug already
-triggers on are exactly the paths where RAM-buffered records would also
-be lost, so RAM-buffering doesn't add reliability — it just adds
-complexity and a different failure mode.
+**Pre-sync activity is captured into a 24-entry RAM ring** and back-filled
+when the first time-sync arrives — see Layer 3 above. We don't drop the
+activity outright; the ring lets us recover it once we know wall time.
 
 ## Tests / verification
 
-1. **Firmware-config test** — assert `rtc_time_is_synced()` exists and
+1. **Firmware-config test** — assert `rtc_is_time_synced()` exists and
    is `false` at module init. Add to
    [test/firmware/firmware_config_test.dart](../../test/firmware/firmware_config_test.dart)
    if a runtime assertion already exists nearby; otherwise this fix is
