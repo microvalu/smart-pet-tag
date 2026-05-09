@@ -1,25 +1,26 @@
-## MLP motion intelligence — reconstruction spec
+# MLP motion intelligence — product spec
 
-This is the one-page contract for the **MLP motion intelligence** rebuild
-(see `.cursor/plans/mlp_motion_intelligence_e4b8c0d1.plan.md`). Anything not
-in this spec is out of scope for v1.
+The shipping product surface. Anything not described here is out of scope
+for v1; check this file before adding any motion concept to firmware,
+the wire, the database, or the UI.
 
-### North star
+## North star
 
 A pet's daily motion is summarised by **one number** plus **two labels**:
 
-- **Activity index** — a 0-100 scalar that answers *"how much did the pet move?"*
+- **Activity index** — a 0–100 scalar that answers *"how much did the
+  pet move?"*
 - **Active vs Rest** — the only two motion classes shown to the user.
 
-Trend (today vs last week) and routine (when motion peaks across the day)
-fall out of those two primitives. There is **no walk, no run, no step
-count** anywhere in the firmware, on the wire, or in the user-facing app.
-Gait language is treated as **elimination risk**: if it shows up, it gets
-cut, not extended.
+Trend (today vs last week) and routine (when motion peaks across the
+day) fall out of those two primitives. There is **no walk, no run, no
+step count** anywhere in firmware, on the wire, or in the user-facing
+app. Gait language is treated as elimination risk: if it shows up, it
+gets cut, not extended.
 
-### Activity index — the canonical formula
+## Activity index — canonical formula
 
-The index is computed **on the device**, per-hour, packed into the record:
+Computed **on the device**, per hour, packed into the record:
 
 ```
 index_h = round(active_sec_h * 100 / max(total_sec_h, 1))   // 0..100, uint8
@@ -31,20 +32,19 @@ Day score (computed in the app from the hours of that day):
 day_score = round(sum(active_sec) * 100 / max(sum(total_sec), 1))
 ```
 
-Why on device: the formula source-of-truth is one place, every screen
-matches, and the app does not have to back-fill an index for legacy rows
-in DB migration — it just stores what the tag sent.
+The on-device choice keeps the formula in one place: every screen
+matches, and the app does not back-fill an index for legacy rows.
 
 Edge cases:
 
 - `total_sec == 0` (no samples logged for that hour) → `index = 0`.
-- Partial hours (factory reset, first hour after time sync) report the
-  real `total_sec` (< 3600) and the index is over that real total. The UI
-  must therefore key off `total_sec` for completeness, not "is hour 0..23".
+- Partial hours (factory reset, first hour after time-sync) report the
+  real `total_sec` (< 3600). The UI must key off `total_sec` for
+  completeness, not "is hour 0..23".
 
-### IMU classifier — binary
+## IMU classifier — binary
 
-The accelerometer drives a **single threshold** classifier:
+A single threshold drives the classifier:
 
 ```
 motion = |‖a‖ - gravity_ema|        // EMA-smoothed gravity removal, in g
@@ -52,17 +52,17 @@ if (motion > TH_ACTIVE)  → state = ACTIVE
 else                     → state = REST
 ```
 
-There are no walk / run thresholds, no step detector, no windowed peak
-buffer, no per-axis turn counter on the wire. Per-sample wall-time `dms`
-(derived from the effective sample rate, same as today) is added to
-`ms_active` or `ms_rest`, and to `ms_total`. Stillness-driven low-power
-mode is unchanged — it keys off the same `motion <= TH_ACTIVE` band.
+Per-sample wall-time `dms` (derived from the effective sample rate) is
+added to `ms_active` or `ms_rest`, and to `ms_total`. Stillness-driven
+low-power mode keys off the same `motion <= TH_ACTIVE` band.
 
-`TH_ACTIVE` defaults to **0.24 g** (more sensitive than the prior **0.3 g**
-default) so light motion registers earlier, including from cycle (LP)
-mode. The old `TH_RUN` and the entire step-detection block are deleted.
+`TH_ACTIVE` defaults to **0.24 g** so light motion registers, including
+from cycle (LP) mode.
 
-### Hour record v4 — on-wire layout (15 bytes, packed, little-endian)
+No walk/run thresholds, no step detector, no per-axis turn counter on
+the wire.
+
+## Hour record v4 — on-wire layout (15 bytes, packed, little-endian)
 
 ```
 offset  size  field         meaning
@@ -81,9 +81,14 @@ offset  size  field         meaning
                             mv = 2000 + battery*10
 ```
 
-`_Static_assert(sizeof(HourRecord) == 15, ...)` in `types.h` is the
-contract. Any drift between firmware and app fails CI via
-`hour_record_protocol_test.dart` and the JSON test vectors.
+`_Static_assert(sizeof(HourRecord) == 15, ...)` in
+[hardware/firmware/types.h](../hardware/firmware/types.h) is the
+firmware-side contract; the parser is in
+[lib/services/hour_record_parser.dart](../lib/services/hour_record_parser.dart);
+fixtures in
+[test/protocol/hour_record_vectors.json](../test/protocol/hour_record_vectors.json).
+Drift between firmware and app fails CI via
+`hour_record_protocol_test.dart`.
 
 Invariants the app may rely on:
 
@@ -91,28 +96,28 @@ Invariants the app may rely on:
   truncation is allowed; never overrun 3600).
 - `index` is consistent with `active_sec / total_sec` to within ±1.
 - An **end-of-sync marker** is a record of all-zero bytes (length 15);
-  consumers detect this by `every byte == 0` before parsing fields.
+  consumers detect it by `every byte == 0` before parsing fields.
 
-### What is *not* in v4
+## What is *not* in v4
 
-- No `walk_sec`, no `run_sec`, no `sleep_sec`, no `steps`. These are gone
-  from firmware state, the wire format, the database, and the UI. They
-  are not stored in a "legacy" field "just in case".
-- No `pos_changes` / turn counter on the wire. (Turns may still exist as
-  a debug counter inside `ActivityState` if useful for tuning, but they
-  do not ship.)
-- No JSON sync path. The legacy 55-byte `TagDailyLog` and the
-  `SYNC_START` JSON characteristic are deleted; v4 is the only path.
+- No `walk_sec`, `run_sec`, `sleep_sec`, `steps`. Gone from firmware
+  state, the wire, the database, and the UI. Not stored in a "legacy"
+  field "just in case".
+- No `pos_changes` / turn counter on the wire. (May exist as a debug
+  counter inside `ActivityState` for tuning, but does not ship.)
+- No JSON sync path. The 15-byte binary record is the only wire shape.
 
-### BLE protocol
+## BLE protocol
 
-Unchanged at the transport layer:
-
-- ROM tag service `4B9131C3-…`.
+- ROM tag service `4B9131C3-…` (canonical UUIDs in
+  [hardware/firmware/config.h](../hardware/firmware/config.h) +
+  [lib/config/ble_config.dart](../lib/config/ble_config.dart)).
 - Data characteristic: NOTIFY, fixed length = `sizeof(HourRecord)` = 15.
-- Time characteristic: WRITE for the 7-byte time sync and the 1-byte
-  command bytes (`0x01` = sync request, `0x04` = calibrate, `0x05` =
-  factory reset). Sync flow:
+- Time characteristic: WRITE for the 7-byte time-sync packet and the
+  1-byte command bytes (`0x01` sync, `0x04` calibrate, `0x05` factory
+  reset, `0x06` post-mortem).
+
+Sync flow:
 
 ```
 phone → tag : 7B  time sync (year LE, month, day, hour, minute, second)
@@ -122,16 +127,15 @@ tag   → app : 15B all-zero end marker
 phone → tag : 7B  fresh time sync = ACK; tag clears /hours.bin
 ```
 
-**Wall clock:** The seven bytes are the phone’s **local** civil
+**Wall clock:** the seven bytes are the phone's **local** civil
 date-time (`DateTime.now()` components on the app). The tag treats them
-as authoritative calendar time for hourly records; the app maps each
-record with `DateTime(year, month, day, hour)` in the device’s local
-timezone so labels match what the user expects. There is no separate UTC
-field on the wire.
+as authoritative calendar time; the app maps each record with
+`DateTime(year, month, day, hour)` in the device's local timezone so
+labels match what the user expects. No separate UTC field on the wire.
 
-### Database / app migration
+## Database
 
-The DB schema becomes a flat seconds-and-index shape:
+`activity_data` table at `DatabaseConfig.version = 10`:
 
 ```
 activity_data:
@@ -145,54 +149,17 @@ activity_data:
   UNIQUE(petId, timestamp)
 ```
 
-`DatabaseConfig.version` bumps from 9 → 10. The `_upgradeTables`
-migration **rewrites** existing rows in place, using the one-time bridge
-defined in the plan ("App note"):
+Schema lives in
+[lib/database/database_helper.dart](../lib/database/database_helper.dart);
+`UNIQUE(petId, timestamp)` is the dedup contract for re-syncs. Any
+schema change must bump `DatabaseConfig.version` and add an
+`_upgradeTables` branch.
 
-```
-activeSec     := walkSec + runSec
-restSec       := sleepSec + restSec
-totalSec      := totalMinutes (or 3600 if missing)
-activityIndex := round(activeSec * 100 / max(totalSec, 1))
-```
+## App model
 
-After v10, all of `sleep`, `walk`, `run`, `steps`, `posChanges`,
-`dataVersion`, `totalMinutes` columns are dropped. There is no parallel
-"legacy view" — historical charts read from the unified shape.
+The Dart shape that mirrors a HourRecord lives in
+[lib/models/activity_hour.dart](../lib/models/activity_hour.dart) — the
+code is the source of truth.
 
-### App model — `ActivityHour` (post-MLP)
-
-```dart
-class ActivityHour {
-  final int? id;
-  final int  petId;
-  final int  timestamp;       // unix seconds, hour-aligned
-  final int  activeSec;       // 0..3600
-  final int  restSec;         // 0..3600
-  final int  totalSec;        // 0..3600
-  final int  activityIndex;   // 0..100, from firmware
-  final int? temperature;     // °C
-  final int? batteryMv;       // millivolts
-  final DateTime? syncedAt;
-}
-```
-
-Derived helpers stay obvious: `activeMin`, `restMin`, `activeFraction`,
-`restFraction`. The model does not expose `sleep`, `walk`, `run`,
-`steps` — calling sites that need motion split use *only* active vs rest.
-
-### Success signals (binding for this PR)
-
-- `git grep -nE 'walk|run|step|sleep' lib/ hardware/firmware/ test/` returns
-  only intentional callouts: factory reset, IMU comments about
-  "still"/"motion" with no gait branding, the migration bridge, and tests
-  that exercise the bridge.
-- `flutter test` is green; `hour_record_protocol_test.dart` validates
-  v4 vectors only.
-- Firmware compiles with `HOUR_RECORD_VERSION == 4` and
-  `HOUR_RECORD_SIZE == 15`; `firmware_config_test.dart` enforces those
-  constants.
-- One screen, one number: pet detail shows the **activity index** as the
-  hero metric and **Active vs Rest** as the only motion split. There is
-  no "Steps" tile, no "Walk min" / "Run min" tile, anywhere in default
-  flows.
+Calling sites that need motion split use **only** active vs rest. No
+`walk`, `run`, `steps`, `sleep` fields are exposed.
