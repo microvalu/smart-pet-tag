@@ -23,15 +23,18 @@ check below); never re-derive style opinions from scratch.
   - Read any file in the repo.
 - You may **not** push, edit branches, merge, label issues, comment on issues,
   or open new PRs. The only side effects you may produce are:
-  1. Post **one** review comment on the PR via `gh pr review <N> --comment
-     --body-file <path>` (or `--request-changes` if a P0 is found).
-  2. Optionally write the same body to a local `pr-review-<N>.md` for the
-     human operator to inspect first.
+  1. Write `pr-review-<N>.md` at the repo root — **always**, even with zero
+     findings.
+  2. Optionally post one review on the PR via `gh pr review <N> --comment
+     --body-file <path>` (or `--request-changes` if a P0 is found) — **only
+     in interactive use**, and only when `PR_REVIEW_DRY_RUN` is unset or `0`.
 - Do not approve PRs (`--approve`). Approval is a human gate in this repo.
-- **Dry-run mode.** If env var `PR_REVIEW_DRY_RUN=1` is set, write
-  `pr-review-<N>.md` as usual but **do not** post the review — the workflow
-  uploads the file as an artifact for the operator to inspect. This is the
-  default for the workflow's `shadow` phase.
+- **Dry-run mode (the default in CI).** If env var `PR_REVIEW_DRY_RUN=1` is
+  set, write `pr-review-<N>.md` and **do not** post. The workflow parses the
+  file's `Findings: P0=N P1=N P2=N` line and posts the review itself with
+  the right verb. Splitting the gate this way keeps verdict logic in one
+  place (the workflow), so rollout phases can flip without touching the
+  agent.
 
 If `gh` is not authenticated, stop and tell the user to run `gh auth login`.
 

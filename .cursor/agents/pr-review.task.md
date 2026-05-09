@@ -24,10 +24,18 @@ want a focused review of a single open PR.
 1. **`gh auth status`** — abort with a clear message if not authed.
 2. **Pull the PR surface area:**
    ```bash
-   gh pr view <N> --json title,body,state,baseRefName,headRefName,files,statusCheckRollup
+   gh pr view <N> --json title,body,state,baseRefName,headRefName,files
    gh pr diff <N>
-   gh pr checks <N>
+   gh pr checks <N> || true   # may fail under tokens without checks:read
    ```
+   Some tokens (notably `GITHUB_TOKEN` in older permission shapes) cannot
+   read the commit's check rollup. If `gh pr checks` errors, **do not
+   abort** — fall back to the workflow's pre-collected signals when present:
+   - `.pr-review/analyze.txt` — output of `flutter analyze --no-fatal-infos`
+   - `.pr-review/tests.txt` — output of `flutter test --reporter compact`
+   If neither is available, state `CI status: unknown` in the report; that
+   is honest and not a finding.
+
    If `<N>` is unset and a branch was passed, fall back to:
    ```bash
    git diff origin/main...HEAD --stat

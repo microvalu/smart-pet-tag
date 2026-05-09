@@ -54,6 +54,10 @@ concurrency:
 permissions:
   contents: read
   pull-requests: write
+  # Required so the agent (and the post step) can read the PR's CI rollup
+  # via `gh pr checks` / `statusCheckRollup`. Without it the agent flags
+  # CI status as "unknown from API" even on a green PR.
+  checks: read
 
 jobs:
   review:
@@ -140,7 +144,11 @@ jobs:
         env:
           CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
           PR_NUMBER: ${{ steps.pr.outputs.PR }}
-          PR_REVIEW_DRY_RUN: ${{ env.PR_REVIEW_MODE == 'shadow' && '1' || '0' }}
+          # Always dry-run under CI: the workflow does the posting in the
+          # "Post review" step below after parsing the verdict from the
+          # generated file. Keeps the gate one place (the workflow), not
+          # split between agent + workflow.
+          PR_REVIEW_DRY_RUN: "1"
         run: |
           set -euo pipefail
           if [[ -z "${CURSOR_API_KEY:-}" ]]; then
@@ -169,7 +177,7 @@ jobs:
               exit 1
             }
 
-      - name: Locate review file
+      - name: Locate review file and parse verdict
         id: file
         run: |
           set -euo pipefail
@@ -177,11 +185,37 @@ jobs:
           if [[ ! -f "$F" ]]; then
             echo "::warning::Agent did not produce $F"
             echo "found=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "path=$F" >> "$GITHUB_OUTPUT"
-            wc -l "$F" || true
+            echo "verb=none" >> "$GITHUB_OUTPUT"
+            echo "p0=0" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "path=$F" >> "$GITHUB_OUTPUT"
+
+          # Parse the canonical "Findings: P0=N P1=N P2=N" line. Defaults to
+          # 0 if the line is missing or malformed.
+          P0=$(grep -oE 'P0=[0-9]+' "$F" | head -n1 | cut -d= -f2 || true)
+          P0="${P0:-0}"
+          if [[ "$P0" -gt 0 ]]; then
+            VERB="--request-changes"
+          else
+            VERB="--comment"
+          fi
+          echo "p0=$P0" >> "$GITHUB_OUTPUT"
+          echo "verb=$VERB" >> "$GITHUB_OUTPUT"
+          wc -l "$F" || true
+          echo "Parsed: P0=$P0 verb=$VERB"
+
+      - name: Post review (live mode only)
+        if: env.PR_REVIEW_MODE == 'live' && steps.file.outputs.found == 'true'
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.PR }}
+          VERB: ${{ steps.file.outputs.verb }}
+          BODY: ${{ steps.file.outputs.path }}
+        run: |
+          set -euo pipefail
+          echo "Posting review on PR #$PR_NUMBER with $VERB..."
+          gh pr review "$PR_NUMBER" "$VERB" --body-file "$BODY"
 
       - name: Upload review artifact
         if: always() && steps.file.outputs.found == 'true'
@@ -203,8 +237,12 @@ jobs:
             echo "- Event: \`${{ github.event_name }}\`"
             echo "- Mode: \`${{ env.PR_REVIEW_MODE }}\`"
             echo "- Review file produced: \`${{ steps.file.outputs.found }}\`"
+            echo "- Verdict: \`${{ steps.file.outputs.verb }}\` (P0=${{ steps.file.outputs.p0 }})"
             if [[ "${{ env.PR_REVIEW_MODE }}" == "shadow" ]]; then
               echo ""
               echo "_Shadow mode — review uploaded as artifact, not posted._"
+            elif [[ "${{ steps.file.outputs.found }}" == "true" ]]; then
+              echo ""
+              echo "_Live mode — review posted to PR #${{ steps.pr.outputs.PR }}._"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
