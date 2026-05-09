@@ -29,7 +29,7 @@ RAM is volatile across the brown-out paths the bug already triggers on.
   — see suspect 2 below; ruled out).
 - Skew is exactly the elapsed-since-boot hour, not a fixed offset.
 
-## Smoking gun
+## Smoking gun (and the partial guard already in place)
 
 [hardware/firmware/rtc.cpp:11-12](../../hardware/firmware/rtc.cpp#L11-L12):
 
@@ -39,13 +39,37 @@ static uint32_t s_sync_unix_sec = 0;
 ```
 
 Default value is `0` — Unix epoch (1970-01-01 00:00 UTC). The wall-clock
-helper at [rtc.cpp:74-76](../../hardware/firmware/rtc.cpp#L74-L76)
-returns `s_sync_unix_sec + elapsed_ms / 1000UL`, so before any time-sync
-arrives the "wall time" is just the millis-since-boot stamp on top of
-epoch zero. Activity bucketing
-([rtc_check_and_write_hours()](../../hardware/firmware/rtc.cpp), called
-from `firmware.ino`'s main loop) writes 15-byte records whose `year`,
-`month`, `day`, `hour` bytes derive from this fake wall time.
+helper at [rtc.cpp:72-83](../../hardware/firmware/rtc.cpp#L72-L83) **does**
+already gate this:
+
+```cpp
+static uint32_t rtc_wall_unix_now(void) {
+    if (rtc.year < 2020) return 0;
+    /* … */
+}
+```
+
+And [rtc_check_and_write_hours()](../../hardware/firmware/rtc.cpp#L267-L269)
+returns early when `current_unix == 0`. So once PR #10's
+restructuring shipped this guard, **fresh** records during the unsynced
+window are already dropped silently.
+
+So why did the user see hour=0 records at 22:54 ICT today? The most
+likely explanation:
+
+- **Stale `/hours.bin`** from before the guard was tightened (PR #10
+  / `eb711c5` or earlier), persisting because today's flashes used
+  `--clear-storage` (which **does** wipe LittleFS) but the records the
+  user saw might be from a flash earlier in the cycle that did **not**
+  use `--clear-storage` and let pre-guard records survive.
+- The "show only selected day" filter from PR #43 hides 1970 records
+  in the per-day view but a wider/all-time view leaks them through.
+
+The current implicit guard works, but it's brittle — `rtc.year < 2020`
+is an indirect proxy for "time has been set". Direct intent is clearer
+and defends against subtle regressions if someone changes the BSS init
+of `rtc` or adds a path that bumps `rtc.year` independently of
+`s_sync_unix_sec`.
 
 `s_sync_unix_sec` is **only** assigned in two places:
 

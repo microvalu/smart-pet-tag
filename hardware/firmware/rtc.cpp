@@ -11,6 +11,13 @@
 /* Monotonic unix: s_sync_unix_sec + (elapsed_ms × WALL_TIME_SPEEDUP) / 1000 */
 static uint32_t s_sync_unix_sec = 0;
 
+/* Set true by rtc_set_time(); cleared by rtc_reset_for_factory_reset().
+ * Hour-bucket writing (rtc_check_and_write_hours) is gated on this so
+ * pre-sync activity is dropped instead of stamped 1970-01-01. The
+ * rtc.year < 2020 check below is the legacy implicit guard for the
+ * same condition; this flag makes the intent explicit. See issue #50. */
+static bool s_time_synced = false;
+
 /* ── Max hours to backfill per wake (avoid long blocks) ────────────── */
 #define BACKFILL_MAX_HOURS 24
 
@@ -176,8 +183,13 @@ void rtc_set_time(uint16_t year, uint8_t month, uint8_t day,
     rtc.hour   = hour;
     rtc.minute = minute;
     rtc.second = second;
+    s_time_synced = (year >= 2020);
     DBG_INFO("RTC: synced %02d/%02d/%04d %02d:%02d:%02d\n",
              day, month, year, hour, minute, second);
+}
+
+bool rtc_is_time_synced(void) {
+    return s_time_synced;
 }
 
 void rtc_trigger_hour(void) {
@@ -263,6 +275,13 @@ static bool flush_completed_hour_slots(uint32_t from, uint32_t to,
 void rtc_check_and_write_hours(void) {
     if (syncState != SYNC_IDLE) return;
 
+    /* Drop activity that arrives before the phone has set wall time.
+     * Pre-sync records would otherwise be stamped 1970-01-01 hour=N
+     * (issue #50). Stale activity is lost on purpose — RAM-buffering
+     * is wrong because the same brown-out paths that trigger this
+     * code path also lose RAM. */
+    if (!s_time_synced) return;
+
     uint32_t current_unix = rtc_wall_unix_now();
     if (current_unix == 0u) {
         return;
@@ -302,6 +321,7 @@ void rtc_reset_for_factory_reset(void) {
     rtc.second = 0;
     millisAtSync = millis();
     s_sync_unix_sec = 0;
+    s_time_synced = false;
     lastRecordedHourIndex = 0;
     DBG_INFO("RTC: reset after factory reset (wall clock invalid until next phone sync)\n");
 }
