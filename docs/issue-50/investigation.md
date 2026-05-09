@@ -16,10 +16,13 @@ elapsed-since-boot hour. The phone's parser is correct; it renders the
 record exactly as written. The bug is the firmware logging records
 before it knows wall time.
 
-The fix is one new boolean and three branches: don't run
-`rtc_check_and_write_hours()` (or `storage_append_hour()`) until
-`s_time_synced == true`. Pre-sync activity is dropped, not buffered —
-RAM is volatile across the brown-out paths the bug already triggers on.
+The fix has three layers (see "Fix outline" below). Briefly: pre-sync
+activity is captured into a 24-entry RAM ring with placeholder
+year/month/day/hour, and the first time-sync derives each entry's
+absolute wall time from `sync_unix - hours_before × 3600` and persists
+the records to flash. Brown-out before sync still loses the ring —
+acceptable; the bug only happens on first-ever boot or post-clear-storage,
+both rare paths.
 
 ## Symptom
 

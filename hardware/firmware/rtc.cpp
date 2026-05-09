@@ -11,11 +11,14 @@
 /* Monotonic unix: s_sync_unix_sec + (elapsed_ms × WALL_TIME_SPEEDUP) / 1000 */
 static uint32_t s_sync_unix_sec = 0;
 
-/* Set true by rtc_set_time(); cleared by rtc_reset_for_factory_reset().
- * Hour-bucket writing (rtc_check_and_write_hours) is gated on this so
- * pre-sync activity is dropped instead of stamped 1970-01-01. The
- * rtc.year < 2020 check below is the legacy implicit guard for the
- * same condition; this flag makes the intent explicit. See issue #50. */
+/* Set true atomically with s_sync_unix_sec inside rtc_record_sync_point()
+ * (NOT rtc_set_time() — that path leaves s_sync_unix_sec stale, which
+ * would make the bucket-writer guard pass while reading wrong wall time);
+ * cleared by rtc_reset_for_factory_reset(). Hour-bucket writing
+ * (rtc_check_and_write_hours) is gated on this so pre-sync activity goes
+ * to the back-fill ring instead of being stamped 1970-01-01. The
+ * rtc.year < 2020 check below is the legacy implicit guard for the same
+ * condition; this flag makes the intent explicit. See issue #50. */
 static bool s_time_synced = false;
 
 /* Pre-sync hour-snapshot ring. While the tag is running unsynced (no phone
@@ -388,8 +391,9 @@ void rtc_check_and_write_hours(void) {
     if (syncState != SYNC_IDLE) return;
 
     /* Pre-sync: capture hour-boundary snapshots into the RAM ring instead
-     * of writing 1970-stamped records. rtc_set_time() will back-fill them
-     * once wall time is known (issue #50, layer 3). */
+     * of writing 1970-stamped records. rtc_record_sync_point() will call
+     * backfill_pre_sync_records() once wall time is known to fix up the
+     * placeholder year/month/day/hour and persist them (issue #50, layer 3). */
     if (!s_time_synced) {
         pre_sync_tick();
         return;
