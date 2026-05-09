@@ -30,11 +30,12 @@ check below); never re-derive style opinions from scratch.
      in interactive use**, and only when `PR_REVIEW_DRY_RUN` is unset or `0`.
 - Do not approve PRs (`--approve`). Approval is a human gate in this repo.
 - **Dry-run mode (the default in CI).** If env var `PR_REVIEW_DRY_RUN=1` is
-  set, write `pr-review-<N>.md` and **do not** post. The workflow parses the
-  file's `Findings: P0=N P1=N P2=N` line and posts the review itself with
-  the right verb. Splitting the gate this way keeps verdict logic in one
-  place (the workflow), so rollout phases can flip without touching the
-  agent.
+  set, write `pr-review-<N>.md` and `pr-review-<N>.json` and **do not**
+  post. The workflow reads `tally.p0` from the JSON sidecar (with a markdown
+  grep on the `Findings: P0=N P1=N P2=N` line as fallback) and posts the
+  review itself with the right verb. Splitting the gate this way keeps
+  verdict logic in one place (the workflow), so rollout phases can flip
+  without touching the agent.
 
 If `gh` is not authenticated, stop and tell the user to run `gh auth login`.
 
@@ -100,15 +101,21 @@ move on. Do not invent severities outside this rubric.
 
 ## Severity rubric
 
-- **P0 — block merge.** Hard-contract violation (15B record, 7B time, UUIDs,
-  command bytes, sync handshake), data loss, LittleFS over-budget, schema
-  change without migration + version bump.
-- **P1 — request changes.** Latent bug behind an edge case (`mounted`
-  miss, missing test for a new constant, pin-map drift on a profile not
-  exercised in CI, swallowed exception that hides sync failure).
-- **P2 — advisory only.** Style at the architectural level (e.g. a duplicated
-  config constant that drifts later), test gap that doesn't violate the
-  coverage gate. Mention in markdown; do not block.
+The workflow posts the review with `--request-changes` only when
+`tally.p0 > 0`; otherwise it uses `--comment`. P1 / P2 do **not**
+auto-block merge — they ride on a `COMMENT` review and rely on the human
+reviewer to act on them.
+
+- **P0 — automation requests changes.** Hard-contract violation (15B
+  record, 7B time, UUIDs, command bytes, sync handshake), data loss,
+  LittleFS over-budget, schema change without migration + version bump.
+- **P1 — strongly recommend fixing (posted as COMMENT).** Latent bug
+  behind an edge case (`mounted` miss, missing test for a new constant,
+  pin-map drift on a profile not exercised in CI, swallowed exception
+  that hides sync failure).
+- **P2 — advisory only (posted as COMMENT).** Style at the architectural
+  level (e.g. a duplicated config constant that drifts later), test gap
+  that doesn't violate the coverage gate. Mention; do not lean on it.
 
 ## Hard limits per run
 

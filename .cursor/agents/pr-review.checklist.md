@@ -55,7 +55,7 @@ Command bytes:
 - `BLE_CMD_SYNC_REQUEST     = 0x01` ↔ `BleConfig.romSyncCommand`
 - `BLE_CMD_CALIBRATE        = 0x04` ↔ `BleConfig.calibrateCommand`
 - `BLE_CMD_FACTORY_RESET    = 0x05` ↔ `BleConfig.resetCommand`
-- `BLE_CMD_READ_POSTMORTEM  = 0x06` ↔ `BleConfig.readPostmortemCommand` (if present)
+- `BLE_CMD_READ_POSTMORTEM  = 0x06` ↔ `BleConfig.readPostMortemCommand` (if present)
 
 **Any drift on either side without the other** → P0.
 
@@ -141,11 +141,14 @@ The two firmware profiles are **Feather** (`ARDUINO_NRF52840_FEATHER`) and
   `analogReadVDDHDIV5()` instead (no GPIO read).
   - **Diff that switches `BATTERY_MONITOR_MODE` to `ADC_DIVIDER` and points
     the pin at a non-SAADC GPIO** → **P0** (returns 0 mV on hardware).
-- **MPU6050 pins** are pinned by `test/firmware/firmware_config_test.dart`:
-  Feather (`MPU_SDA=20, MPU_SCL=17, MPU_INT_PIN=15`), custom PCB
-  (`MPU_SDA=17, MPU_SCL=20, MPU_INT_PIN=32`).
-  - **Diff that changes a pin in `config.h` without updating the test**
-    → **P0**.
+- **MPU6050 pins** are pinned by `test/firmware/firmware_config_test.dart`
+  (which is the source of truth — don't re-encode the numbers here, they
+  drift). Per-profile defines: `FEATHER_SDA_PIN`, `FEATHER_SCL_PIN`,
+  `FEATHER_MPU_INT_PIN`; `CUSTOM_PCB_SDA_PIN`, `CUSTOM_PCB_SCL_PIN`,
+  `CUSTOM_PCB_MPU_INT_PIN`. The test resolves each to the expected GPIO.
+  - **Diff that changes one of these defines in `config.h` without
+    updating the matching expectation in
+    `test/firmware/firmware_config_test.dart`** → **P0**.
 - **DC-DC enable** is `false` on custom PCB by default (per the comment in
   `config.h`). Flipping that without a layout review → **P1**.
 
