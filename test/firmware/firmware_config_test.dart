@@ -104,11 +104,11 @@ void main() {
     });
 
     test('CUSTOM_PCB_BATTERY_SENSE_PIN matches schematic 2026-04-28', () {
-      // Schematic shows R15 divider midpoint → P0.24. NOTE: P0.24 is
-      // NOT a SAADC channel on nRF52840 (issue #45). This test pins the
-      // schematic's stated pin so future-us doesn't silently change it
-      // and forget; the actual fix for percentage reading is either a
-      // hardware ECO to a SAADC pin (P0.28-31) or analogReadVDDH().
+      // Schematic shows R15 divider midpoint → P0.24. P0.24 is NOT a
+      // SAADC channel on nRF52840 (#45), so firmware reads VDDH via
+      // analogReadVDDHDIV5() instead and this define is documentation-
+      // only. Pinning the schematic value here so a future hardware ECO
+      // that moves the divider can be reflected in lockstep.
       final pin = configDefines['CUSTOM_PCB_BATTERY_SENSE_PIN']!;
       expect(pin, 24, reason: 'schematic 2026-04-28 routes divider to P0.24');
       expect(

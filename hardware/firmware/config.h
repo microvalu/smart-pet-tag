@@ -73,17 +73,16 @@
 #define CUSTOM_PCB_LED1_PIN           32   /* Engineer bring-up sketch: LED */
 #define CUSTOM_PCB_BOOT_PIN           13   /* Schematic BOOT, verify on board */
 /* Battery-sense pin: schematic 2026-04-28 routes the R14/R15 divider midpoint
- * to **P0.24** (Arduino D24 on pca10056). P0.24 is NOT a SAADC channel
- * (SAADC channels are P0.02-05 and P0.28-31), so calling analogRead(24)
- * cannot reach the silicon ADC mux — it should return 0 / undefined. We're
- * setting the pin to 24 anyway to verify empirically that the divider is
- * really on P0.24 and not silently re-routed elsewhere; expected outcome
- * is `battery_read_mv()` returning ~0 mV → BLE Battery Service reports 0%.
- * If we see something other than that, the BSP is doing more than expected
- * (or the trace is actually elsewhere). The proper fixes are either a
- * hardware ECO to a SAADC pin, or `analogReadVDDH()` to read the supply
- * rail internally. */
-#define CUSTOM_PCB_BATTERY_SENSE_PIN  24   /* schematic R15 midpoint → P0.24 */
+ * to P0.24 — which is NOT a SAADC channel on nRF52840 (the only SAADC AINs
+ * are P0.02-05 and P0.28-31). Bench test confirmed: analogRead(24) does
+ * not reach the divider; the SAADC mux falls back to a default channel and
+ * returns floating-noise counts (~73) that our divider math scaled into a
+ * meaningless ~280 mV. So firmware reads VDDH internally via
+ * analogReadVDDHDIV5() instead — see battery_read_mv() in power.cpp. The
+ * define below is documentation-only; nothing in firmware actually calls
+ * analogRead(BATTERY_SENSE_PIN) anymore. The proper hardware fix is an
+ * ECO to re-route R15's midpoint to a SAADC pin (e.g. P0.28). */
+#define CUSTOM_PCB_BATTERY_SENSE_PIN  24   /* schematic R15 midpoint → P0.24 (unused; see power.cpp) */
 
 #if BOARD_PROFILE == BOARD_PROFILE_FEATHER
 #ifndef SDA_PIN
