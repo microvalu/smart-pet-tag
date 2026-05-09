@@ -9,6 +9,7 @@
 #include "storage.h"
 #include "debug.h"
 #include "power.h"
+#include "postmortem.h"
 
 /* ── Standard BLE services ───────────────────────────────────────── */
 
@@ -126,6 +127,8 @@ static void on_time_write(uint16_t conn_hdl, BLECharacteristic *chr,
         calibrationRequested = true;
     } else if (cmd == BLE_CMD_FACTORY_RESET) {
         resetRequested = true;
+    } else if (cmd == BLE_CMD_READ_POSTMORTEM) {
+        postmortemReadRequested = true;
     }
 }
 
@@ -158,7 +161,16 @@ void ble_init(void) {
     petService.begin();
 
     dataChar.setProperties(CHR_PROPS_NOTIFY | CHR_PROPS_READ);
+    /* Variable-length: ROM sync notifies 15-byte HourRecord, post-mortem
+     * read (#26) notifies 16-byte header / 64-byte entries / 64-byte end
+     * marker. Cap at the post-mortem entry size (64); MTU upgrade after
+     * connect raises the link payload to 244 B so the 64-byte notify fits
+     * in a single packet. App dispatches on `value.length`. */
+#if POSTMORTEM_ENABLE
+    dataChar.setMaxLen(POSTMORTEM_ENTRY_SIZE);
+#else
     dataChar.setFixedLen(sizeof(HourRecord));
+#endif
     dataChar.begin();
 
     timeChar.setProperties(CHR_PROPS_WRITE | CHR_PROPS_WRITE_WO_RESP | CHR_PROPS_NOTIFY);
@@ -205,6 +217,34 @@ void ble_execute_sync(void) {
     syncState = SYNC_WAIT_ACK;
     DBG_INFO("Sync: %d record(s) sent, waiting for ACK\n", sent);
 }
+
+/* ── Post-mortem ring streaming ──────────────────────────────────── */
+
+#if POSTMORTEM_ENABLE
+/* Adapter callback for pmlog_send_all: notifies one chunk over the data
+ * characteristic. Returns false on link drop or notify rejection so the
+ * streamer aborts cleanly. SYNC_NOTIFY_DELAY_MS pacing matches the ROM
+ * sync path — same radio, same backpressure. */
+static bool postmortem_notify_chunk(const uint8_t *data, uint16_t len) {
+    if (!Bluefruit.connected()) return false;
+    if (!dataChar.notify(data, len)) return false;
+    delay(SYNC_NOTIFY_DELAY_MS);
+    return true;
+}
+
+void ble_send_postmortem(void) {
+    if (!Bluefruit.connected()) return;
+    /* MTU upgrade — same one ROM sync uses; cheap if already done. */
+    if (s_active_conn_hdl != BLE_CONN_HANDLE_INVALID) {
+        ble_upgrade_link(s_active_conn_hdl);
+    }
+    DBG_INFO("Postmortem: streaming...\n");
+    bool ok = pmlog_send_all(postmortem_notify_chunk);
+    DBG_INFO("Postmortem: stream %s\n", ok ? "complete" : "aborted");
+}
+#else
+void ble_send_postmortem(void) { /* no-op when disabled */ }
+#endif
 
 /* ── Identity accessors ──────────────────────────────────────────── */
 

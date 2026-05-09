@@ -79,4 +79,24 @@ abstract final class BleConfig {
 
   /// Command to factory-reset the tag.
   static const List<int> resetCommand = [0x05];
+
+  // --- Post-mortem log (#26 forensics) ---
+
+  /// Command to ask the tag to stream `/postmortem.log` over the data
+  /// characteristic. Pairs with `BLE_CMD_READ_POSTMORTEM` (0x06) on the
+  /// firmware side. See `docs/postmortem-log-design.md` for the wire format.
+  static const List<int> readPostMortemCommand = [0x06];
+
+  /// Maximum time allowed for a complete post-mortem retrieval. Generous —
+  /// the file is ~32 KB streamed at ~50 ms/notify pacing, so the happy path
+  /// finishes in well under a minute. The cap exists so a flaky link can't
+  /// hang the UI forever.
+  static const Duration postMortemReadTimeout = Duration(seconds: 90);
+
+  /// On-disk file format constants — must mirror `hardware/firmware/config.h`.
+  /// Bumping any of these is a coordinated firmware + app change.
+  static const int postMortemHeaderSize = 16;
+  static const int postMortemEntrySize = 64;
+  static const int postMortemFormatVersion = 1;
+  static const int postMortemMagic = 0x504D4C47; // 'GLPM' little-endian
 }

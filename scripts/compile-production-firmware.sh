@@ -70,8 +70,16 @@
 #   arduino-cli core update-index
 #   arduino-cli core install adafruit:nrf52
 #
-# Note: `arduino-cli upload` does NOT accept --build-property. The one-shot
-#       flash uses `arduino-cli compile --upload` so flags propagate.
+# Note on the compile/upload split:
+#   The script runs `arduino-cli compile` and `arduino-cli upload` as TWO
+#   sequential calls (not the combined `compile --upload`). Reason: the
+#   compile phase takes 10–30 s, and during that gap a tag whose previous
+#   flash was incomplete can cycle through its bootloader → partial-app →
+#   reset boot-loop, eating the DFU window before the upload phase begins.
+#   Keeping them separate means the DFU transfer starts within ~1 s of the
+#   bootloader being addressed — well inside the stable window. Build flags
+#   only go to the compile step (where they matter); upload reads the cached
+#   binary and doesn't need them.
 
 set -euo pipefail
 
@@ -200,21 +208,32 @@ extra_flags    = ${EXTRA}
 EOF
 echo
 
-# Compile + (optional) upload as a single one-shot so --build-property propagates.
+# ── Phase 1: compile only ──────────────────────────────────────────
+# Build flags go here (the compile cares about them); the cache writes a
+# DFU package alongside the .hex, which `upload` will pick up below.
 COMPILE_ARGS=(compile --fqbn "$FQBN")
 [[ $CLEAN -eq 1 ]] && COMPILE_ARGS+=(--clean)
+COMPILE_ARGS+=(--build-property "compiler.cpp.extra_flags=${EXTRA}" "$SKETCH")
+arduino-cli "${COMPILE_ARGS[@]}"
+
+# ── Phase 2: upload (only when -p) ─────────────────────────────────
+# Run as a SEPARATE arduino-cli call so the DFU transfer starts within
+# ~1 s of the bootloader being addressed. With `compile --upload` the
+# compile step's 10–30 s delay was reliably colliding with the
+# bootloader's partial-app boot-loop and breaking the DFU session
+# mid-transfer (different byte position every retry). The split keeps
+# the DFU window stable.
 if [[ -n "$PORT" ]]; then
+  echo
   echo "Reminder: tag must be in DFU mode before flashing. Double-tap RESET first;"
   echo "          \`arduino-cli board list\` should show board name 'Unknown' for $PORT."
   echo
-  COMPILE_ARGS+=(--upload -p "$PORT")
+  arduino-cli upload --fqbn "$FQBN" -p "$PORT" "$SKETCH"
 fi
-COMPILE_ARGS+=(--build-property "compiler.cpp.extra_flags=${EXTRA}" "$SKETCH")
-arduino-cli "${COMPILE_ARGS[@]}"
 
 echo
 echo "Done."
 if [[ -z "$PORT" ]]; then
-  echo "To flash:"
+  echo "To flash when USB is connected (RESET double-tap if bootloader):"
   echo "  $0 $PROFILE -p /dev/cu.usbmodemXXXX"
 fi

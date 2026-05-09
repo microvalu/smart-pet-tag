@@ -305,9 +305,80 @@
 #define BLE_CMD_SYNC_REQUEST          0x01
 #define BLE_CMD_CALIBRATE             0x04
 #define BLE_CMD_FACTORY_RESET         0x05
+#define BLE_CMD_READ_POSTMORTEM       0x06
 #define BLE_TIME_SYNC_LEN             7
 #define CALIBRATION_DURATION_MS       5000UL
 #define CALIBRATION_PATH              "/calib.bin"
+
+/* ── Post-mortem log (#26 field forensics) ─────────────────────────
+ * Persistent ring of recent firmware INFO lines, kept in LittleFS so it
+ * survives the battery-pull recovery cycle that's the only known #26
+ * unwedge path. App reads via BLE_CMD_READ_POSTMORTEM (0x06) on the next
+ * sync. See docs/postmortem-log-design.md for the full design rationale.
+ *
+ * Set false (`-DPOSTMORTEM_ENABLE=false`) to compile out for an absolute-
+ * lowest-power production cut; the macros become no-ops and the flash
+ * file is never touched.
+ */
+#ifndef POSTMORTEM_ENABLE
+#define POSTMORTEM_ENABLE             true
+#endif
+
+/* File path; sibling of /hours.bin, /last_sync.bin, /calib.bin. */
+#define POSTMORTEM_PATH               "/postmortem.log"
+
+/* File-format magic + version. Header layout in postmortem.cpp. Do not
+ * change without bumping POSTMORTEM_VERSION and updating the app parser. */
+#define POSTMORTEM_MAGIC              0x504D4C47UL    /* 'GLPM' little-endian */
+#define POSTMORTEM_VERSION            1
+
+/* Each ring entry is fixed-size: 8B timestamps + 2B flags/len + 54B msg.
+ * Power of 2 for the BLE notify chunking; matches the design doc. */
+#define POSTMORTEM_ENTRY_SIZE         64
+#define POSTMORTEM_ENTRY_MSG_MAX      54
+
+/* Ring capacity (entries). 60 × 64 + 16-byte header = 3 856 B (~4 KB).
+ *
+ * Hard ceiling: Adafruit BSP's LittleFS partition is 7×4096 = 28 KB total
+ * (InternalFileSystem.cpp: LFS_FLASH_TOTAL_SIZE) and /hours.bin reserves
+ * up to ~24.5 KB (STORAGE_MAX_RECORDS=1750 × HOUR_RECORD_SIZE=15). That
+ * leaves ~3 KB for everything else after LittleFS metadata. A larger
+ * ring means pmlog_create_fresh() fails to pre-allocate, s_initialized
+ * stays false, and the BLE 0x06 retrieval streams 0 bytes — the v1 bug
+ * we hit on the bench. Keep this such that
+ *   (N×64 + 16) + (STORAGE_MAX_RECORDS×15) + ~2 KB margin <= 28 KB.
+ *
+ * 60 entries holds ~1 h of typical-cadence context (heartbeat 1/min +
+ * state-transition lines). Enough for #26's 2 h hang signature if we
+ * capture from failure backwards; not enough for the full pre-failure
+ * history. v2 should move the ring to a dedicated flash region outside
+ * LittleFS to escape this constraint. */
+#ifndef POSTMORTEM_RING_CAPACITY
+#define POSTMORTEM_RING_CAPACITY      60
+#endif
+
+/* RAM front-buffer entries. Flushed to flash in batch when full or after
+ * POSTMORTEM_FLUSH_INTERVAL_MS, whichever fires first. Sixteen × 64 B = 1 KB. */
+#ifndef POSTMORTEM_RAM_ENTRIES
+#define POSTMORTEM_RAM_ENTRIES        16
+#endif
+
+/* Wall-clock cadence for periodic flushes. ~5 min keeps battery cost
+ * bounded (~0.003%/day) without leaving too much in volatile RAM. */
+#ifndef POSTMORTEM_FLUSH_INTERVAL_MS
+#define POSTMORTEM_FLUSH_INTERVAL_MS  300000UL
+#endif
+
+/* "ALIVE t=... loops=... lp=... adv=... conn=..." heartbeat cadence.
+ * One-per-minute is cheap, gives a visible silence-gap signature on
+ * hang. Drop to 10 s for active debugging via -D override. */
+#ifndef POSTMORTEM_HEARTBEAT_MS
+#define POSTMORTEM_HEARTBEAT_MS       60000UL
+#endif
+
+/* Entry flag bits (postmortem.cpp). */
+#define POSTMORTEM_FLAG_PRE_FAULT     0x01    /* written from fault handler */
+#define POSTMORTEM_FLAG_BOOT_MARKER   0x02    /* first entry after boot */
 
 /* ── Storage ─────────────────────────────────────────────────────── */
 #define HOUR_LOG_PATH        "/hours.bin"

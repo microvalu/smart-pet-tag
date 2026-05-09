@@ -19,6 +19,7 @@
 #include "rtc.h"
 #include "ble_handler.h"
 #include "power.h"
+#include "postmortem.h"
 #include <bluefruit.h>
 
 void setup() {
@@ -38,6 +39,11 @@ void setup() {
         DBG_ERROR("Storage init failed\n");
         while (1) delay(1000);
     }
+
+    /* Post-mortem ring buffer — needs storage_init() to have succeeded so
+     * the LittleFS file can be opened. Capturing reset reason + boot count
+     * before ble_init() so the boot marker entry has the cleanest context. */
+    pmlog_init();
 
 #if FIRMWARE_CLEAR_STORAGE_ON_BOOT
     DBG_WARN("Storage: clearing activity log on boot (bench flag)\n");
@@ -91,12 +97,18 @@ static void log_power_audit(unsigned long now_ms) {
 }
 
 void loop() {
+    pmlog_poll();
     rtc_check_and_write_hours();
 
     if (syncRequested && Bluefruit.connected()) {
         syncRequested = false;
         if (imu_is_low_power()) imu_exit_low_power();
         ble_execute_sync();
+    }
+
+    if (postmortemReadRequested && Bluefruit.connected()) {
+        postmortemReadRequested = false;
+        ble_send_postmortem();
     }
 
     if (calibrationRequested) {
