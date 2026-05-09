@@ -285,14 +285,19 @@ jobs:
           # render correctly because the agent reviews the PR diff and cites
           # lines that ARE in a diff hunk, so position-mode lands at the
           # right hunk line.
+          # Hard-cap each comment body at ~360 chars (title prefix + 280 char
+          # body_md cap from the agent spec, plus margin). The reviewer flags;
+          # the resolver investigates — long inline essays just burn tokens
+          # and reader attention.
           COMMENTS=$(jq --argjson files "$PR_FILES_JSON" '
+            def trunc($n): if (. | length) > $n then (.[0:$n-1] + "…") else . end;
             (.findings // [])
             | map(select(.path != null and .line_start != null))
             | map(select(.path as $p | $files | index($p)))
             | map(
                 {
                   path: .path,
-                  body: ("**[\(.severity)]** \(.check // "review"): \(.title // "")\n\n\(.body_md // "")"),
+                  body: (("**[\(.severity)]** \(.check // "review"): \(.title // "")\n\n\(.body_md // "")") | trunc(360)),
                 } +
                 (if (.line_end // null) != null
                       and (.line_end | type == "number")

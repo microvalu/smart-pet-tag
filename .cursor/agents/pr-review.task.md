@@ -76,8 +76,10 @@ want a focused review of a single open PR.
       `line_end` in the JSON. The workflow drops findings without a line
       from the inline set; that's a regression in review value, so don't
       emit them.
+- [ ] Every `body_md` is ≤ 280 chars. No "Why it's wrong" / "Failure
+      path" / "Suggested fix" sub-headers. The reviewer flags; the
+      resolver investigates.
 - [ ] Markdown's `Findings: P0=N P1=N P2=N` line and JSON's `tally` agree.
-- [ ] No suggested fix > 30 lines.
 - [ ] Posted at most **one** review (skip the call entirely under CI).
 - [ ] If the PR touches firmware, the review notes that bench / collar
       verification is still required.
@@ -98,13 +100,11 @@ want a focused review of a single open PR.
 ## Findings
 
 ### [P0] <check name>: <short title>
-**File**: `path/to/file.ext:120-138`
-**What**: <≤ 10 lines of quoted code or one-paragraph description>
-**Why it's wrong**: <hard contract / repo invariant violated>
-**Failure path**: <user does X with device in state Y → result Z>
-**Suggested fix** (≤ 30 lines): <patch sketch or description + link>
+`path/to/file.ext:120-138` — <one-line statement of what's wrong; conflicts with `<authoritative source>` (`other/file:line`)>
 
-(repeat per finding, sorted P0 → P2)
+(repeat per finding, sorted P0 → P2; **one line per finding** in the
+markdown summary — no sub-headers, no Failure-path paragraph, no
+Suggested-fix snippet. The resolver opens the file and investigates.)
 
 ## Checks considered (skipped, with reason)
 
@@ -137,7 +137,7 @@ want a focused review of a single open PR.
       "path": ".cursor/agents/pr-review.checklist.md",
       "line_start": 144,
       "line_end": 146,
-      "body_md": "**What**: …\n\n**Why it's wrong**: …\n\n**Failure path**: …\n\n**Suggested fix**: …"
+      "body_md": "MPU pin numbers don't match `test/firmware/firmware_config_test.dart`. See that file for the authoritative pin map."
     }
   ],
   "skipped": [
@@ -164,10 +164,12 @@ Rules for the JSON:
   - `line_start` — required, the first line of the cited range.
   - `line_end` — optional; if present and `> line_start`, the inline
     comment is multi-line; if absent or equal to `line_start`, single-line.
-  - `body_md` — markdown body for the inline comment. Should include the
-    What / Why / Failure path / Suggested fix sub-headers from the markdown
-    schema, minus the redundant `**File**:` line (the inline anchor is the
-    file pointer).
+  - `body_md` — **terse** markdown body for the inline comment. ≤ 280
+    chars, ≈ 2–3 lines. State the problem in one clause and point at the
+    authoritative source-of-truth (`see other/file:line`). **No** What /
+    Why / Failure-path / Suggested-fix sub-headers, no code blocks, no
+    rationale paragraphs — the resolver investigates from there. Token
+    discipline matters; the per-finding text gets posted on every run.
 - `skipped[]` — one entry per skipped check; `check` is the integer ID
   (1–6), `name` is the human-readable name, `reason` is the one-line skip
   reason.

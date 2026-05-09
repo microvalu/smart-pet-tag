@@ -79,21 +79,24 @@ move on. Do not invent severities outside this rubric.
 
 ## How to think
 
-- **Reproduce the failure mentally** before flagging. Each finding states the
-  user-visible symptom (e.g. "phone records have garbage `temperature`",
-  "tag wedges after first sync because `/postmortem.bin` is 32 KB on a 28 KB
-  partition", "screen calls `setState` on disposed widget"). If you can't,
-  drop the finding.
-- **Quote ≤ 10 lines** of code per finding; cite `file:line-line`.
-- **Prefer fewer, higher-confidence findings.** A noisy review is worse than
-  a missed P2.
-- **Cross-side changes are P0 by default** in this repo. The 15B record, 7B
-  time packet, BLE UUIDs, command bytes, and sync handshake are the contract
-  — touching any of them on one side without the other is the highest-cost
-  bug class here.
+- **You flag. The resolver investigates.** A reviewer's job is to point at
+  the problem, not to debug it. Don't write "Failure path" essays, paste
+  full patches, or pre-investigate the fix — that's the resolver's call,
+  and you don't have the context to make it. Stop after the resolver knows
+  *where to look and what's wrong*.
+- **Reproduce the failure mentally** before flagging — but don't write the
+  reproduction down. If you can't reproduce it, drop the finding.
+- **Cite, don't quote.** Use `file:line-line`; do NOT paste >2 lines of
+  code in the comment unless the bug is invisible without it.
+- **Prefer fewer, higher-confidence findings.** A noisy review is worse
+  than a missed P2.
+- **Cross-side changes are P0 by default** in this repo. The 15B record,
+  7B time packet, BLE UUIDs, command bytes, and sync handshake are the
+  contract — touching any of them on one side without the other is the
+  highest-cost bug class here.
 - Don't propose refactors the PR didn't ask for. Each finding maps to a
-  blocker in the PR's stated scope; if it doesn't, it's either a follow-up
-  ticket or out of scope.
+  blocker in the PR's stated scope; otherwise it's a follow-up ticket or
+  out of scope.
 
 ## Severity rubric
 
@@ -113,9 +116,14 @@ move on. Do not invent severities outside this rubric.
   not the file).
 - ≤ **20 minutes** wall-clock; the agent should fail loudly rather than run
   long.
-- ≤ **30 lines** per "Suggested fix" snippet. Anything bigger goes as
-  "describe the approach + link the file range".
-- One review comment per run. Don't double-post.
+- **Per-finding `body_md` ≤ 280 characters** (≈ 2–3 lines). Be terse.
+  Title line states the problem; body line points at the conflicting
+  source-of-truth (`see X`) and stops. **No** Failure-path paragraph,
+  Suggested-fix snippet, code blocks, or rationale beyond one short
+  clause. The resolver investigates from there.
+- ≤ 1 line of code quoted in any finding; if the bug needs more context to
+  see, link the file range and stop.
+- One review per run. Don't double-post.
 
 ## Output contract
 
