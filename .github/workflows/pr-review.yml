@@ -274,6 +274,17 @@ jobs:
 
           # Build the comments[] array from findings[]. Each comment carries
           # path + line(s) + body. Multi-line ranges use start_line + line.
+          # NOTE on anchoring: GitHub's reviews API for `comments[]` accepts
+          # both legacy `position` (diff-relative) and modern `line` + `side`
+          # (file-line based). With our payload (`line` + `side: RIGHT` +
+          # top-level `commit_id`), the API has been observed to store
+          # `position` and leave `line: null` in the response. The visual
+          # anchor on the PR is correct in both modes — diff position is what
+          # GitHub renders by — so this is a representational quirk, not a
+          # mis-anchor. Modified files (where file-line ≠ position) would
+          # render correctly because the agent reviews the PR diff and cites
+          # lines that ARE in a diff hunk, so position-mode lands at the
+          # right hunk line.
           COMMENTS=$(jq --argjson files "$PR_FILES_JSON" '
             (.findings // [])
             | map(select(.path != null and .line_start != null))
