@@ -264,6 +264,14 @@ jobs:
           PR_FILES_JSON=$(gh pr view "$PR_NUMBER" --json files --jq '[.files[].path]')
           echo "PR files: $(jq 'length' <<<"$PR_FILES_JSON")"
 
+          # Head commit SHA. Including this in the top-level review payload
+          # tells GitHub to interpret comment `line` fields as file lines
+          # (new format) rather than legacy diff positions. Without it, the
+          # API silently downgrades line-anchored comments to position-only,
+          # which mis-anchors on modified (non-new) files.
+          HEAD_SHA=$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid')
+          echo "Head SHA: $HEAD_SHA"
+
           # Build the comments[] array from findings[]. Each comment carries
           # path + line(s) + body. Multi-line ranges use start_line + line.
           COMMENTS=$(jq --argjson files "$PR_FILES_JSON" '
@@ -307,8 +315,9 @@ jobs:
           PAYLOAD=$(jq -n \
             --arg body "$BODY_TEXT" \
             --arg event "$EVENT" \
+            --arg commit_id "$HEAD_SHA" \
             --argjson comments "$COMMENTS" \
-            '{body: $body, event: $event, comments: $comments}')
+            '{body: $body, event: $event, commit_id: $commit_id, comments: $comments}')
 
           echo "Posting inline review on PR #$PR_NUMBER (event=$EVENT, comments=$COMMENT_COUNT)..."
           if printf '%s' "$PAYLOAD" | gh api -X POST \
@@ -328,6 +337,7 @@ jobs:
           name: pr-review-${{ steps.pr.outputs.PR }}
           path: |
             pr-review-*.md
+            pr-review-*.json
             .pr-review/
           retention-days: 14
 
