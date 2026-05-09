@@ -332,28 +332,27 @@ static void pre_sync_tick(void) {
 }
 
 static void backfill_pre_sync_records(void) {
-    /* Called by rtc_set_time() on the unsynced→synced transition (and only
-     * AFTER rtc_record_sync_point() has populated s_sync_unix_sec /
-     * millisAtSync). Walks the ring, derives each entry's wall-clock
-     * timestamp from the freshly known sync time, and persists. */
+    /* Called by rtc_record_sync_point() on the unsynced→synced transition
+     * (after s_sync_unix_sec is populated). Walks the ring; each entry
+     * gets stamped at a wall-clock hour bucket relative to the sync
+     * hour. We don't try to be ms-accurate about when the real-time
+     * captures actually happened — count + sync time is sufficient. The
+     * chart groups by hour anyway, so a bucket-aligned label is what the
+     * UI wants. The first post-sync flush writes the bucket containing
+     * the sync time itself, so we walk back from there. */
     if (s_pre_sync_count == 0u) return;
     if (!s_time_synced) return;
     if (s_sync_unix_sec == 0u) return;
 
-    uint32_t now = millis();
-    uint32_t since_last_real_ms = now - s_pre_sync_last_ms;
-    uint32_t since_last_wall_sec =
-        (uint32_t)((uint64_t)since_last_real_ms * (uint64_t)WALL_TIME_SPEEDUP / 1000ULL);
-    if (since_last_wall_sec >= s_sync_unix_sec) {
-        /* Defensive: would underflow. Treat as if last boundary == sync. */
-        since_last_wall_sec = 0u;
-    }
-    uint32_t last_boundary_unix = s_sync_unix_sec - since_last_wall_sec;
+    /* Bucket containing the sync moment, e.g. sync at 22:30 → 22:00 bucket. */
+    uint32_t sync_bucket_start =
+        s_sync_unix_sec - (s_sync_unix_sec % (uint32_t)STORE_BUCKET_SECONDS);
 
     for (uint8_t i = 0; i < s_pre_sync_count; i++) {
-        uint32_t hours_before_last = (uint32_t)(s_pre_sync_count - 1u - i);
-        uint32_t hour_unix =
-            last_boundary_unix - hours_before_last * (uint32_t)STORE_BUCKET_SECONDS;
+        uint32_t hours_before_sync = (uint32_t)(s_pre_sync_count - i);
+        uint32_t offset_sec = hours_before_sync * (uint32_t)STORE_BUCKET_SECONDS;
+        if (offset_sec >= sync_bucket_start) continue;     /* defensive */
+        uint32_t hour_unix = sync_bucket_start - offset_sec;
 
         RtcTime ht;
         unix_seconds_to_rtc(hour_unix, &ht);
@@ -381,7 +380,8 @@ static void backfill_pre_sync_records(void) {
                  s_pre_sync_buf[i].activity_index);
     }
     s_pre_sync_count = 0u;
-    s_pre_sync_last_ms = now;
+    /* s_pre_sync_last_ms intentionally not touched — pre_sync_tick
+     * early-returns once s_time_synced=true, so the value is moot. */
 }
 
 void rtc_check_and_write_hours(void) {
