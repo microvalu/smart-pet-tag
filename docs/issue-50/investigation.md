@@ -118,7 +118,24 @@ displayed at the leftmost bucket which is "12 AM" in the legend).
 - The user happened to view a surface (or had storage in a state) where
   the 1970 records broke through to a visible bucket.
 
-## Fix outline
+## Fix outline (two layers, defense-in-depth)
+
+**Layer 1 — write-time guard (the fix below):** firmware doesn't bucket
+activity into `/hours.bin` until time is set.
+
+**Layer 2 — wire-time guard (added on the same PR):** firmware refuses
+to stream records over BLE until time is set this session. Even if a
+malformed sync flow somehow writes `0x01` to the time characteristic
+without first sending a valid 7-byte time packet, [`ble_execute_sync()`](../../hardware/firmware/ble_handler.cpp)
+short-circuits to "send empty end marker", which lets the phone's existing
+ACK path re-send time and unlock the next sync. Hard contract: **no
+records leave the tag until wall time is known**. The phone's
+[`BleService._performRomSyncBody`](../../lib/services/ble_service.dart)
+already does time-then-sync ordering; the firmware-side guard is for
+silent time-write failures and stale-flag reconnect races, not for
+fixing the phone flow.
+
+### Layer 1: write-time guard
 
 Single firmware change in [rtc.cpp](../../hardware/firmware/rtc.cpp):
 

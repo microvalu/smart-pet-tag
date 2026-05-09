@@ -198,6 +198,25 @@ void ble_execute_sync(void) {
         return;
     }
 
+    /* Hard contract for issue #50: never stream records before the phone
+     * has set wall time this session. The phone's _performRomSyncBody
+     * already writes the 7B time packet before the 0x01 sync command, so
+     * this branch should be dead in healthy paths. If it ever fires
+     * (silent time-write failure, stale syncRequested across a reconnect
+     * race), we send the all-zero end marker immediately so the phone's
+     * existing ACK path runs — that re-sends time, sets s_time_synced,
+     * and the next sync goes through cleanly. No phone-side change. */
+    if (!rtc_is_time_synced()) {
+        DBG_WARN("Sync: refused — time not set; sending empty end marker\n");
+        HourRecord end;
+        memset(&end, 0, sizeof(end));
+        if (Bluefruit.connected()) {
+            (void)dataChar.notify(&end, sizeof(end));
+        }
+        syncState = SYNC_WAIT_ACK;
+        return;
+    }
+
     /* Negotiate larger MTU + extended data length only now, the first time
      * the phone actually asks for data — saves a few link-layer exchanges
      * on every "keep alive" reconnect that never syncs. */
