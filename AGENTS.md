@@ -96,6 +96,20 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
   Prompts: [.cursor/agents/issue-followup.system.md](.cursor/agents/issue-followup.system.md),
   [.cursor/agents/issue-followup.task.md](.cursor/agents/issue-followup.task.md);
   operator notes: [docs/issue-followup/README.md](docs/issue-followup/README.md).
+- **pr-review** — walks an open PR against this repo's six known failure
+  modes (cross-stack contract, LittleFS budget, pin map vs schematic,
+  `mounted` after async, test coverage, format/analyze drift) and posts one
+  review with **inline comments** at each cited `file:line` (or
+  `--request-changes` on P0). Read-only on the worktree; never approves.
+  Triggers: `pull_request` opened/ready-for-review (path-filtered to files
+  the checks care about; pushes do **not** retrigger), `/review`
+  issue-comment, or manual `workflow_dispatch`. Add `[skip-review]` to a
+  PR title to suppress auto-runs on that PR. Phased rollout via repo var
+  `PR_REVIEW_MODE` (`shadow` → `live`).
+  Prompts: [.cursor/agents/pr-review.system.md](.cursor/agents/pr-review.system.md),
+  [.cursor/agents/pr-review.task.md](.cursor/agents/pr-review.task.md),
+  [.cursor/agents/pr-review.checklist.md](.cursor/agents/pr-review.checklist.md);
+  workflow: [.github/workflows/pr-review.yml](.github/workflows/pr-review.yml).
 
 ## Default rules for any agent in this repo
 
