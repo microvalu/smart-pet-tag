@@ -25,6 +25,19 @@ GitHub **rejects commas** in label names. If you prefer another name, export:
 export ISSUE_FOLLOWUP_LABEL='your-label-here'
 ```
 
+## Required flow (agents + humans)
+
+When a fix **lands** for one or more GitHub issues, **both** steps apply to **each**
+touched issue in the **same** pass:
+
+1. **Add the label** — `ensure-label` then `add-label` (board shows “attempted, not verified”).
+2. **Post a comment** — Explain **what** changed, **where** (paths / knobs), and **what**
+   still needs field or bench proof. No issue should be labeled without a comment, and
+   comments without the label are incomplete for this workflow.
+
+Agent prompts that encode this: [`.cursor/agents/issue-followup.system.md`](../../.cursor/agents/issue-followup.system.md)
+and [`.cursor/agents/issue-followup.task.md`](../../.cursor/agents/issue-followup.task.md).
+
 ## Script helper
 
 From repo root:
@@ -55,7 +68,8 @@ DRY_RUN=1 scripts/gh-issue-followup.sh add-label 14 15
 1. Open **Cursor agent** with the **issue-followup** task file pasted or referenced.
 2. Supply: branch name, PR link, and issue numbers (or ask the agent to parse the
    latest commit message).
-3. Review drafted comments before posting if the run is sensitive.
+3. Confirm the agent completes **label + comment** for every issue (see **Required flow**).
+4. Review drafted comments before posting if the run is sensitive.
 
 ## After verification
 
