@@ -118,10 +118,10 @@ displayed at the leftmost bucket which is "12 AM" in the legend).
 - The user happened to view a surface (or had storage in a state) where
   the 1970 records broke through to a visible bucket.
 
-## Fix outline (two layers, defense-in-depth)
+## Fix outline (three layers, defense-in-depth)
 
 **Layer 1 — write-time guard (the fix below):** firmware doesn't bucket
-activity into `/hours.bin` until time is set.
+activity directly into `/hours.bin` until time is set.
 
 **Layer 2 — wire-time guard (added on the same PR):** firmware refuses
 to stream records over BLE until time is set this session. Even if a
@@ -134,6 +134,18 @@ records leave the tag until wall time is known**. The phone's
 already does time-then-sync ordering; the firmware-side guard is for
 silent time-write failures and stale-flag reconnect races, not for
 fixing the phone flow.
+
+**Layer 3 — pre-sync hour ring + back-fill on time-sync (added on the
+same PR):** instead of dropping pre-sync activity, the firmware buffers
+a `HourRecord` snapshot at every elapsed-hour boundary into a 24-entry
+RAM ring with placeholder `year/month/day/hour`. The first time-sync
+that flips `s_time_synced` calls `backfill_pre_sync_records()`, which
+derives each entry's wall-clock time from `sync_unix - hours_before_last
+× STORE_BUCKET_SECONDS`, fixes up the placeholders, and persists them.
+RAM cost: ~360 bytes (24 × 15 B HourRecord) plus a few state words.
+Buffer cap is 24 hours; pre-sync wear beyond that drops newer entries
+(rare in practice — first-contact pairing closes the unsynced window
+within minutes for typical users).
 
 ### Layer 1: write-time guard
 
