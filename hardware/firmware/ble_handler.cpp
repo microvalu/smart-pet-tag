@@ -78,7 +78,7 @@ static void on_connect(uint16_t conn_hdl) {
     else if (mv >= 2700) pct = (uint8_t)(80 + ((uint32_t)(mv - 2700) * 20UL) / 300UL);
     else if (mv >= 2500) pct = (uint8_t)(50 + ((uint32_t)(mv - 2500) * 30UL) / 200UL);
     else if (mv >= 2200) pct = (uint8_t)(20 + ((uint32_t)(mv - 2200) * 30UL) / 300UL);
-    else if (mv >= 2000) pct = (uint8_t)((((uint32_t)(mv - 2000)) * 20UL) / 200UL);
+    else if (mv >= 2000) pct = (uint8_t)(0  + ((uint32_t)(mv - 2000) * 20UL) / 200UL);
     else                 pct = 0;
     blebas.write(pct);
     syncState = SYNC_IDLE;
