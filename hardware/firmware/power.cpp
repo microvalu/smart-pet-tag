@@ -28,8 +28,22 @@ void power_init(void) {
     /* Set SAADC resolution for analogReadVDDHDIV5() math below. The external
      * R14/R15 divider on BATTERY_SENSE_PIN is intentionally NOT consulted —
      * the schematic routes it to P0.24 which is not a SAADC channel on
-     * nRF52840 (#45). We read VDDH internally instead. */
+     * nRF52840 (#45). We read VDDH internally instead.
+     *
+     * Acquisition time is the load-bearing knob (#45 follow-up): the BSP
+     * default is 3 µs (analogSampleTime not called), which per the nRF52840
+     * datasheet supports source impedance up to ~10 kΩ. The chip-internal
+     * VDDH/5 divider has higher source impedance than that, especially when
+     * the rail is unloaded (LP rest) — the sample-and-hold cap doesn't fully
+     * charge in 3 µs and the count comes back low. The 2026-05-09 field dump
+     * showed exactly this: vbat=664-673 mV in LP rest, vbat=1508-1560 mV
+     * post-boot under load. Bumping to 40 µs (≈ 800 kΩ supported) eliminates
+     * the load-dependence. Calibrate the SAADC offset once at boot to remove
+     * the 0-count DC offset (chip-and-temperature dependent, typically a few
+     * counts). */
     analogReadResolution(BATTERY_ADC_RESOLUTION_BITS);
+    analogSampleTime(40);
+    analogCalibrateOffset();
 #endif
 
     power_log_state();
@@ -88,9 +102,11 @@ uint16_t battery_read_mv(void) {
      * typically ~Vcell minus 0.1-0.4 V depending on load and temperature.
      * Curve knees in BatteryCurve are calibrated against VDDH directly.
      *
-     * SAADC config (set elsewhere): gain 1/6, ref 0.6 V → full scale 3.6 V
-     * at the SAADC input. Internal /5 means VDDH at full scale = 18 V (we
-     * never get there). To recover VDDH:
+     * SAADC config (set in power_init()): gain 1/6, ref 0.6 V → full scale
+     * 3.6 V at the SAADC input. Internal /5 means VDDH at full scale = 18 V
+     * (we never get there). Acquisition time is 40 µs (not the BSP's 3 µs
+     * default) so the high-impedance VDDH/5 source charges the sample cap
+     * in time even when the rail is unloaded. To recover VDDH:
      *   VDDH_mV = raw × ADC_REF_MV / ADC_MAX_COUNT × 5
      */
     uint32_t raw = analogReadVDDHDIV5();
