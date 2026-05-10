@@ -16,8 +16,7 @@ instead of grepping.
 The current product surface: one **activity index** (0–100), **Active vs
 Rest** labels, **trend**, **routine**, and **device trust**. Walk, run,
 step counter, and sleep concepts are deliberately out. Source of truth:
-[docs/mlp-spec.md](mlp-spec.md) and the plan in
-[.cursor/plans/mlp_motion_intelligence_e4b8c0d1.plan.md](../.cursor/plans/mlp_motion_intelligence_e4b8c0d1.plan.md).
+[docs/mlp-spec.md](mlp-spec.md).
 
 ### Activity index
 

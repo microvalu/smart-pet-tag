@@ -1,0 +1,398 @@
+name: PR Review
+
+# On-demand Cursor PR-review agent. Walks a single open PR against this
+# repo's six known failure modes (cross-stack contract, LittleFS budget,
+# pin map vs schematic, mounted-after-async, test coverage, format/analyze
+# drift) and either uploads the review as an artifact (shadow phase) or
+# posts it to the PR (live phase).
+#
+# Phased rollout (override via workflow_dispatch input or repo variable):
+#   shadow → write pr-review-<N>.md, upload as artifact, do NOT post (default)
+#   live   → post the review with `gh pr review`; --request-changes on any P0
+#
+# Set the repo variable PR_REVIEW_MODE to flip phases without code edits.
+# Required repo secret: CURSOR_API_KEY.
+# Optional repo variable: CURSOR_AGENT_MODEL (defaults to a sensible pick).
+#
+# Triggers:
+#   - pull_request (opened, reopened, ready_for_review) — auto, skips drafts
+#   - issue_comment with body starting with "/review" — slash command on a PR
+#   - workflow_dispatch — manual, takes a PR number
+#
+# Note on forks: this workflow uses `pull_request`, not `pull_request_target`,
+# so PRs from forks get a read-only GITHUB_TOKEN. The agent will write the
+# review file but `gh pr review` will fail; that's the safe default for
+# untrusted code paths. Same-repo PRs (the common case here) get full write.
+
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+    # Path filter: auto-trigger only when the PR touches files the six
+    # checks actually care about. Docs-only or unrelated PRs save the
+    # token/CI minutes for explicit /review or workflow_dispatch.
+    paths:
+      - 'lib/**'
+      - 'hardware/firmware/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'analysis_options.yaml'
+      - '.github/workflows/**'
+      - '.cursor/agents/**'
+      - 'AGENTS.md'
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to review."
+        type: number
+        required: true
+      mode:
+        description: "Review mode (overrides repo var PR_REVIEW_MODE)."
+        type: choice
+        required: false
+        default: ""
+        options:
+          - ""
+          - shadow
+          - live
+
+concurrency:
+  # One run per PR; queued runs cancel the previous to avoid duplicate reviews
+  # when the author pushes a flurry of commits.
+  group: pr-review-${{ github.event.pull_request.number || github.event.inputs.pr_number || github.event.issue.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  # Required so the agent (and the post step) can read the PR's CI rollup
+  # via `gh pr checks` / `statusCheckRollup`. Without it the agent flags
+  # CI status as "unknown from API" even on a green PR.
+  checks: read
+
+jobs:
+  review:
+    name: Cursor PR review
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    # Gate the job:
+    # - pull_request: skip drafts; honor `[skip-review]` opt-out in the
+    #   PR title so authors can suppress auto-runs on a per-PR basis
+    #   without losing the option to ask via `/review`.
+    # - issue_comment: only on PRs (not regular issues), only when body
+    #   starts with "/review". Slash command always honored — the human
+    #   asked for it explicitly.
+    # - workflow_dispatch: always (manual override).
+    if: |
+      (github.event_name == 'pull_request'
+        && github.event.pull_request.draft != true
+        && !contains(github.event.pull_request.title, '[skip-review]')) ||
+      (github.event_name == 'issue_comment'
+        && github.event.issue.pull_request != null
+        && startsWith(github.event.comment.body, '/review')) ||
+      github.event_name == 'workflow_dispatch'
+
+    env:
+      FLUTTER_VERSION: "3.41.0"
+      PR_REVIEW_MODE: ${{ github.event.inputs.mode != '' && github.event.inputs.mode || vars.PR_REVIEW_MODE || 'shadow' }}
+      CURSOR_AGENT_MODEL: ${{ vars.CURSOR_AGENT_MODEL || 'auto' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Resolve PR number
+        id: pr
+        run: |
+          set -euo pipefail
+          case "${{ github.event_name }}" in
+            pull_request)     PR="${{ github.event.pull_request.number }}" ;;
+            issue_comment)    PR="${{ github.event.issue.number }}" ;;
+            workflow_dispatch) PR="${{ github.event.inputs.pr_number }}" ;;
+            *) echo "::error::unsupported event"; exit 1 ;;
+          esac
+          if [[ -z "$PR" || "$PR" == "null" ]]; then
+            echo "::error::could not resolve PR number"
+            exit 1
+          fi
+          echo "PR=$PR" >> "$GITHUB_OUTPUT"
+          echo "Resolved PR=$PR (event=${{ github.event_name }}, mode=$PR_REVIEW_MODE)"
+
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          # Fetch the PR head ref so the agent reviews the actual proposed
+          # code, not main. The agent also calls `gh pr diff` which works
+          # regardless of which ref is checked out.
+          ref: refs/pull/${{ steps.pr.outputs.PR }}/head
+          fetch-depth: 50
+
+      - name: Fetch base for diff context
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=50 origin main:refs/remotes/origin/main || true
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Pre-collect signals — analyze
+        continue-on-error: true
+        run: |
+          mkdir -p .pr-review
+          flutter analyze --no-fatal-infos | tee .pr-review/analyze.txt
+
+      - name: Pre-collect signals — tests
+        continue-on-error: true
+        run: flutter test --reporter compact | tee .pr-review/tests.txt
+
+      - name: Install Cursor CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL https://cursor.com/install | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run Cursor pr-review agent
+        id: agent
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          PR_NUMBER: ${{ steps.pr.outputs.PR }}
+          # Always dry-run under CI: the workflow does the posting in the
+          # "Post review" step below after parsing the verdict from the
+          # generated file. Keeps the gate one place (the workflow), not
+          # split between agent + workflow.
+          PR_REVIEW_DRY_RUN: "1"
+        run: |
+          set -euo pipefail
+          if [[ -z "${CURSOR_API_KEY:-}" ]]; then
+            echo "::error::CURSOR_API_KEY secret is not set"
+            exit 1
+          fi
+
+          # Prepend the PR number to the task prompt so the agent doesn't
+          # need to re-derive it from the workflow context.
+          PROMPT="$(printf 'PR: %s\n\nPR_REVIEW_DRY_RUN=%s (when 1, write the file but do NOT post)\n\n---\n\n' "$PR_NUMBER" "$PR_REVIEW_DRY_RUN")"
+          PROMPT+="$(cat .cursor/agents/pr-review.task.md)"
+
+          MODEL_ARG=()
+          if [[ "$CURSOR_AGENT_MODEL" != "auto" && -n "$CURSOR_AGENT_MODEL" ]]; then
+            MODEL_ARG=(--model "$CURSOR_AGENT_MODEL")
+          fi
+
+          echo "Running cursor-agent (model=${CURSOR_AGENT_MODEL}, dry_run=${PR_REVIEW_DRY_RUN})..."
+          cursor-agent "${MODEL_ARG[@]}" \
+            --force \
+            --output-format text \
+            -p "$PROMPT" \
+            > .pr-review/agent-stdout.log 2>&1 || {
+              echo "::error::cursor-agent exited non-zero. See agent-stdout.log artifact."
+              tail -200 .pr-review/agent-stdout.log || true
+              exit 1
+            }
+
+      - name: Locate review files and parse verdict
+        id: file
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.PR }}
+        run: |
+          set -euo pipefail
+          MD="pr-review-${PR_NUMBER}.md"
+          JSON="pr-review-${PR_NUMBER}.json"
+
+          if [[ ! -f "$MD" ]]; then
+            echo "::warning::Agent did not produce $MD"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "verb=none"     >> "$GITHUB_OUTPUT"
+            echo "event=none"    >> "$GITHUB_OUTPUT"
+            echo "p0=0"          >> "$GITHUB_OUTPUT"
+            echo "has_json=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "md_path=$MD"   >> "$GITHUB_OUTPUT"
+          echo "json_path=$JSON" >> "$GITHUB_OUTPUT"
+
+          # Prefer JSON sidecar for verdict (structured, reliable). Fall back
+          # to grepping the markdown header line. The two should agree.
+          P0=0
+          HAS_JSON=false
+          if [[ -f "$JSON" ]] && jq -e '.tally.p0' "$JSON" >/dev/null 2>&1; then
+            P0=$(jq -r '.tally.p0 // 0' "$JSON")
+            HAS_JSON=true
+          else
+            P0=$(grep -oE 'P0=[0-9]+' "$MD" | head -n1 | cut -d= -f2 || true)
+            P0="${P0:-0}"
+          fi
+
+          if [[ "$P0" -gt 0 ]]; then
+            VERB="--request-changes"
+            EVENT="REQUEST_CHANGES"
+          else
+            VERB="--comment"
+            EVENT="COMMENT"
+          fi
+          echo "p0=$P0"             >> "$GITHUB_OUTPUT"
+          echo "verb=$VERB"         >> "$GITHUB_OUTPUT"
+          echo "event=$EVENT"       >> "$GITHUB_OUTPUT"
+          echo "has_json=$HAS_JSON" >> "$GITHUB_OUTPUT"
+          wc -l "$MD" || true
+          [[ "$HAS_JSON" == "true" ]] && wc -l "$JSON" || true
+          echo "Parsed: P0=$P0 verb=$VERB event=$EVENT json=$HAS_JSON"
+
+      - name: Post review (live mode only)
+        if: env.PR_REVIEW_MODE == 'live' && steps.file.outputs.found == 'true'
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.PR }}
+          VERB: ${{ steps.file.outputs.verb }}
+          EVENT: ${{ steps.file.outputs.event }}
+          MD_PATH: ${{ steps.file.outputs.md_path }}
+          JSON_PATH: ${{ steps.file.outputs.json_path }}
+          HAS_JSON: ${{ steps.file.outputs.has_json }}
+        run: |
+          set -euo pipefail
+
+          # Strategy:
+          #   1. If JSON sidecar present, build a review with INLINE COMMENTS
+          #      via the reviews API: each finding becomes a comment anchored
+          #      at its file:line. Filter findings to paths that exist in the
+          #      PR's diff (the API rejects anchors on non-diff files).
+          #   2. If no findings can be anchored, post a body-only review with
+          #      the full markdown.
+          #   3. If the inline API call fails for any reason (line not in
+          #      diff, schema reject, etc.), fall back to body-only too.
+
+          post_body_only () {
+            echo "Posting body-only review on PR #$PR_NUMBER with $VERB"
+            gh pr review "$PR_NUMBER" "$VERB" --body-file "$MD_PATH"
+          }
+
+          if [[ "$HAS_JSON" != "true" ]]; then
+            echo "No JSON sidecar — body-only review"
+            post_body_only
+            exit 0
+          fi
+
+          # Get the list of paths in this PR's diff. Inline anchors must
+          # reference one of these.
+          PR_FILES_JSON=$(gh pr view "$PR_NUMBER" --json files --jq '[.files[].path]')
+          echo "PR files: $(jq 'length' <<<"$PR_FILES_JSON")"
+
+          # Head commit SHA. Including this in the top-level review payload
+          # tells GitHub to interpret comment `line` fields as file lines
+          # (new format) rather than legacy diff positions. Without it, the
+          # API silently downgrades line-anchored comments to position-only,
+          # which mis-anchors on modified (non-new) files.
+          HEAD_SHA=$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid')
+          echo "Head SHA: $HEAD_SHA"
+
+          # Build the comments[] array from findings[]. Each comment carries
+          # path + line(s) + body. Multi-line ranges use start_line + line.
+          # NOTE on anchoring: GitHub's reviews API for `comments[]` accepts
+          # both legacy `position` (diff-relative) and modern `line` + `side`
+          # (file-line based). With our payload (`line` + `side: RIGHT` +
+          # top-level `commit_id`), the API has been observed to store
+          # `position` and leave `line: null` in the response. The visual
+          # anchor on the PR is correct in both modes — diff position is what
+          # GitHub renders by — so this is a representational quirk, not a
+          # mis-anchor. Modified files (where file-line ≠ position) would
+          # render correctly because the agent reviews the PR diff and cites
+          # lines that ARE in a diff hunk, so position-mode lands at the
+          # right hunk line.
+          # Hard-cap each comment body at ~360 chars (title prefix + 280 char
+          # body_md cap from the agent spec, plus margin). The reviewer flags;
+          # the resolver investigates — long inline essays just burn tokens
+          # and reader attention.
+          COMMENTS=$(jq --argjson files "$PR_FILES_JSON" '
+            def trunc($n): if (. | length) > $n then (.[0:$n-1] + "…") else . end;
+            (.findings // [])
+            | map(select(.path != null and .line_start != null))
+            | map(select(.path as $p | $files | index($p)))
+            | map(
+                {
+                  path: .path,
+                  body: (("**[\(.severity)]** \(.check // "review"): \(.title // "")\n\n\(.body_md // "")") | trunc(360)),
+                } +
+                (if (.line_end // null) != null
+                      and (.line_end | type == "number")
+                      and (.line_end > .line_start)
+                  then {start_line: .line_start, start_side: "RIGHT", line: .line_end, side: "RIGHT"}
+                  else {line: .line_start, side: "RIGHT"}
+                end)
+              )
+          ' "$JSON_PATH")
+          COMMENT_COUNT=$(jq 'length' <<<"$COMMENTS")
+          echo "Inline comments to post: $COMMENT_COUNT"
+
+          if [[ "$COMMENT_COUNT" -eq 0 ]]; then
+            echo "No anchorable findings — body-only review"
+            post_body_only
+            exit 0
+          fi
+
+          # Strip the "## Findings ... " section from the markdown body — its
+          # contents are now inline. Keep header / Skipped / Notes / etc.
+          BODY_TEXT=$(awk '
+            BEGIN { skip = 0 }
+            /^## Findings([ \t]|$)/ { skip = 1; next }
+            /^## / && skip { skip = 0 }
+            !skip { print }
+          ' "$MD_PATH")
+          if ! grep -q "[A-Za-z]" <<<"$BODY_TEXT"; then
+            BODY_TEXT="(see inline comments)"
+          fi
+
+          PAYLOAD=$(jq -n \
+            --arg body "$BODY_TEXT" \
+            --arg event "$EVENT" \
+            --arg commit_id "$HEAD_SHA" \
+            --argjson comments "$COMMENTS" \
+            '{body: $body, event: $event, commit_id: $commit_id, comments: $comments}')
+
+          echo "Posting inline review on PR #$PR_NUMBER (event=$EVENT, comments=$COMMENT_COUNT)..."
+          if printf '%s' "$PAYLOAD" | gh api -X POST \
+              -H "Accept: application/vnd.github+json" \
+              "/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
+              --input - >/dev/null; then
+            echo "Inline review posted."
+          else
+            echo "::warning::Inline review post failed; falling back to body-only"
+            post_body_only
+          fi
+
+      - name: Upload review artifact
+        if: always() && steps.file.outputs.found == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-review-${{ steps.pr.outputs.PR }}
+          path: |
+            pr-review-*.md
+            pr-review-*.json
+            .pr-review/
+          retention-days: 14
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## PR Review run"
+            echo ""
+            echo "- PR: #${{ steps.pr.outputs.PR }}"
+            echo "- Event: \`${{ github.event_name }}\`"
+            echo "- Mode: \`${{ env.PR_REVIEW_MODE }}\`"
+            echo "- Review file produced: \`${{ steps.file.outputs.found }}\`"
+            echo "- Verdict: \`${{ steps.file.outputs.verb }}\` (P0=${{ steps.file.outputs.p0 }})"
+            if [[ "${{ env.PR_REVIEW_MODE }}" == "shadow" ]]; then
+              echo ""
+              echo "_Shadow mode — review uploaded as artifact, not posted._"
+            elif [[ "${{ steps.file.outputs.found }}" == "true" ]]; then
+              echo ""
+              echo "_Live mode — review posted to PR #${{ steps.pr.outputs.PR }}._"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

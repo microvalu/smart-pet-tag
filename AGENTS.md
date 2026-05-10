@@ -96,13 +96,27 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
   Prompts: [.cursor/agents/issue-followup.system.md](.cursor/agents/issue-followup.system.md),
   [.cursor/agents/issue-followup.task.md](.cursor/agents/issue-followup.task.md);
   operator notes: [docs/issue-followup/README.md](docs/issue-followup/README.md).
+- **pr-review** — walks an open PR against this repo's six known failure
+  modes (cross-stack contract, LittleFS budget, pin map vs schematic,
+  `mounted` after async, test coverage, format/analyze drift) and posts one
+  review with **inline comments** at each cited `file:line` (or
+  `--request-changes` on P0). Read-only on the worktree; never approves.
+  Triggers: `pull_request` opened/ready-for-review (path-filtered to files
+  the checks care about; pushes do **not** retrigger), `/review`
+  issue-comment, or manual `workflow_dispatch`. Add `[skip-review]` to a
+  PR title to suppress auto-runs on that PR. Phased rollout via repo var
+  `PR_REVIEW_MODE` (`shadow` → `live`).
+  Prompts: [.cursor/agents/pr-review.system.md](.cursor/agents/pr-review.system.md),
+  [.cursor/agents/pr-review.task.md](.cursor/agents/pr-review.task.md),
+  [.cursor/agents/pr-review.checklist.md](.cursor/agents/pr-review.checklist.md);
+  workflow: [.github/workflows/pr-review.yml](.github/workflows/pr-review.yml).
 
 ## Default rules for any agent in this repo
 
 1. **Read before you write.** Always open the files you intend to modify; never edit blind.
 2. **Two-sided changes.** If you touch any of the hard contracts above, update both sides and the protocol/firmware tests in the same change. CI in [.github/workflows/ci.yml](.github/workflows/ci.yml) will catch most drift.
 3. **No new dependencies** without strong justification. Use `flutter pub add` (don't hand-edit `pubspec.yaml`) and commit the resulting `pubspec.lock`.
-4. **No re-introducing walk/run/steps**. They were deliberately removed for MLP; see [.cursor/plans/mlp_motion_intelligence_e4b8c0d1.plan.md](.cursor/plans/mlp_motion_intelligence_e4b8c0d1.plan.md).
+4. **No re-introducing walk/run/steps**. They were deliberately removed for MLP; see [docs/mlp-spec.md](docs/mlp-spec.md).
 5. **Power and battery are first-class.** Changes in [hardware/firmware/power.cpp](hardware/firmware/power.cpp), [hardware/firmware/imu.cpp](hardware/firmware/imu.cpp), or sampling rates must keep [hardware/firmware/POWER_TODO.md](hardware/firmware/POWER_TODO.md) honest.
 6. **No `print` in production paths.** Use `debugPrint`/`DBG_*` macros gated by debug level.
 7. **Don't regenerate `*.g.dart` / `*.freezed.dart` by hand.** Use `dart run build_runner build`.
@@ -122,7 +136,7 @@ dart format .
 ## When in doubt
 
 - Spec questions → [docs/mlp-spec.md](docs/mlp-spec.md).
-- IMU rules → [docs/IMU_PET_ACTIVITY_RULES.md](docs/IMU_PET_ACTIVITY_RULES.md).
+- IMU rules → [hardware/firmware/imu.cpp](hardware/firmware/imu.cpp) (the code is the source of truth; see also the classifier note in [hardware/firmware/README_SKETCH.md](hardware/firmware/README_SKETCH.md)).
 - Firmware sketch layout → [hardware/firmware/README_SKETCH.md](hardware/firmware/README_SKETCH.md).
 - Power state → [hardware/firmware/POWER_TODO.md](hardware/firmware/POWER_TODO.md).
 - Architecture overview → [docs/smart-pet-tag-architecture.drawio](docs/smart-pet-tag-architecture.drawio) and [README.md](README.md).
