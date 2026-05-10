@@ -115,3 +115,12 @@ uint8_t battery_read_encoded(void) {
     uint16_t offset = (mv - BATTERY_MV_OFFSET) / BATTERY_MV_SCALE;
     return (offset > 255) ? 255 : (uint8_t)offset;
 }
+
+uint16_t battery_read_raw_count(void) {
+#if BATTERY_MONITOR_MODE == BATTERY_MONITOR_ADC_DIVIDER
+    uint32_t raw = analogReadVDDHDIV5();
+    return (raw > UINT16_MAX) ? UINT16_MAX : (uint16_t)raw;
+#else
+    return 0;
+#endif
+}
