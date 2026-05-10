@@ -52,6 +52,10 @@ Added or modified a **service / screen / widget** under `lib/`?
 - [ ] `flutter analyze --no-fatal-infos` clean.
 - [ ] `flutter test` passes locally.
 
+**Merge readiness** (last gate — check immediately before merging, not at PR open):
+
+- [ ] Every review thread on this PR is **resolved** (replied to and marked _Resolve conversation_). No rebase/squash/merge into `main` while any thread is open. See rule 9 in [AGENTS.md](../AGENTS.md).
+
 ## Test plan
 
 <!-- How a reviewer would verify this. Bench device steps, screenshots, or

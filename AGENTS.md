@@ -121,6 +121,7 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 6. **No `print` in production paths.** Use `debugPrint`/`DBG_*` macros gated by debug level.
 7. **Don't regenerate `*.g.dart` / `*.freezed.dart` by hand.** Use `dart run build_runner build`.
 8. **Plans live in `.cursor/plans/`.** When given a multi-step task, follow the existing plan file rather than re-deriving it.
+9. **Resolve every review thread before merging to `main`.** No rebase, squash, or merge of a PR into `main` while any review comment is unresolved — reply and click _Resolve conversation_ on each one first, even if the reply is "won't fix, see thread". This applies whether the merge happens via the GitHub UI or a local rebase + push. Reason: drive-by review notes have been silently lost when PRs were rebased before the author replied. The `requiredConversationResolution` setting on `main` is the enforcement lever; this rule is the human side of the same contract.
 
 ## Local commands
 
