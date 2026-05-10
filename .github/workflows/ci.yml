@@ -29,6 +29,8 @@ jobs:
     outputs:
       ios: ${{ steps.filter.outputs.ios }}
       android: ${{ steps.filter.outputs.android }}
+      firmware: ${{ steps.filter.outputs.firmware }}
+      firmware_logic: ${{ steps.filter.outputs.firmware_logic }}
     steps:
       - uses: actions/checkout@v4
       - id: filter
@@ -50,6 +52,23 @@ jobs:
               - 'pubspec.yaml'
               - 'pubspec.lock'
               - 'analysis_options.yaml'
+              - '.github/workflows/ci.yml'
+            # Firmware Compile Check runs `arduino-cli compile` on
+            # firmware.ino — only firmware sources can change its
+            # outcome, plus the workflow file itself.
+            firmware:
+              - 'hardware/firmware/**'
+              - '.github/workflows/ci.yml'
+            # Firmware Logic Tests is the Dart side that PARSES firmware
+            # sources to enforce cross-stack contracts (config.h pin map,
+            # ble_handler.cpp battery curve, types.h record layout). So
+            # firmware sources, the test files themselves, and the test
+            # toolchain (pubspec) all need to retrigger.
+            firmware_logic:
+              - 'hardware/firmware/**'
+              - 'test/firmware/**'
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
 
   # ──────────────────────────────────────────────
@@ -213,6 +232,10 @@ jobs:
   firmware-test:
     name: Firmware Logic Tests
     runs-on: ubuntu-latest
+    # Skip on PRs that touch neither the firmware sources we parse nor
+    # the Dart test files themselves nor the test toolchain.
+    needs: changes
+    if: needs.changes.outputs.firmware_logic == 'true'
     steps:
       - uses: actions/checkout@v4
 
@@ -235,6 +258,11 @@ jobs:
   firmware-compile:
     name: Firmware Compile Check
     runs-on: ubuntu-latest
+    # Skip on PRs that don't touch firmware sources — `arduino-cli
+    # compile` cannot fail any differently if the diff is purely Dart
+    # / docs / scripts / android.
+    needs: changes
+    if: needs.changes.outputs.firmware == 'true'
     steps:
       - uses: actions/checkout@v4
 
