@@ -100,6 +100,33 @@ void main() {
       expect(parsed.batteryMv, 3000);
     });
 
+    test('battery sentinel 0xFF decodes to null mV (#45 artifact)', () {
+      // Wire-format sentinel: when the firmware reads VDDH below REG0's
+      // hold-up the sample is a SAADC artifact, not a depleted cell, so
+      // it writes 0xFF and the app surfaces "unknown" instead of
+      // pretending the cell is at 4540 mV (what the regular formula
+      // would produce). Must agree with BATTERY_ENCODED_UNKNOWN in
+      // hardware/firmware/config.h.
+      final bytes = List<int>.filled(15, 0);
+      bytes[0] = 4; // version
+      bytes[14] = HourRecordParser.batteryUnknownEncoded;
+      final parsed = HourRecordParser.parseV4(bytes);
+      expect(parsed, isNotNull);
+      expect(parsed!.batteryEncoded, 0xFF);
+      expect(parsed.batteryMv, isNull);
+    });
+
+    test('battery encoded 254 still decodes via regular formula', () {
+      // 254 is the highest non-sentinel value. Firmware clamps real
+      // readings to 254 to keep 255 reserved for the sentinel.
+      final bytes = List<int>.filled(15, 0);
+      bytes[0] = 4;
+      bytes[14] = 254;
+      final parsed = HourRecordParser.parseV4(bytes);
+      expect(parsed!.batteryEncoded, 254);
+      expect(parsed.batteryMv, 2000 + 254 * 10);
+    });
+
     test('negative temperature', () {
       final hex =
           (v4Vectors.firstWhere((v) => v['name'] == 'cold_resting')

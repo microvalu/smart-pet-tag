@@ -45,8 +45,22 @@ class HourRecordParsed {
       totalSec == 0 &&
       activityIndex == 0;
 
-  int? get batteryMv =>
-      batteryEncoded != null ? 2000 + batteryEncoded! * 10 : null;
+  /// Decoded cell voltage in mV, or `null` when the firmware couldn't
+  /// produce a trustworthy reading.
+  ///
+  /// Firmware writes [batteryUnknownEncoded] (`0xFF`, 255) when the SAADC
+  /// returns a value below REG0's hold-up — those samples must be
+  /// artifacts (the chip wouldn't be running otherwise) rather than the
+  /// real cell state, so we surface them as "unknown" instead of decoding
+  /// them through the regular offset/scale formula. Callers should treat
+  /// `null` as "show `--%`", not "0 %". See #45.
+  int? get batteryMv {
+    final enc = batteryEncoded;
+    if (enc == null || enc == HourRecordParser.batteryUnknownEncoded) {
+      return null;
+    }
+    return 2000 + enc * 10;
+  }
 
   int get activeMin => (activeSec / 60).round();
   int get restMin => (restSec / 60).round();
@@ -65,6 +79,12 @@ class HourRecordParser {
 
   /// Backwards-compatible alias used by some callers.
   static const int recordSizeV4 = recordSize;
+
+  /// Wire-format sentinel for "battery read was an artifact, ignore" —
+  /// must agree with `BATTERY_ENCODED_UNKNOWN` in
+  /// `hardware/firmware/config.h`. See `HourRecordParsed.batteryMv` for
+  /// why this exists (#45).
+  static const int batteryUnknownEncoded = 0xFF;
 
   static HourRecordParsed? parseV4(List<int> bytes) {
     if (bytes.length != recordSize) return null;

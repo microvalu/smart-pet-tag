@@ -127,9 +127,20 @@ uint16_t battery_read_mv(void) {
 
 uint8_t battery_read_encoded(void) {
     uint16_t mv = battery_read_mv();
+    /* Below the SoC's regulator hold-up the read must be a SAADC artifact
+     * (the chip wouldn't be running otherwise). Emit the wire-format
+     * sentinel so the app can render "--%" instead of a misleading "0 %".
+     * #45. */
+    if (mv < BATTERY_MV_ARTIFACT_THRESHOLD) return BATTERY_ENCODED_UNKNOWN;
     if (mv <= BATTERY_MV_OFFSET) return 0;
     uint16_t offset = (mv - BATTERY_MV_OFFSET) / BATTERY_MV_SCALE;
-    return (offset > 255) ? 255 : (uint8_t)offset;
+    /* Clamp to 254 to keep BATTERY_ENCODED_UNKNOWN (255) reserved for the
+     * sentinel — at 10 mV/step this caps the high-end encoding at
+     * 2000 + 254×10 = 4540 mV, well past any healthy CR2477. */
+    if (offset >= BATTERY_ENCODED_UNKNOWN) {
+        return (uint8_t)(BATTERY_ENCODED_UNKNOWN - 1);
+    }
+    return (uint8_t)offset;
 }
 
 uint16_t battery_read_raw_count(void) {

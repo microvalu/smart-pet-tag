@@ -74,7 +74,13 @@ static void on_connect(uint16_t conn_hdl) {
      * is a coordinated change. */
     uint16_t mv = battery_read_mv();
     uint8_t pct;
-    if (mv >= 3000)      pct = 100;
+    /* Mirror battery_read_encoded()'s artifact handling: when the read is
+     * below REG0's hold-up the chip can't actually be running on that
+     * voltage, so the SAADC sample is noise. Send 0xFF — the app's
+     * readLiveBatteryPercent() returns null for any byte > 100, which
+     * lets the pill fall back to the cached value or render "--%". */
+    if (mv < BATTERY_MV_ARTIFACT_THRESHOLD) pct = BATTERY_PCT_UNKNOWN;
+    else if (mv >= 3000)      pct = 100;
     else if (mv >= 2700) pct = (uint8_t)(80 + ((uint32_t)(mv - 2700) * 20UL) / 300UL);
     else if (mv >= 2500) pct = (uint8_t)(50 + ((uint32_t)(mv - 2500) * 30UL) / 200UL);
     else if (mv >= 2200) pct = (uint8_t)(20 + ((uint32_t)(mv - 2200) * 30UL) / 300UL);

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_pet_tag/services/hour_record_parser.dart';
 import 'package:smart_pet_tag/utils/battery_curve.dart';
 
 /// Firmware configuration tests.
@@ -289,6 +290,47 @@ void main() {
       expect(configDefines['BATTERY_ADC_RESOLUTION_BITS'], 12);
       expect(configDefines['BATTERY_ADC_MAX_COUNT'], 4095);
       expect(configDefines['BATTERY_ADC_REF_MV'], 3600);
+    });
+  });
+
+  group('Battery sentinel for SAADC artifacts (#45)', () {
+    // Wire-format contract with the app's HourRecordParser.
+    // batteryUnknownEncoded MUST equal BATTERY_ENCODED_UNKNOWN.
+
+    test('BATTERY_MV_ARTIFACT_THRESHOLD is 1700 mV (REG0 hold-up)', () {
+      // The chip can't actually run on VDDH below ~1.7 V, so any sample
+      // reporting less must be a SAADC artifact and gets the sentinel.
+      // Lowering this risks letting real artifact reads slip through;
+      // raising it risks censoring legitimately-low cell readings.
+      expect(configDefines['BATTERY_MV_ARTIFACT_THRESHOLD'], 1700);
+    });
+
+    test('BATTERY_ENCODED_UNKNOWN is 0xFF', () {
+      expect(configDefines['BATTERY_ENCODED_UNKNOWN'], 0xFF);
+    });
+
+    test('app HourRecordParser.batteryUnknownEncoded matches firmware', () {
+      // The two sides MUST agree byte-for-byte; a divergence here means
+      // an old build of one side decodes the other's sentinel as a real
+      // value (4540 mV → 100 %). See hour_record_parser.dart.
+      expect(
+        HourRecordParser.batteryUnknownEncoded,
+        configDefines['BATTERY_ENCODED_UNKNOWN'],
+        reason:
+            'app sentinel must equal firmware BATTERY_ENCODED_UNKNOWN '
+            '(coordinated wire-format change otherwise)',
+      );
+    });
+
+    test('artifact threshold is below the curve floor (2000 mV)', () {
+      // The sentinel handles "artifact" (unrunnable, < threshold). The
+      // 1700..2000 mV band is "genuinely low cell, but plausible" and
+      // still encodes to 0 → curve → 0 %. This invariant ensures the
+      // bands don't overlap.
+      expect(
+        configDefines['BATTERY_MV_ARTIFACT_THRESHOLD']!,
+        lessThan(configDefines['BATTERY_MV_OFFSET']!),
+      );
     });
   });
 

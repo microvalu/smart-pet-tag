@@ -206,6 +206,17 @@
 #define BATTERY_MV_SCALE      10           /* 10mV per step */
 #define BATTERY_CRITICAL_MV   2400         /* below this: reduce activity to preserve sync */
 
+/* Below this voltage the SoC's REG0 cannot keep VDD up — so any sample
+ * reporting less must be a SAADC artifact (high-impedance VDDH/5 source
+ * not yet settled, first-sample-after-enable, etc.) rather than the real
+ * cell state. battery_read_encoded() and the on_connect blebas write
+ * substitute BATTERY_ENCODED_UNKNOWN (0xFF) for these reads so the app
+ * can render "--%" instead of a misleading "0 %". CR2477 useful range
+ * starts at ~2 V; anything below 1.7 V on a running tag is noise. #45. */
+#define BATTERY_MV_ARTIFACT_THRESHOLD  1700
+#define BATTERY_ENCODED_UNKNOWN        255   /* 0xFF — wire-format sentinel */
+#define BATTERY_PCT_UNKNOWN            255   /* same byte for blebas */
+
 /* Custom PCB: the board designer's bring-up sketch reads battery on A2.
  * Keep the schematic divider estimate as the starting scale, then fine-tune
  * BATTERY_ADC_CAL_MV after comparing firmware against a multimeter.
