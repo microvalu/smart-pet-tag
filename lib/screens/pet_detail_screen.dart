@@ -84,9 +84,12 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     try {
       _lastSyncTime = await widget.storageService.getLastSyncTime(_pet.id!);
       if (!mounted) return;
-      _batteryPercentage = _percentageFromBatteryMv(
-        await widget.storageService.getLatestBatteryMv(_pet.id!),
-      );
+      // AutoSync fires this while still connected — try a live read first
+      // so the BleService cache is fresh, then resolve through the same
+      // helper that the other entry points use.
+      await widget.bleService.readLiveBatteryPercent();
+      if (!mounted) return;
+      _batteryPercentage = await _resolveBatteryPercentage();
       if (!mounted) return;
       await _loadActivitiesForDate(_displayDate);
     } catch (_) {}
@@ -135,9 +138,8 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       _lastSyncTime = await widget.storageService.getLastSyncTime(_pet.id!);
       if (!mounted) return;
 
-      final latestMv = await widget.storageService.getLatestBatteryMv(_pet.id!);
+      _batteryPercentage = await _resolveBatteryPercentage();
       if (!mounted) return;
-      _batteryPercentage = _percentageFromBatteryMv(latestMv);
 
       // Try to load today's activities first
       final today = DateTime.now();
@@ -193,9 +195,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         date,
       );
       if (!mounted) return;
-      _batteryPercentage = _percentageFromBatteryMv(
-        await widget.storageService.getLatestBatteryMv(_pet.id!),
-      );
+      _batteryPercentage = await _resolveBatteryPercentage();
       if (!mounted) return;
       setState(() {
         _todayActivities = activities;
@@ -223,6 +223,23 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
 
   int? _percentageFromBatteryMv(int? batteryMv) =>
       BatteryCurve.percentFromMillivolts(batteryMv);
+
+  /// Single source of truth for what the battery pill shows.
+  ///
+  /// Order of preference (#45):
+  ///   1. The firmware's live BLE Battery Level read cached in BleService
+  ///      from the most recent connection. HourRecords only carry battery
+  ///      sampled at the hour boundary, so this is the freshest value the
+  ///      tag has reported.
+  ///   2. The most recent HourRecord's `batteryMv`, mapped through the
+  ///      piecewise CR2477 curve.
+  ///   3. `null` (the pill renders "--%" / `Icons.battery_unknown`).
+  Future<int?> _resolveBatteryPercentage() async {
+    final livePct = widget.bleService.latestBatteryPercent();
+    if (livePct != null) return livePct;
+    final mv = await widget.storageService.getLatestBatteryMv(_pet.id!);
+    return _percentageFromBatteryMv(mv);
+  }
 
   int _sumMinutes(int Function(ActivityHour) selector) {
     if (_todayActivities.isEmpty) return 0;

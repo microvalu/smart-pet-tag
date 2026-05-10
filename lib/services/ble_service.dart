@@ -36,6 +36,18 @@ class BleService {
   BluetoothDevice? _connectedDevice;
   BluetoothCharacteristic? _dataCharacteristic;
   BluetoothCharacteristic? _timeCharacteristic;
+  /// Standard BLE Battery Level characteristic (`0x2A19`). Populated during
+  /// service discovery so the app can read the FIRMWARE-COMPUTED live
+  /// battery percentage on demand. Falls back to `null` if the tag's GATT
+  /// table doesn't expose the Battery Service for any reason. See #45.
+  BluetoothCharacteristic? _batteryLevelCharacteristic;
+
+  /// Last successful live battery read (0..100) and the wall time it was
+  /// captured at. Survives disconnect so a screen that opens *after* the
+  /// SyncScreen disconnects can still surface the freshest value the tag
+  /// reported. See [latestBatteryPercent].
+  int? _cachedLiveBatteryPct;
+  DateTime? _cachedLiveBatteryAt;
   StreamSubscription<List<int>>? _dataNotifySubscription;
   StreamSubscription<List<ScanResult>>? _scanResultsSubscription;
   final Map<String, String> _deviceNameCache = {};
@@ -316,13 +328,29 @@ class BleService {
     final romSvcLower = BleConfig.romServiceUuid.toLowerCase();
     final dataCharLower = BleConfig.romDataCharacteristicUuid.toLowerCase();
     final timeCharLower = BleConfig.romTimeCharacteristicUuid.toLowerCase();
+    final batterySvcLower = BleConfig.batteryServiceUuid.toLowerCase();
+    final batteryCharLower =
+        BleConfig.batteryLevelCharacteristicUuid.toLowerCase();
+
+    // Standard 16-bit UUIDs are sometimes returned in their short form
+    // ("180f", "2a19") and sometimes as the full 128-bit form. Match both.
+    bool uuidMatchesStandard(String full128, String got) {
+      if (got == full128) return true;
+      if (full128.length == 36 && got.length == 4) {
+        return full128.substring(4, 8) == got;
+      }
+      return false;
+    }
 
     for (final service in services) {
-      if (service.uuid.toString().toLowerCase() != romSvcLower) continue;
+      final su = service.uuid.toString().toLowerCase();
+      final isRomService = su == romSvcLower;
+      final isBatteryService = uuidMatchesStandard(batterySvcLower, su);
+      if (!isRomService && !isBatteryService) continue;
 
       for (final characteristic in service.characteristics) {
         final cu = characteristic.uuid.toString().toLowerCase();
-        if (cu == dataCharLower) {
+        if (isRomService && cu == dataCharLower) {
           _dataCharacteristic = characteristic;
           await characteristic.setNotifyValue(true);
           _dataNotifySubscription?.cancel();
@@ -333,8 +361,11 @@ class BleService {
               _pushHourRecordDebug(value);
             }
           });
-        } else if (cu == timeCharLower) {
+        } else if (isRomService && cu == timeCharLower) {
           _timeCharacteristic = characteristic;
+        } else if (isBatteryService &&
+            uuidMatchesStandard(batteryCharLower, cu)) {
+          _batteryLevelCharacteristic = characteristic;
         }
       }
     }
@@ -546,6 +577,7 @@ class BleService {
         _dataNotifySubscription = null;
         _dataCharacteristic = null;
         _timeCharacteristic = null;
+        _batteryLevelCharacteristic = null;
         await _connectedDevice!.disconnect();
         await Future<void>.delayed(BleConfig.disconnectDelay);
       } catch (_) {
@@ -554,6 +586,47 @@ class BleService {
         _connectionStateController.add(false);
       }
     }
+  }
+
+  /// Reads the firmware-computed live battery percentage from the standard
+  /// BLE Battery Level characteristic (`0x2A19`).
+  ///
+  /// Returns the byte value (0..100) on success, or `null` if the
+  /// characteristic isn't present, the read fails, or the response is
+  /// malformed. Issue #45 background: HourRecords only carry battery
+  /// readings sampled at the hour boundary, so the historical path can
+  /// stay 100% for an hour after the cell drops. The firmware's `blebas`
+  /// is updated on every connect from the same `battery_read_mv()` +
+  /// piecewise curve, so this read is the freshest value available
+  /// without changing the wire format.
+  Future<int?> readLiveBatteryPercent() async {
+    final chr = _batteryLevelCharacteristic;
+    if (chr == null) return null;
+    try {
+      final bytes = await chr.read();
+      if (bytes.isEmpty) return null;
+      final pct = bytes[0];
+      if (pct > 100) return null;
+      _cachedLiveBatteryPct = pct;
+      _cachedLiveBatteryAt = DateTime.now();
+      return pct;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Returns the last cached live battery percent if it was captured within
+  /// [maxAge]. Useful for screens that open *after* a disconnect (e.g. the
+  /// pet detail screen on return from SyncScreen): the live read happened
+  /// while connected, but by the time we want to display it the link is
+  /// down. Caller still falls back to the HourRecord-derived percentage if
+  /// this returns `null`. See #45.
+  int? latestBatteryPercent({Duration maxAge = const Duration(minutes: 10)}) {
+    final at = _cachedLiveBatteryAt;
+    final pct = _cachedLiveBatteryPct;
+    if (at == null || pct == null) return null;
+    if (DateTime.now().difference(at) > maxAge) return null;
+    return pct;
   }
 
   /// Calibration round-trip: writes 0x04 and waits for `CAL:OK` / `CAL:FAIL`.

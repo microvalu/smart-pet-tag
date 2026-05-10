@@ -7,6 +7,20 @@ abstract final class BleConfig {
   /// Service UUID for PET-TRACKER-ROM tags (hourly data + time/commands).
   static const String romServiceUuid = '4b9131c3-c9c5-cc8f-9e45-b51f01c2af4f';
 
+  /// Standard BLE Battery Service (`0x180F`). The firmware writes a live
+  /// battery percentage here on each connect via Bluefruit's `blebas`. The
+  /// app reads this on connect to get a CURRENT cell state — `HourRecord`s
+  /// only carry battery readings at the hour boundary, so the historical
+  /// path stays stale between hour writes. See #45.
+  static const String batteryServiceUuid =
+      '0000180f-0000-1000-8000-00805f9b34fb';
+
+  /// Standard Battery Level characteristic (`0x2A19`): READ + NOTIFY,
+  /// one byte 0..100 (percent). Computed in firmware via the same piecewise
+  /// CR2477 curve used by `lib/utils/battery_curve.dart`.
+  static const String batteryLevelCharacteristicUuid =
+      '00002a19-0000-1000-8000-00805f9b34fb';
+
   /// Data characteristic: READ + NOTIFY, 15-byte `HourRecord` v4.
   static const String romDataCharacteristicUuid =
       'a9261b36-07ea-f5b7-8846-e1363e48b5be';
