@@ -10,11 +10,11 @@ env:
 jobs:
   # ──────────────────────────────────────────────
   # Detect which trees a PR touched. Used to gate
-  # macOS-billed jobs (Build iOS) on PRs that don't
-  # actually change anything iOS-relevant — saves
-  # 10× billing minutes on firmware-only / docs-only
-  # PRs that the iOS rebuild would not catch
-  # anything new for.
+  # platform build jobs (Build iOS, Build Android)
+  # on PRs that don't actually change anything those
+  # builds would re-validate — iOS skip saves 10×
+  # macOS billing, Android skip saves rebuild time
+  # on firmware/docs/scripts-only PRs.
   # ──────────────────────────────────────────────
   changes:
     name: Detect changed paths
@@ -28,6 +28,9 @@ jobs:
       pull-requests: read
     outputs:
       ios: ${{ steps.filter.outputs.ios }}
+      android: ${{ steps.filter.outputs.android }}
+      firmware: ${{ steps.filter.outputs.firmware }}
+      firmware_logic: ${{ steps.filter.outputs.firmware_logic }}
     steps:
       - uses: actions/checkout@v4
       - id: filter
@@ -41,6 +44,31 @@ jobs:
               - 'pubspec.yaml'
               - 'pubspec.lock'
               - 'analysis_options.yaml'
+              - '.github/workflows/ci.yml'
+            android:
+              - 'android/**'
+              - 'lib/**'
+              - 'assets/**'
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
+              - 'analysis_options.yaml'
+              - '.github/workflows/ci.yml'
+            # Firmware Compile Check runs `arduino-cli compile` on
+            # firmware.ino — only firmware sources can change its
+            # outcome, plus the workflow file itself.
+            firmware:
+              - 'hardware/firmware/**'
+              - '.github/workflows/ci.yml'
+            # Firmware Logic Tests is the Dart side that PARSES firmware
+            # sources to enforce cross-stack contracts (config.h pin map,
+            # ble_handler.cpp battery curve, types.h record layout). So
+            # firmware sources, the test files themselves, and the test
+            # toolchain (pubspec) all need to retrigger.
+            firmware_logic:
+              - 'hardware/firmware/**'
+              - 'test/firmware/**'
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
               - '.github/workflows/ci.yml'
 
   # ──────────────────────────────────────────────
@@ -141,7 +169,12 @@ jobs:
   build-android:
     name: Build Android
     runs-on: ubuntu-latest
-    needs: quality
+    # Skip when no Android-relevant tree changed — firmware-only /
+    # docs-only / scripts-only PRs don't affect the APK output, and
+    # `Code Quality` already validates the same Dart/pubspec on every
+    # PR. Same pattern as Build iOS in #56.
+    needs: [quality, changes]
+    if: needs.changes.outputs.android == 'true'
     steps:
       - uses: actions/checkout@v4
 
@@ -199,6 +232,10 @@ jobs:
   firmware-test:
     name: Firmware Logic Tests
     runs-on: ubuntu-latest
+    # Skip on PRs that touch neither the firmware sources we parse nor
+    # the Dart test files themselves nor the test toolchain.
+    needs: changes
+    if: needs.changes.outputs.firmware_logic == 'true'
     steps:
       - uses: actions/checkout@v4
 
@@ -221,6 +258,11 @@ jobs:
   firmware-compile:
     name: Firmware Compile Check
     runs-on: ubuntu-latest
+    # Skip on PRs that don't touch firmware sources — `arduino-cli
+    # compile` cannot fail any differently if the diff is purely Dart
+    # / docs / scripts / android.
+    needs: changes
+    if: needs.changes.outputs.firmware == 'true'
     steps:
       - uses: actions/checkout@v4
 
