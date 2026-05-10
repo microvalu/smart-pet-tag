@@ -393,4 +393,15 @@
 #define FIRMWARE_CLEAR_STORAGE_ON_BOOT false
 #endif
 
+/* Bigger escape hatch: build once with -DFIRMWARE_FORMAT_FS_ON_BOOT=true to
+ * unconditionally `format()` the LittleFS partition BEFORE any mount attempt
+ * — recovers from states the regular mount-fail-then-format path can't
+ * (corrupt superblock, partial erase from interrupted write, version
+ * mismatch after a layout change). Wipes EVERYTHING: activity log, last
+ * sync, IMU calibration, post-mortem ring. Reflash without this flag
+ * immediately after the wipe and re-run IMU calibration. */
+#ifndef FIRMWARE_FORMAT_FS_ON_BOOT
+#define FIRMWARE_FORMAT_FS_ON_BOOT false
+#endif
+
 #endif /* CONFIG_H */
