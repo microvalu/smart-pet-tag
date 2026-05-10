@@ -117,6 +117,15 @@ int storage_send_all(void) {
             if (dataChar.notify(&batch[i], sizeof(HourRecord))) {
                 sent++;
                 delay(SYNC_NOTIFY_DELAY_MS);
+                /* Every Nth notify: longer rest so the cell + bypass cap
+                 * recover between TX bursts (#26 mitigation). At 24 records
+                 * with N=12 this adds ~500 ms total to a sync that was
+                 * already pacing at SYNC_NOTIFY_DELAY_MS per record. */
+#if SYNC_BATCH_REST_EVERY_N > 0
+                if ((sent % SYNC_BATCH_REST_EVERY_N) == 0) {
+                    delay(SYNC_BATCH_REST_MS);
+                }
+#endif
             } else {
                 DBG_WARN("Storage: notify failed at record %d\n", sent);
                 goto done;

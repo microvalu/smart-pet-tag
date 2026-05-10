@@ -46,6 +46,13 @@ static volatile bool _data_ready = false;
 static bool          _low_power   = false;
 static uint32_t      s_last_activity_sample_ms = 0;
 
+/* LP-exit ramp deadline (#26 mitigation): when non-zero, the IMU is running
+ * at IMU_LP_EXIT_RAMP_INTERMEDIATE_HZ rather than IMU_SAMPLE_RATE_HZ, and
+ * imu_lp_exit_ramp_finish_if_due() will step it up to full rate at this
+ * millis() value or later. Zero means "not in ramp" (the steady state both
+ * before the ramp starts and after it completes). */
+static uint32_t      _lp_exit_ramp_until_ms = 0;
+
 #if POWER_IMU_USE_INTERRUPT
 /* Last successful imu_read_and_classify; drives stall fallback below. */
 static uint32_t s_last_imu_ok_ms = 0;
@@ -64,6 +71,9 @@ static float imu_effective_sample_rate_hz(void) {
         uint8_t idx = IMU_LP_WAKE_CTRL & 3;
         return kCycleHz[idx];
     }
+    if (_lp_exit_ramp_until_ms != 0) {
+        return (float)IMU_LP_EXIT_RAMP_INTERMEDIATE_HZ;
+    }
     return (float)IMU_SAMPLE_RATE_HZ;
 #endif
 }
@@ -71,6 +81,8 @@ static float imu_effective_sample_rate_hz(void) {
 static void data_ready_isr(void) {
     _data_ready = true;
 }
+
+static void imu_lp_exit_ramp_finish_if_due(void);
 
 /* ── I2C helpers ─────────────────────────────────────────────────── */
 
@@ -144,6 +156,7 @@ imu_err_t imu_init(void) {
 /* ── Check if new data is available ──────────────────────────────── */
 
 bool imu_data_ready(void) {
+    imu_lp_exit_ramp_finish_if_due();
 #if POWER_IMU_USE_INTERRUPT
     if (_data_ready) return true;
 
@@ -300,6 +313,10 @@ void imu_enter_low_power(void) {
     mpu_write_reg(MPU_PWR_MGMT_2, (IMU_LP_WAKE_CTRL << 6) | 0x07);
 
     _low_power = true;
+    /* Cancel any pending LP-exit ramp — entering LP this fast means the brief
+     * Active spike already ended. Without this clear, a stale deadline could
+     * fire mid-cycle-mode and write SMPLRT_DIV unnecessarily. */
+    _lp_exit_ramp_until_ms = 0;
     imu_lp_integration_reset();
     _data_ready = false;
     DBG_INFO("IMU: low-power cycle mode\n");
@@ -311,12 +328,42 @@ void imu_exit_low_power(void) {
     mpu_write_reg(MPU_PWR_REG, 0x01);
     mpu_write_reg(MPU_PWR_MGMT_2, 0x07);
     mpu_write_reg(MPU_CONFIG_REG, IMU_DLPF_MODE);
+
+#if IMU_LP_EXIT_RAMP_MS > 0
+    /* Two-stage LP-exit (#26 mitigation): step to an intermediate sample rate
+     * for IMU_LP_EXIT_RAMP_MS first, then to the full rate. Halves the MCU
+     * wake-and-I2C duty cycle for the first window after motion, which is the
+     * exact moment the 2026-05-09 field dump caught the rail collapsing. */
+    mpu_write_reg(MPU_SMPLRT_DIV, IMU_LP_EXIT_RAMP_DIV);
+    uint32_t until = millis() + IMU_LP_EXIT_RAMP_MS;
+    /* 0 is the "not in ramp" sentinel; on the rare millis() rollover where
+     * (now + ramp_ms) lands exactly on 0, nudge by 1 ms so the deadline is
+     * still observable. */
+    _lp_exit_ramp_until_ms = (until == 0) ? 1u : until;
+    DBG_INFO("IMU: LP-exit ramp @ %d Hz for %lu ms\n",
+             IMU_LP_EXIT_RAMP_INTERMEDIATE_HZ,
+             (unsigned long)IMU_LP_EXIT_RAMP_MS);
+#else
     mpu_write_reg(MPU_SMPLRT_DIV, IMU_SAMPLE_DIV);
+    _lp_exit_ramp_until_ms = 0;
+    DBG_INFO("IMU: normal mode (%d Hz)\n", IMU_SAMPLE_RATE_HZ);
+#endif
 
     _low_power = false;
     imu_lp_integration_reset();
     _data_ready = false;
-    DBG_INFO("IMU: normal mode (%d Hz)\n", IMU_SAMPLE_RATE_HZ);
+}
+
+/* Finish the LP-exit ramp if its deadline has passed. Cheap to call every
+ * loop; no I2C unless the deadline actually elapsed. Called from
+ * imu_data_ready() so the rate-step lands at the same checkpoint that the
+ * loop is already polling, with no extra wakes. */
+static void imu_lp_exit_ramp_finish_if_due(void) {
+    if (_lp_exit_ramp_until_ms == 0) return;
+    if ((int32_t)(millis() - _lp_exit_ramp_until_ms) < 0) return;
+    mpu_write_reg(MPU_SMPLRT_DIV, IMU_SAMPLE_DIV);
+    _lp_exit_ramp_until_ms = 0;
+    DBG_INFO("IMU: ramp done, normal mode (%d Hz)\n", IMU_SAMPLE_RATE_HZ);
 }
 
 bool imu_is_low_power(void) {

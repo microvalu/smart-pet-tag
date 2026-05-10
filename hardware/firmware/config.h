@@ -260,10 +260,26 @@
 #define POWER_AUDIT_LOG_INTERVAL_MS 60000UL
 #endif
 /* Pacing between BLE hour notifications during sync. Does not run when idle;
- * cost is a few 50ms delays while the radio is already active — negligible
- * next to connection TX; lowering it speeds sync, raising it marginally eases
- * the stack if notifies drop. */
-#define SYNC_NOTIFY_DELAY_MS     50
+ * cost is a few delays while the radio is already active — negligible next to
+ * connection TX; lowering it speeds sync, raising it marginally eases the
+ * stack if notifies drop. Bumped 50 → 100 (#26 mitigation): on a depleted
+ * CR2477 the back-to-back TX bursts drain the bypass cap faster than the cell
+ * can refill it; doubling the gap roughly halves the duty cycle of peak TX
+ * current. Sync of 24 records still completes in well under 5 s. */
+#ifndef SYNC_NOTIFY_DELAY_MS
+#define SYNC_NOTIFY_DELAY_MS     100
+#endif
+
+/* Every N notifies during sync, insert SYNC_BATCH_REST_MS of additional rest
+ * so the cell + bypass cap fully recover between groups. Picked to be longer
+ * than a connection-event period at typical intervals (7.5 ms–4 s) so the
+ * radio queue drains, not just throttles. #26 mitigation. */
+#ifndef SYNC_BATCH_REST_EVERY_N
+#define SYNC_BATCH_REST_EVERY_N  12
+#endif
+#ifndef SYNC_BATCH_REST_MS
+#define SYNC_BATCH_REST_MS       250
+#endif
 
 /* ── Power management ─────────────────────────────────────────────── */
 #ifndef POWER_USE_SLEEP
@@ -288,6 +304,26 @@
 /* Cycle-mode wake rate when LP: keep 0 for best battery (datasheet ~1.25Hz).
  * Values 1–3 step up to 5/20/40Hz — more wakes, more drain. */
 #define IMU_LP_WAKE_CTRL         0
+
+/* LP-exit ramp (#26 mitigation): when leaving cycle mode, run at an
+ * intermediate sample rate for a short window before stepping to the full
+ * IMU_SAMPLE_RATE_HZ. Halves the MCU+I2C wake duty-cycle step the cell sees
+ * at the moment of motion-triggered LP-exit, which is exactly when the
+ * 2026-05-09 field dump shows the rail collapsed.
+ *
+ * Trade-off: classification runs at IMU_LP_EXIT_RAMP_INTERMEDIATE_HZ for
+ * IMU_LP_EXIT_RAMP_MS after motion, so the first ~200 ms of an active
+ * burst is sampled coarser. TH_ACTIVE still triggers immediately on any
+ * sample above threshold; only the time-resolution of the active onset is
+ * affected. Set IMU_LP_EXIT_RAMP_MS=0 to disable the ramp. */
+#ifndef IMU_LP_EXIT_RAMP_INTERMEDIATE_HZ
+#define IMU_LP_EXIT_RAMP_INTERMEDIATE_HZ 10
+#endif
+#ifndef IMU_LP_EXIT_RAMP_MS
+#define IMU_LP_EXIT_RAMP_MS              200UL
+#endif
+#define IMU_LP_EXIT_RAMP_DIV \
+    (uint8_t)((1000 / IMU_LP_EXIT_RAMP_INTERMEDIATE_HZ) - 1)
 
 /* ── Debug ────────────────────────────────────────────────────────── */
 #define DEBUG_LEVEL_NONE    0
