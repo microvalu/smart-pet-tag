@@ -9,6 +9,33 @@ env:
 
 jobs:
   # ──────────────────────────────────────────────
+  # Detect which trees a PR touched. Used to gate
+  # macOS-billed jobs (Build iOS) on PRs that don't
+  # actually change anything iOS-relevant — saves
+  # 10× billing minutes on firmware-only / docs-only
+  # PRs that the iOS rebuild would not catch
+  # anything new for.
+  # ──────────────────────────────────────────────
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      ios: ${{ steps.filter.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            ios:
+              - 'ios/**'
+              - 'lib/**'
+              - 'pubspec.yaml'
+              - 'pubspec.lock'
+              - 'analysis_options.yaml'
+              - '.github/workflows/ci.yml'
+
+  # ──────────────────────────────────────────────
   # Quality: format, analyze, lint
   # ──────────────────────────────────────────────
   quality:
@@ -210,7 +237,12 @@ jobs:
   build-ios:
     name: Build iOS
     runs-on: macos-latest
-    needs: quality
+    # macOS-billed (10×). Skip when no iOS-relevant tree changed —
+    # firmware-only / docs-only / scripts-only PRs can't break the iOS
+    # build, and the rebuild produces no signal we don't already get
+    # from `Code Quality` (which runs on every PR regardless).
+    needs: [quality, changes]
+    if: needs.changes.outputs.ios == 'true'
     steps:
       - uses: actions/checkout@v4
 
