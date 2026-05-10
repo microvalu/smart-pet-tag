@@ -37,6 +37,7 @@ jobs:
             ios:
               - 'ios/**'
               - 'lib/**'
+              - 'assets/**'
               - 'pubspec.yaml'
               - 'pubspec.lock'
               - 'analysis_options.yaml'
