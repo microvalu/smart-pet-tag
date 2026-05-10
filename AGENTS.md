@@ -121,6 +121,7 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 6. **No `print` in production paths.** Use `debugPrint`/`DBG_*` macros gated by debug level.
 7. **Don't regenerate `*.g.dart` / `*.freezed.dart` by hand.** Use `dart run build_runner build`.
 8. **Plans live in `.cursor/plans/`.** When given a multi-step task, follow the existing plan file rather than re-deriving it.
+9. **Investigation docs go in the issue thread, not in the repo.** Field-evidence write-ups, suspect rankings, repro plans, and post-mortem analyses are posted as comments on the relevant GitHub issue (`gh issue comment NN --body-file …`) — never committed as `docs/issue-NN/*.md`. The repo carries code, hard-contract docs (`mlp-spec.md`, scoped `AGENTS.md`), and stable references; investigation rationale belongs where the discussion lives. Existing `docs/issue-NN/` files are legacy and can be deleted as you encounter them.
 
 ## Local commands
 
