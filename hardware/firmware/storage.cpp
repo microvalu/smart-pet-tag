@@ -32,6 +32,19 @@ static bool fs_self_test(void) {
 }
 
 bool storage_init(void) {
+#if FIRMWARE_FORMAT_FS_ON_BOOT
+    /* Bench-only escape hatch: when the LittleFS partition is in a state
+     * the existing mount-fail-then-format path can't recover from (corrupt
+     * superblock, partial-erase from interrupted write, version mismatch
+     * after a partition layout change), this unconditionally formats the
+     * partition before any mount attempt. Wipes EVERYTHING — activity log,
+     * last-sync, IMU calibration, post-mortem ring. After the one-shot
+     * wipe, reflash WITHOUT this flag for normal operation, then re-run
+     * IMU calibration. */
+    DBG_WARN("Storage: FIRMWARE_FORMAT_FS_ON_BOOT=true — formatting LittleFS unconditionally\n");
+    InternalFS.format();
+#endif
+
     if (!InternalFS.begin()) {
         DBG_ERROR("Storage: LittleFS mount failed, formatting...\n");
         InternalFS.format();
