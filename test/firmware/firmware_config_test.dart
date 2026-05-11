@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_pet_tag/services/hour_record_parser.dart';
+import 'package:smart_pet_tag/utils/battery_curve.dart';
 
 /// Firmware configuration tests.
 ///
@@ -103,13 +105,18 @@ void main() {
       );
     });
 
-    test('CUSTOM_PCB_BATTERY_SENSE_PIN matches pca10056 A2', () {
+    test('CUSTOM_PCB_BATTERY_SENSE_PIN matches schematic 2026-04-28', () {
+      // Schematic shows R15 divider midpoint → P0.24. P0.24 is NOT a
+      // SAADC channel on nRF52840 (#45), so firmware reads VDDH via
+      // analogReadVDDHDIV5() instead and this define is documentation-
+      // only. Pinning the schematic value here so a future hardware ECO
+      // that moves the divider can be reflected in lockstep.
       final pin = configDefines['CUSTOM_PCB_BATTERY_SENSE_PIN']!;
-      expect(pin, 28, reason: 'pca10056 A2 is Arduino pin 28');
+      expect(pin, 24, reason: 'schematic 2026-04-28 routes divider to P0.24');
       expect(
         pca10056PinMap[pin],
-        28,
-        reason: 'pca10056 A2 should map directly to GPIO P0.28',
+        24,
+        reason: 'pca10056 D24 maps directly to GPIO P0.24',
       );
     });
 
@@ -283,6 +290,100 @@ void main() {
       expect(configDefines['BATTERY_ADC_RESOLUTION_BITS'], 12);
       expect(configDefines['BATTERY_ADC_MAX_COUNT'], 4095);
       expect(configDefines['BATTERY_ADC_REF_MV'], 3600);
+    });
+  });
+
+  group('Battery sentinel for SAADC artifacts (#45)', () {
+    // Wire-format contract with the app's HourRecordParser.
+    // batteryUnknownEncoded MUST equal BATTERY_ENCODED_UNKNOWN.
+
+    test('BATTERY_MV_ARTIFACT_THRESHOLD is 1700 mV (REG0 hold-up)', () {
+      // The chip can't actually run on VDDH below ~1.7 V, so any sample
+      // reporting less must be a SAADC artifact and gets the sentinel.
+      // Lowering this risks letting real artifact reads slip through;
+      // raising it risks censoring legitimately-low cell readings.
+      expect(configDefines['BATTERY_MV_ARTIFACT_THRESHOLD'], 1700);
+    });
+
+    test('BATTERY_ENCODED_UNKNOWN is 0xFF', () {
+      expect(configDefines['BATTERY_ENCODED_UNKNOWN'], 0xFF);
+    });
+
+    test('app HourRecordParser.batteryUnknownEncoded matches firmware', () {
+      // The two sides MUST agree byte-for-byte; a divergence here means
+      // an old build of one side decodes the other's sentinel as a real
+      // value (4540 mV → 100 %). See hour_record_parser.dart.
+      expect(
+        HourRecordParser.batteryUnknownEncoded,
+        configDefines['BATTERY_ENCODED_UNKNOWN'],
+        reason:
+            'app sentinel must equal firmware BATTERY_ENCODED_UNKNOWN '
+            '(coordinated wire-format change otherwise)',
+      );
+    });
+
+    test('artifact threshold is below the curve floor (2000 mV)', () {
+      // The sentinel handles "artifact" (unrunnable, < threshold). The
+      // 1700..2000 mV band is "genuinely low cell, but plausible" and
+      // still encodes to 0 → curve → 0 %. This invariant ensures the
+      // bands don't overlap.
+      expect(
+        configDefines['BATTERY_MV_ARTIFACT_THRESHOLD']!,
+        lessThan(configDefines['BATTERY_MV_OFFSET']!),
+      );
+    });
+  });
+
+  group('Battery curve contract (firmware ↔ app, #45)', () {
+    // The piecewise mV → % curve in hardware/firmware/ble_handler.cpp's
+    // on_connect block MUST match the Dart `BatteryCurve` knees in
+    // lib/utils/battery_curve.dart. Drift between the two is a P0 bug:
+    // the BLE Battery Service write to the phone and the in-app pill
+    // would disagree about the same physical cell. This test parses the
+    // firmware source and asserts the knees are the expected (mv, pct)
+    // pairs and that the Dart side returns the same value at each knee.
+    test('firmware ble_handler.cpp curve matches Dart BatteryCurve', () {
+      final src = File('hardware/firmware/ble_handler.cpp').readAsStringSync();
+
+      // First knee: `if (mv >= 3000) pct = 100;` (full, no interpolation).
+      final fullKnee = RegExp(
+        r'if\s*\(\s*mv\s*>=\s*(\d+)\s*\)\s*pct\s*=\s*(\d+)\s*;',
+      ).firstMatch(src);
+      expect(fullKnee, isNotNull, reason: 'full-knee line not found');
+      final fullMv = int.parse(fullKnee!.group(1)!);
+      final fullPct = int.parse(fullKnee.group(2)!);
+
+      // Subsequent knees: `else if (mv >= MV) pct = (uint8_t)(PCT + …)`.
+      final knees =
+          RegExp(
+                r'else\s+if\s*\(\s*mv\s*>=\s*(\d+)\s*\)\s*pct\s*=\s*\(uint8_t\)'
+                r'\(\s*(\d+)\s*\+',
+              )
+              .allMatches(src)
+              .map((m) => (int.parse(m.group(1)!), int.parse(m.group(2)!)))
+              .toList();
+
+      expect(
+        [(fullMv, fullPct), ...knees],
+        [(3000, 100), (2700, 80), (2500, 50), (2200, 20), (2000, 0)],
+        reason: 'firmware piecewise curve drifted from #45 spec',
+      );
+
+      // Cross-check: Dart curve agrees at each knee voltage.
+      for (final (mv, expectedPct) in [(fullMv, fullPct), ...knees]) {
+        expect(
+          BatteryCurve.percentFromMillivolts(mv),
+          expectedPct,
+          reason: 'Dart BatteryCurve disagrees with firmware at $mv mV',
+        );
+      }
+
+      // BatteryCurve.fullMv / emptyMv must match the firmware boundary
+      // values (otherwise the wire-format-contract assertions in
+      // battery_curve_test.dart can pass while the firmware uses different
+      // edges).
+      expect(BatteryCurve.fullMv, fullMv);
+      expect(BatteryCurve.emptyMv, knees.last.$1);
     });
   });
 

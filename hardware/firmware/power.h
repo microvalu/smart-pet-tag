@@ -15,6 +15,13 @@ void     power_idle_until_event(void);
 uint16_t battery_read_mv(void);
 uint8_t  battery_read_encoded(void);
 
+/* Raw SAADC count from the same channel battery_read_mv() consumes. Surfaced
+ * in PWR-AUDIT so a field pmlog dump distinguishes a misread count (channel
+ * gain/resolution wrong) from a misread scale (BATTERY_ADC_REF_MV math wrong)
+ * — see issue #45 follow-up after the 2026-05-09 field dump showed
+ * vbat=664-673 mV in LP rest, which is below the regulator's hold-up. */
+uint16_t battery_read_raw_count(void);
+
 /* Dump nRF52 regulator/USB state so we can confirm DC-DC is actually engaged.
  * Only emits at DEBUG_LEVEL >= INFO; safe to call from setup() and from the
  * periodic power-audit log. */

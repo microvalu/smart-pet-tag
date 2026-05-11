@@ -72,15 +72,17 @@
 #define CUSTOM_PCB_MPU_INT_PIN        15   /* Schematic MP_INT, verify on board */
 #define CUSTOM_PCB_LED1_PIN           32   /* Engineer bring-up sketch: LED */
 #define CUSTOM_PCB_BOOT_PIN           13   /* Schematic BOOT, verify on board */
-/* Battery-sense pin: keep the engineer bring-up sketch's A2 mapping (D28 on
- * pca10056 → P0.28 / SAADC AIN4). The schematic comment in our prior bring-up
- * notes said P0.24, but P0.24 is NOT a SAADC channel on nRF52840 (SAADC is
- * P0.02-05 and P0.28-31), so it cannot be read by analogRead. If the
- * schematic really routes the divider to P0.24, treat it as a hardware ECO
- * and rework the trace to a SAADC pin (or read VDDH internally via
- * analogReadVDDH()) — do not silently change this define until that's
- * confirmed on the board. */
-#define CUSTOM_PCB_BATTERY_SENSE_PIN  28   /* pca10056 A2 → D28 / P0.28 (AIN4) */
+/* Battery-sense pin: schematic 2026-04-28 routes the R14/R15 divider midpoint
+ * to P0.24 — which is NOT a SAADC channel on nRF52840 (the only SAADC AINs
+ * are P0.02-05 and P0.28-31). Bench test confirmed: analogRead(24) does
+ * not reach the divider; the SAADC mux falls back to a default channel and
+ * returns floating-noise counts (~73) that our divider math scaled into a
+ * meaningless ~280 mV. So firmware reads VDDH internally via
+ * analogReadVDDHDIV5() instead — see battery_read_mv() in power.cpp. The
+ * define below is documentation-only; nothing in firmware actually calls
+ * analogRead(BATTERY_SENSE_PIN) anymore. The proper hardware fix is an
+ * ECO to re-route R15's midpoint to a SAADC pin (e.g. P0.28). */
+#define CUSTOM_PCB_BATTERY_SENSE_PIN  24   /* schematic R15 midpoint → P0.24 (unused; see power.cpp) */
 
 #if BOARD_PROFILE == BOARD_PROFILE_FEATHER
 #ifndef SDA_PIN
@@ -203,6 +205,17 @@
 #define BATTERY_MV_OFFSET     2000         /* encoding baseline: 0 = 2.0V */
 #define BATTERY_MV_SCALE      10           /* 10mV per step */
 #define BATTERY_CRITICAL_MV   2400         /* below this: reduce activity to preserve sync */
+
+/* Below this voltage the SoC's REG0 cannot keep VDD up — so any sample
+ * reporting less must be a SAADC artifact (high-impedance VDDH/5 source
+ * not yet settled, first-sample-after-enable, etc.) rather than the real
+ * cell state. battery_read_encoded() and the on_connect blebas write
+ * substitute BATTERY_ENCODED_UNKNOWN (0xFF) for these reads so the app
+ * can render "--%" instead of a misleading "0 %". CR2477 useful range
+ * starts at ~2 V; anything below 1.7 V on a running tag is noise. #45. */
+#define BATTERY_MV_ARTIFACT_THRESHOLD  1700
+#define BATTERY_ENCODED_UNKNOWN        255   /* 0xFF — wire-format sentinel */
+#define BATTERY_PCT_UNKNOWN            255   /* same byte for blebas */
 
 /* Custom PCB: the board designer's bring-up sketch reads battery on A2.
  * Keep the schematic divider estimate as the starting scale, then fine-tune

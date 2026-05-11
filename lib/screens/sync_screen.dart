@@ -172,6 +172,15 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
     }
 
     await _logSync(true);
+
+    // Capture live battery (#45): the link is still up here, but the
+    // pet-detail screen receives our `Navigator.pop` result *after*
+    // potential disconnect. readLiveBatteryPercent caches the value in
+    // BleService, so the detail screen can surface it via
+    // latestBatteryPercent() even after the link drops. Best-effort —
+    // sync result is unaffected if this fails.
+    await widget.bleService.readLiveBatteryPercent();
+
     Future.delayed(const Duration(seconds: 3), () {
       if (mounted) Navigator.pop(context, true);
     });

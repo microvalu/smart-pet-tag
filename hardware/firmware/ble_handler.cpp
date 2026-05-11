@@ -63,11 +63,29 @@ static void on_connect(uint16_t conn_hdl) {
     s_active_conn_hdl = conn_hdl;
     s_link_upgraded   = false;
 
-    /* Report battery level to phone OS: 2000mV = 100%, 1600mV = 0% */
+    /* Report battery level to phone OS via the standard Battery Service.
+     * Piecewise CR2477 discharge curve (issue #45): the original linear
+     * 1600..2000 mV mapping (the SoC's brown-out band, not the cell's
+     * capacity range) clamped any voltage above 2.0 V to 100%, leaving
+     * the displayed percentage stuck at full for the bulk of the cell's
+     * life. Knees: 3000→100, 2700→80, 2500→50, 2200→20, 2000→0; linear
+     * interpolation between adjacent knees. **Must agree** with the app
+     * mapping at lib/utils/battery_curve.dart — bumping any value here
+     * is a coordinated change. */
     uint16_t mv = battery_read_mv();
-    uint8_t pct = 0;
-    if (mv >= 2000) pct = 100;
-    else if (mv > 1600) pct = (uint8_t)(((mv - 1600) * 100UL) / 400);
+    uint8_t pct;
+    /* Mirror battery_read_encoded()'s artifact handling: when the read is
+     * below REG0's hold-up the chip can't actually be running on that
+     * voltage, so the SAADC sample is noise. Send 0xFF — the app's
+     * readLiveBatteryPercent() returns null for any byte > 100, which
+     * lets the pill fall back to the cached value or render "--%". */
+    if (mv < BATTERY_MV_ARTIFACT_THRESHOLD) pct = BATTERY_PCT_UNKNOWN;
+    else if (mv >= 3000)      pct = 100;
+    else if (mv >= 2700) pct = (uint8_t)(80 + ((uint32_t)(mv - 2700) * 20UL) / 300UL);
+    else if (mv >= 2500) pct = (uint8_t)(50 + ((uint32_t)(mv - 2500) * 30UL) / 200UL);
+    else if (mv >= 2200) pct = (uint8_t)(20 + ((uint32_t)(mv - 2200) * 30UL) / 300UL);
+    else if (mv >= 2000) pct = (uint8_t)(0  + ((uint32_t)(mv - 2000) * 20UL) / 200UL);
+    else                 pct = 0;
     blebas.write(pct);
     syncState = SYNC_IDLE;
     syncRequested = false;
