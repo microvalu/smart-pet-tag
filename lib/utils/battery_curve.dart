@@ -86,4 +86,29 @@ abstract final class BatteryCurve {
     if (pct == null) return null;
     return fullMah * (pct / 100.0);
   }
+
+  /// Inverse of [percentFromMillivolts]: returns the mV at the [pct]
+  /// point on the same piecewise curve, or `null` for `null` input.
+  ///
+  /// **Lossy.** The forward map is mV → integer pct, so this inverse
+  /// resolves to ~5–15 mV depending on which segment [pct] lands in
+  /// (steeper segments lose less). Use this when the only available
+  /// fresh reading is the BLE Battery Level percent byte and the UI
+  /// needs an mV figure — never as a substitute for a real mV read.
+  static int? millivoltsFromPercent(int? pct) {
+    if (pct == null) return null;
+    if (pct >= _knees.first.$2) return _knees.first.$1;
+    if (pct <= _knees.last.$2) return _knees.last.$1;
+
+    for (var i = 0; i < _knees.length - 1; i++) {
+      final (highMv, highPct) = _knees[i];
+      final (lowMv, lowPct) = _knees[i + 1];
+      if (pct <= highPct && pct > lowPct) {
+        final mv =
+            lowMv + ((pct - lowPct) * (highMv - lowMv)) ~/ (highPct - lowPct);
+        return mv;
+      }
+    }
+    return _knees.last.$1; // unreachable for finite pct; satisfies Dart flow.
+  }
 }

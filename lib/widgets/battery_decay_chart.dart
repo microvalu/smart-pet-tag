@@ -69,17 +69,20 @@ class BatteryDecayChart extends StatelessWidget {
             bottomTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
-                reservedSize: 22,
+                reservedSize: 28,
                 interval: _xAxisInterval(maxHours),
                 getTitlesWidget: (value, titleMeta) {
                   if (value < 0 || value > maxHours) {
                     return const SizedBox.shrink();
                   }
+                  final t = samples.first.time.add(
+                    Duration(milliseconds: (value * 3600000).round()),
+                  );
                   return SideTitleWidget(
                     axisSide: titleMeta.axisSide,
                     space: 4,
                     child: Text(
-                      _formatHours(value),
+                      _formatTime(t, maxHours),
                       style: AppTextStyles.axisLabel,
                     ),
                   );
@@ -115,10 +118,11 @@ class BatteryDecayChart extends StatelessWidget {
                 horizontal: UiConfig.paddingSmall + UiConfig.paddingMicro,
                 vertical: UiConfig.paddingSlim,
               ),
-              getTooltipItems: (spots) => [
-                for (final s in spots)
+              getTooltipItems: (touchedSpots) => [
+                for (final s in touchedSpots)
                   LineTooltipItem(
-                    '${s.y.toInt()} mV  •  ${_formatHours(s.x)} ago',
+                    '${s.y.toInt()} mV  •  '
+                    '${_formatTime(samples.first.time.add(Duration(milliseconds: (s.x * 3600000).round())), maxHours)}',
                     AppTextStyles.tooltip,
                   ),
               ],
@@ -163,13 +167,16 @@ class BatteryDecayChart extends StatelessWidget {
     return 48;
   }
 
-  static String _formatHours(double hours) {
-    if (hours < 1) {
-      return '${(hours * 60).round()}m';
+  /// Absolute datetime label for the x-axis. Format depends on the window:
+  /// short windows show `HH:mm`, multi-day windows show `MM/dd HH:00`.
+  static String _formatTime(DateTime t, double maxHours) {
+    final hh = t.hour.toString().padLeft(2, '0');
+    final mm = t.minute.toString().padLeft(2, '0');
+    if (maxHours <= 24) {
+      return '$hh:$mm';
     }
-    if (hours < 24) {
-      return '${hours.toStringAsFixed(0)}h';
-    }
-    return '${(hours / 24).toStringAsFixed(1)}d';
+    final mo = t.month.toString().padLeft(2, '0');
+    final dd = t.day.toString().padLeft(2, '0');
+    return '$mo/$dd $hh:00';
   }
 }

@@ -130,6 +130,40 @@ void main() {
       expect(BatteryTelemetry.targetCurrentMa, closeTo(0.4167, 0.005));
     });
   });
+
+  group('BatteryTelemetry.fromActivities — liveSample', () {
+    test('live sample becomes the latest sample when newer', () {
+      final hourly = [_activity('2026-05-10 00:00', mv: 3000)];
+      final live = BatterySample(DateTime.parse('2026-05-10 12:00'), 2895);
+      final t = BatteryTelemetry.fromActivities(hourly, liveSample: live);
+
+      expect(t.samples.length, 2);
+      expect(t.latestMv, 2895);
+    });
+
+    test('live sample below stored value yields a measurable discharge', () {
+      final hourly = [_activity('2026-05-10 00:00', mv: 3000)];
+      final live = BatterySample(DateTime.parse('2026-05-10 12:00'), 2895);
+      final t = BatteryTelemetry.fromActivities(hourly, liveSample: live);
+
+      expect(t.averageCurrentMa, isNotNull);
+      expect(t.averageCurrentMa, greaterThan(0));
+    });
+
+    test('null liveSample is a no-op', () {
+      final hourly = [
+        _activity('2026-05-10 00:00', mv: 3000),
+        _activity('2026-05-10 06:00', mv: 2900),
+      ];
+      final withNull = BatteryTelemetry.fromActivities(hourly);
+      final withExplicit = BatteryTelemetry.fromActivities(
+        hourly,
+        liveSample: null,
+      );
+      expect(withExplicit.samples.length, withNull.samples.length);
+      expect(withExplicit.latestMv, withNull.latestMv);
+    });
+  });
 }
 
 ActivityHour _activity(String isoLocal, {required int? mv}) {

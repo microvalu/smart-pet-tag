@@ -134,4 +134,58 @@ void main() {
       }
     });
   });
+
+  group('BatteryCurve.millivoltsFromPercent (inverse)', () {
+    test('null in → null out', () {
+      expect(BatteryCurve.millivoltsFromPercent(null), isNull);
+    });
+
+    test('exact knee percents return the exact knee millivolts', () {
+      expect(BatteryCurve.millivoltsFromPercent(100), 3000);
+      expect(BatteryCurve.millivoltsFromPercent(80), 2700);
+      expect(BatteryCurve.millivoltsFromPercent(50), 2500);
+      expect(BatteryCurve.millivoltsFromPercent(20), 2200);
+      expect(BatteryCurve.millivoltsFromPercent(0), 2000);
+    });
+
+    test('above 100% clamps to fullMv', () {
+      expect(BatteryCurve.millivoltsFromPercent(150), 3000);
+    });
+
+    test('between 80% and 100% knees: linear interp', () {
+      // 90% is midway → midpoint mV between 2700 and 3000 = 2850.
+      expect(BatteryCurve.millivoltsFromPercent(90), 2850);
+      // 93% is 13/20 of the way → 2700 + 0.65*300 = 2895.
+      expect(BatteryCurve.millivoltsFromPercent(93), 2895);
+    });
+
+    test('between 50% and 80% knees', () {
+      // 65% → midpoint between 2500 and 2700 = 2600.
+      expect(BatteryCurve.millivoltsFromPercent(65), 2600);
+    });
+
+    test('round-trip via the forward curve agrees at every knee', () {
+      for (final knee in [
+        (3000, 100),
+        (2700, 80),
+        (2500, 50),
+        (2200, 20),
+        (2000, 0),
+      ]) {
+        final mv = BatteryCurve.millivoltsFromPercent(knee.$2)!;
+        expect(BatteryCurve.percentFromMillivolts(mv), knee.$2);
+      }
+    });
+
+    test('monotonic across the usable range', () {
+      int? last;
+      for (var pct = 0; pct <= 100; pct += 5) {
+        final mv = BatteryCurve.millivoltsFromPercent(pct)!;
+        if (last != null) {
+          expect(mv, greaterThanOrEqualTo(last));
+        }
+        last = mv;
+      }
+    });
+  });
 }

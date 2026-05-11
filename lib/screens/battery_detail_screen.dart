@@ -42,6 +42,7 @@ class _BatteryDetailScreenState extends State<BatteryDetailScreen> {
   bool _isLoading = true;
   BatteryTelemetry _telemetry = BatteryTelemetry.fromActivities(const []);
   int? _livePercent;
+  int? _liveDerivedMv;
 
   @override
   void initState() {
@@ -54,13 +55,21 @@ class _BatteryDetailScreenState extends State<BatteryDetailScreen> {
     try {
       final petId = widget.pet.id;
       final live = widget.bleService?.latestBatteryPercent();
+      final liveMv = BatteryCurve.millivoltsFromPercent(live);
+      final liveSample = liveMv != null
+          ? BatterySample(DateTime.now(), liveMv)
+          : null;
       final activities = petId == null
           ? <ActivityHour>[]
           : await widget.storageService.getActivityData(petId);
       if (!mounted) return;
       setState(() {
-        _telemetry = BatteryTelemetry.fromActivities(activities);
+        _telemetry = BatteryTelemetry.fromActivities(
+          activities,
+          liveSample: liveSample,
+        );
         _livePercent = live;
+        _liveDerivedMv = liveMv;
         _isLoading = false;
       });
     } catch (_) {
@@ -102,6 +111,7 @@ class _BatteryDetailScreenState extends State<BatteryDetailScreen> {
                     _HeadlineCard(
                       telemetry: _telemetry,
                       livePercent: _livePercent,
+                      liveDerivedMv: _liveDerivedMv,
                     ),
                     const SizedBox(height: UiConfig.paddingMedium),
                     const _SectionHeader(
@@ -134,12 +144,22 @@ class _HeadlineCard extends StatelessWidget {
   /// When present, takes precedence over the latest-hour-record value.
   final int? livePercent;
 
-  const _HeadlineCard({required this.telemetry, required this.livePercent});
+  /// mV derived from [livePercent] via the inverse CR2477 curve. Lossy
+  /// (~5–15 mV) but fresh. When non-null, the mV label in the headline
+  /// shows this instead of the last hour record's stored mV.
+  final int? liveDerivedMv;
+
+  const _HeadlineCard({
+    required this.telemetry,
+    required this.livePercent,
+    required this.liveDerivedMv,
+  });
 
   @override
   Widget build(BuildContext context) {
     final pct =
         livePercent ?? BatteryCurve.percentFromMillivolts(telemetry.latestMv);
+    final mv = liveDerivedMv ?? telemetry.latestMv;
     final hours = telemetry.projectedHoursRemaining;
 
     return Container(
@@ -158,11 +178,9 @@ class _HeadlineCard extends StatelessWidget {
                 style: AppTextStyles.appBarTitle,
               ),
               const SizedBox(width: UiConfig.paddingSmall),
-              if (telemetry.latestMv != null)
+              if (mv != null)
                 Text(
-                  livePercent != null
-                      ? '(last record: ${telemetry.latestMv} mV)'
-                      : '(${telemetry.latestMv} mV)',
+                  '($mv mV)',
                   style: AppTextStyles.bodySmall.copyWith(
                     color: AppColors.textMuted,
                   ),

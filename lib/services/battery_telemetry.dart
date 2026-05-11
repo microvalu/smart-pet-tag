@@ -56,12 +56,25 @@ class BatteryTelemetry {
   /// Builds telemetry from a list of [ActivityHour] rows (any order). Only
   /// rows with non-null `batteryMv` participate. Returns an empty telemetry
   /// with `null` derived fields when there's no usable signal.
-  factory BatteryTelemetry.fromActivities(List<ActivityHour> activities) {
+  ///
+  /// [liveSample], when provided, is appended to the sample list before
+  /// sorting. Pass this when the BLE Battery Level read gives a fresher
+  /// value than the most recent stored hour record — the chart and
+  /// headline will reflect it. The discharging-only filter still drops
+  /// ascending samples, so a relaxation blip won't pull the regression
+  /// toward a false-zero slope.
+  factory BatteryTelemetry.fromActivities(
+    List<ActivityHour> activities, {
+    BatterySample? liveSample,
+  }) {
     final samples = <BatterySample>[];
     for (final a in activities) {
       final mv = a.batteryMv;
       if (mv == null || mv <= 0) continue;
       samples.add(BatterySample(a.dateTime, mv));
+    }
+    if (liveSample != null && liveSample.mv > 0) {
+      samples.add(liveSample);
     }
     samples.sort((a, b) => a.time.compareTo(b.time));
 

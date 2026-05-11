@@ -64,8 +64,8 @@ void main() {
   ) async {
     // Last hour record is 2700 mV → 80% on the CR2477 curve. Live BLE
     // read says 93% (fresher than the last hour mark). Headline should
-    // show 93% and label the historical 2700 mV as "last record:" so
-    // the user can see both numbers without confusion.
+    // show 93% and the mV derived from 93% via the inverse curve
+    // (2895 mV in this segment) — NOT the stored 2700 mV.
     final storage = _FakeStorageService(_decaySamples());
     final ble = _FakeBleService(livePercent: 93);
     await tester.pumpWidget(_host(storage, bleService: ble));
@@ -74,7 +74,8 @@ void main() {
 
     expect(find.textContaining('93%'), findsOneWidget);
     expect(find.textContaining('80%'), findsNothing);
-    expect(find.textContaining('last record: 2700 mV'), findsOneWidget);
+    expect(find.textContaining('2895 mV'), findsOneWidget);
+    expect(find.textContaining('2700 mV'), findsNothing);
   });
 
   testWidgets('no live percent → headline falls back to hour record', (
