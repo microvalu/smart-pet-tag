@@ -11,8 +11,6 @@ that crosses BLE goes through here. Treat it as load-bearing.
   sync, calibration, factory reset.
 - `hour_record_parser.dart` — parses the 15-byte `HourRecord` v4. Mirror of
   [hardware/firmware/types.h](../../hardware/firmware/types.h).
-- `auto_sync_service.dart` — foreground auto-sync orchestrator (1-min scan,
-  30-min cooldown, re-entrancy via `_running` / `_syncing`).
 - `storage_service.dart` — DB-facing CRUD, sync history, stats. The only
   service allowed to touch SQLite directly.
 
@@ -28,11 +26,7 @@ that crosses BLE goes through here. Treat it as load-bearing.
   receive 15B records → all-zero end marker → 7B time again as ACK`. Reorder
   this and the firmware never clears storage (silent data loss).
 - **Re-entrancy**: `BleService.performRomSync` coalesces via
-  `_romSyncInFlight`; `AutoSyncService` coalesces via `_syncing`. Both flags
-  must be reset in `finally` even on exception.
-- **Cooldown only on non-empty syncs** — see `AutoSyncService._connectAndSync`.
-  Flipping this would lock out re-sync after a fresh anchor returned 0
-  records. Intentional; do not "fix".
+  `_romSyncInFlight`. Reset in `finally` even on exception.
 - **Stream lifecycle**: every `StreamController.broadcast()` in this dir
   closes in `dispose()`. Every `StreamSubscription` and `Timer` cancels in
   the same lifecycle scope it was created in.

@@ -8,7 +8,6 @@ import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
-import 'package:smart_pet_tag/services/auto_sync_service.dart';
 import 'package:smart_pet_tag/services/postmortem_log_service.dart';
 import 'package:smart_pet_tag/utils/battery_curve.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
@@ -29,14 +28,12 @@ class PetDetailScreen extends StatefulWidget {
   final Pet pet;
   final BleService bleService;
   final StorageService storageService;
-  final AutoSyncService? autoSyncService;
 
   const PetDetailScreen({
     required this.pet,
     required this.bleService,
     required this.storageService,
     super.key,
-    this.autoSyncService,
   });
 
   @override
@@ -53,7 +50,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   bool _isLoadingDate = false;
   bool _isFetchingPostMortem = false;
   double _swipeDelta = 0;
-  StreamSubscription<AutoSyncEvent>? _autoSyncSub;
   final PostMortemLogService _postMortemService = PostMortemLogService();
 
   @override
@@ -62,37 +58,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     _pet = widget.pet;
     _loadData();
     _checkCalibration();
-    _autoSyncSub = widget.autoSyncService?.events.listen(_onAutoSyncEvent);
-  }
-
-  @override
-  void dispose() {
-    _autoSyncSub?.cancel();
-    super.dispose();
-  }
-
-  void _onAutoSyncEvent(AutoSyncEvent event) {
-    if (event.status == AutoSyncStatus.done &&
-        (event.tagId == _pet.tagId || event.petName == _pet.petName) &&
-        mounted) {
-      _refreshAfterSync();
-    }
-  }
-
-  Future<void> _refreshAfterSync() async {
-    if (!mounted) return;
-    try {
-      _lastSyncTime = await widget.storageService.getLastSyncTime(_pet.id!);
-      if (!mounted) return;
-      // AutoSync fires this while still connected — try a live read first
-      // so the BleService cache is fresh, then resolve through the same
-      // helper that the other entry points use.
-      await widget.bleService.readLiveBatteryPercent();
-      if (!mounted) return;
-      _batteryPercentage = await _resolveBatteryPercentage();
-      if (!mounted) return;
-      await _loadActivitiesForDate(_displayDate);
-    } catch (_) {}
   }
 
   Future<void> _checkCalibration() async {
@@ -109,24 +74,15 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
 
     if (connected != true || !mounted) return;
 
-    final autoSync = widget.autoSyncService;
-    final wasRunning = autoSync?.isRunning ?? false;
-    if (wasRunning) autoSync?.stop();
+    final calResult = await CalibrationSheet.show(
+      context: context,
+      bleService: widget.bleService,
+    );
 
-    try {
-      if (!mounted) return;
-      final calResult = await CalibrationSheet.show(
-        context: context,
-        bleService: widget.bleService,
-      );
-
-      if (calResult == true && _pet.id != null) {
-        final calibrated = _pet.copyWith(calibratedAt: DateTime.now());
-        await widget.storageService.updatePet(calibrated);
-        if (mounted) setState(() => _pet = calibrated);
-      }
-    } finally {
-      if (wasRunning) autoSync?.start();
+    if (calResult == true && _pet.id != null) {
+      final calibrated = _pet.copyWith(calibratedAt: DateTime.now());
+      await widget.storageService.updatePet(calibrated);
+      if (mounted) setState(() => _pet = calibrated);
     }
   }
 
@@ -272,27 +228,19 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     );
     if (connected != true || !mounted) return;
 
-    final autoSync = widget.autoSyncService;
-    final wasAutoSyncRunning = autoSync?.isRunning ?? false;
-    if (wasAutoSyncRunning) autoSync?.stop();
-
-    try {
-      final result = await Navigator.push<bool>(
-        context,
-        MaterialPageRoute<bool>(
-          builder: (context) => SyncScreen(
-            pet: _pet,
-            bleService: widget.bleService,
-            storageService: widget.storageService,
-          ),
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute<bool>(
+        builder: (context) => SyncScreen(
+          pet: _pet,
+          bleService: widget.bleService,
+          storageService: widget.storageService,
         ),
-      );
+      ),
+    );
 
-      if (result == true && mounted) {
-        await _loadData();
-      }
-    } finally {
-      if (wasAutoSyncRunning) autoSync?.start();
+    if (result == true && mounted) {
+      await _loadData();
     }
   }
 
