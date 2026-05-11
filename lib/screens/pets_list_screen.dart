@@ -5,12 +5,10 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/auth_service.dart';
-import 'package:smart_pet_tag/services/auto_sync_service.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/widgets/app_snackbars.dart';
-import 'package:smart_pet_tag/widgets/auto_sync_banner.dart';
 import 'package:smart_pet_tag/widgets/add_pet_sheet.dart';
 import 'package:smart_pet_tag/widgets/scan_card.dart';
 import 'package:smart_pet_tag/widgets/pet_list_card.dart';
@@ -25,13 +23,11 @@ class PetsListScreen extends StatefulWidget {
   final BleService bleService;
   final StorageService storageService;
   final AuthService authService;
-  final AutoSyncService? autoSyncService;
 
   const PetsListScreen({
     required this.bleService,
     required this.storageService,
     required this.authService,
-    this.autoSyncService,
     super.key,
   });
 
@@ -39,31 +35,25 @@ class PetsListScreen extends StatefulWidget {
   State<PetsListScreen> createState() => _PetsListScreenState();
 }
 
-class _PetsListScreenState extends State<PetsListScreen>
-    with WidgetsBindingObserver {
+class _PetsListScreenState extends State<PetsListScreen> {
   List<Pet> _pets = [];
   List<ScanResult> _scanResults = [];
   Map<int, DateTime?> _lastSyncTimes = {};
   bool _isScanning = false;
   bool _isLoading = true;
-  StreamSubscription<AutoSyncEvent>? _autoSyncSub;
   StreamSubscription<bool>? _connSub;
   StreamSubscription<List<ScanResult>>? _scanSub;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _loadPets();
     _setupScanListener();
-    _setupAutoSyncListener();
     _setupConnectionListener();
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _autoSyncSub?.cancel();
     _connSub?.cancel();
     _scanSub?.cancel();
     super.dispose();
@@ -75,18 +65,6 @@ class _PetsListScreenState extends State<PetsListScreen>
     });
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    final autoSync = widget.autoSyncService;
-    if (autoSync == null) return;
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      autoSync.stop();
-    } else if (state == AppLifecycleState.resumed) {
-      autoSync.start();
-    }
-  }
-
   void _setupScanListener() {
     _scanSub?.cancel();
     _scanSub = widget.bleService.scanResultsStream.listen((results) {
@@ -94,14 +72,6 @@ class _PetsListScreenState extends State<PetsListScreen>
         setState(() {
           _scanResults = results;
         });
-      }
-    });
-  }
-
-  void _setupAutoSyncListener() {
-    _autoSyncSub = widget.autoSyncService?.events.listen((event) {
-      if (event.status == AutoSyncStatus.done && mounted) {
-        _loadPets();
       }
     });
   }
@@ -254,24 +224,16 @@ class _PetsListScreenState extends State<PetsListScreen>
     }
 
     // Calibration step
-    final autoSync = widget.autoSyncService;
-    final wasRunning = autoSync?.isRunning ?? false;
-    if (wasRunning) autoSync?.stop();
+    if (!mounted) return;
+    final calResult = await CalibrationSheet.show(
+      context: context,
+      bleService: widget.bleService,
+    );
 
-    try {
-      if (!mounted) return;
-      final calResult = await CalibrationSheet.show(
-        context: context,
-        bleService: widget.bleService,
-      );
-
-      if (calResult == true && newPet.id != null) {
-        final calibrated = newPet.copyWith(calibratedAt: DateTime.now());
-        await widget.storageService.updatePet(calibrated);
-        newPet = calibrated;
-      }
-    } finally {
-      if (wasRunning) autoSync?.start();
+    if (calResult == true && newPet.id != null) {
+      final calibrated = newPet.copyWith(calibratedAt: DateTime.now());
+      await widget.storageService.updatePet(calibrated);
+      newPet = calibrated;
     }
 
     if (!mounted) return;
@@ -287,7 +249,6 @@ class _PetsListScreenState extends State<PetsListScreen>
           pet: pet,
           bleService: widget.bleService,
           storageService: widget.storageService,
-          autoSyncService: widget.autoSyncService,
         ),
       ),
     ).then((_) => _loadPets());
@@ -404,16 +365,6 @@ class _PetsListScreenState extends State<PetsListScreen>
                   ),
                   // Scan card slides up from bottom (overlay)
                   if (_isScanning || _scanResults.isNotEmpty) _buildScanCard(),
-                  // Auto-sync banner slides down from top
-                  if (widget.autoSyncService != null)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: AutoSyncBanner(
-                        autoSyncService: widget.autoSyncService!,
-                      ),
-                    ),
                 ],
               ),
       ),

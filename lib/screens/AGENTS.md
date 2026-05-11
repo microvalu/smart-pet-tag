@@ -15,7 +15,7 @@ root cause is upstream.
 - **Streams subscribed in `initState` cancel in `dispose`.** Same for
   `Timer`s. The lints `cancel_subscriptions` and `close_sinks` are on.
 - **No direct DB access.** Go through `StorageService`. No direct BLE
-  calls — go through `BleService` or `AutoSyncService`.
+  calls — go through `BleService`.
 - **Navigation argument types are stable.** Routes that take a `Pet`,
   `int petId`, etc. should keep that signature unless the call sites
   are migrated together.
@@ -45,8 +45,7 @@ root cause is upstream.
 
 ## Off-limits without explicit ask
 
-- Adding a new top-level navigation entry that bypasses
-  `AutoSyncService` or `BleService` lifecycle (e.g. doing your own
-  `flutter_blue_plus` calls in a screen).
+- Adding a new top-level navigation entry that bypasses `BleService`
+  lifecycle (e.g. doing your own `flutter_blue_plus` calls in a screen).
 - Re-introducing walk/run/sleep/steps as user-visible concepts —
   see [docs/mlp-spec.md](../../docs/mlp-spec.md).
