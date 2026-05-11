@@ -87,7 +87,7 @@ set -euo pipefail
 export LC_ALL="${LC_ALL:-C.UTF-8}"
 export LANG="${LANG:-C.UTF-8}"
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SKETCH="$ROOT/hardware/firmware/firmware.ino"
 FQBN="adafruit:nrf52:pca10056"
 
