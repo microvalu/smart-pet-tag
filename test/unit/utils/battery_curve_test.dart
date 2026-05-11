@@ -98,4 +98,40 @@ void main() {
       expect(BatteryCurve.emptyMv, 2000);
     });
   });
+
+  group('BatteryCurve.mahRemainingFromMillivolts', () {
+    test('null in → null out', () {
+      expect(BatteryCurve.mahRemainingFromMillivolts(null), isNull);
+    });
+
+    test('full → fullMah', () {
+      expect(
+        BatteryCurve.mahRemainingFromMillivolts(BatteryCurve.fullMv),
+        BatteryCurve.fullMah.toDouble(),
+      );
+    });
+
+    test('empty → 0 mAh', () {
+      expect(BatteryCurve.mahRemainingFromMillivolts(BatteryCurve.emptyMv), 0);
+    });
+
+    test('matches percent curve scaled by fullMah at every knee', () {
+      for (final mv in [3000, 2700, 2500, 2200, 2000]) {
+        final pct = BatteryCurve.percentFromMillivolts(mv)!;
+        final mah = BatteryCurve.mahRemainingFromMillivolts(mv)!;
+        expect(mah, BatteryCurve.fullMah * (pct / 100.0));
+      }
+    });
+
+    test('monotonic across the usable range', () {
+      double? last;
+      for (var mv = 2000; mv <= 3000; mv += 50) {
+        final mah = BatteryCurve.mahRemainingFromMillivolts(mv)!;
+        if (last != null) {
+          expect(mah, greaterThanOrEqualTo(last));
+        }
+        last = mah;
+      }
+    });
+  });
 }

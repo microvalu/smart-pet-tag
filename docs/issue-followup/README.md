@@ -43,16 +43,16 @@ and [`.cursor/agents/issue-followup.task.md`](../../.cursor/agents/issue-followu
 From repo root:
 
 ```bash
-chmod +x scripts/gh-issue-followup.sh   # once
+chmod +x scripts/git/gh-issue-followup.sh   # once
 
-scripts/gh-issue-followup.sh ensure-label
-scripts/gh-issue-followup.sh add-label 14 15 16
+scripts/git/gh-issue-followup.sh ensure-label
+scripts/git/gh-issue-followup.sh add-label 14 15 16
 
 # Comment from file:
-scripts/gh-issue-followup.sh comment 14 /tmp/issue-14.md
+scripts/git/gh-issue-followup.sh comment 14 /tmp/issue-14.md
 
 # Comment from heredoc:
-scripts/gh-issue-followup.sh comment 14 - <<'EOF'
+scripts/git/gh-issue-followup.sh comment 14 - <<'EOF'
 **Fix attempted** …
 EOF
 ```
@@ -60,7 +60,7 @@ EOF
 Dry run:
 
 ```bash
-DRY_RUN=1 scripts/gh-issue-followup.sh add-label 14 15
+DRY_RUN=1 scripts/git/gh-issue-followup.sh add-label 14 15
 ```
 
 ## Invoking the Cursor agent

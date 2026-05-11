@@ -92,7 +92,7 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 - **issue-followup** — after a PR fixes GitHub issues, **in one pass**: add
   `fix attempted — not tested` **and** a **per-issue explanatory comment** for
   every touched issue (never label without commenting). Use `gh` /
-  [scripts/gh-issue-followup.sh](scripts/gh-issue-followup.sh).
+  [scripts/git/gh-issue-followup.sh](scripts/git/gh-issue-followup.sh).
   Prompts: [.cursor/agents/issue-followup.system.md](.cursor/agents/issue-followup.system.md),
   [.cursor/agents/issue-followup.task.md](.cursor/agents/issue-followup.task.md);
   operator notes: [docs/issue-followup/README.md](docs/issue-followup/README.md).

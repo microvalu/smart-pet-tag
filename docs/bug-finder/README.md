@@ -18,7 +18,7 @@ for ad-hoc runs.
 > - Task prompt (per-run): [.cursor/agents/bug-finder.task.md](../../.cursor/agents/bug-finder.task.md)
 > - Checklist (T1/T2/T3): [.cursor/agents/bug-finder.checklist.md](../../.cursor/agents/bug-finder.checklist.md)
 > - Auto-attached IDE rule: [.cursor/rules/bug-finder.mdc](../../.cursor/rules/bug-finder.mdc)
-> - Issues script: [scripts/bug-finder-open-issues.sh](../../scripts/bug-finder-open-issues.sh)
+> - Issues script: [scripts/git/bug-finder-open-issues.sh](../../scripts/git/bug-finder-open-issues.sh)
 > - Workflow: [.github/workflows/bug-finder.yml](../../.github/workflows/bug-finder.yml)
 > - Project-wide agent foundation: [AGENTS.md](../../AGENTS.md)
 
@@ -179,7 +179,7 @@ BUG_FINDER_DATE=$(date -u +%F) BUG_FINDER_DOW=$(date -u +%u) \
 cursor-agent -p "$(cat /tmp/bf-task.md)" --output-format text
 
 # Then dry-run the issues script in shadow mode (no gh calls):
-BUG_FINDER_MODE=shadow ./scripts/bug-finder-open-issues.sh
+BUG_FINDER_MODE=shadow ./scripts/git/bug-finder-open-issues.sh
 ```
 
 ## Failure modes and what to do

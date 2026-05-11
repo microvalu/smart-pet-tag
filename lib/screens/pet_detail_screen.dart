@@ -20,6 +20,7 @@ import 'package:smart_pet_tag/widgets/day_header_strip.dart';
 import 'package:smart_pet_tag/widgets/daily_goal_card.dart';
 import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
 import 'package:smart_pet_tag/widgets/persistent_sync_bar.dart';
+import 'package:smart_pet_tag/screens/battery_detail_screen.dart';
 import 'package:smart_pet_tag/screens/sync_screen.dart';
 import 'package:smart_pet_tag/screens/postmortem_viewer_screen.dart';
 import 'package:smart_pet_tag/widgets/tag_connection_sheet.dart';
@@ -209,6 +210,17 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   void _onDateChanged(DateTime newDate) {
     setState(() => _displayDate = newDate);
     _loadActivitiesForDate(newDate);
+  }
+
+  Future<void> _openBatteryDetail() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BatteryDetailScreen(
+          pet: _pet,
+          storageService: widget.storageService,
+        ),
+      ),
+    );
   }
 
   /// Derives battery percentage from the most recent activity with batteryMv.
@@ -493,51 +505,60 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         ),
         centerTitle: true,
         actions: [
-          PopupMenuButton<_PetMenuAction>(
-            icon: _isFetchingPostMortem
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.textPrimary,
-                    ),
-                  )
-                : const Icon(Icons.more_vert, color: AppColors.textPrimary),
-            onSelected: (action) {
-              switch (action) {
-                case _PetMenuAction.fetchPostMortem:
-                  _fetchPostMortem();
-                  break;
-                case _PetMenuAction.viewSavedPostMortem:
-                  _viewSavedPostMortems();
-                  break;
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: _PetMenuAction.fetchPostMortem,
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.bug_report_outlined),
-                  title: Text('Get tag logs'),
-                  subtitle: Text('Pull post-mortem from the tag now'),
+          // Post-mortem log tooling is engineering-grade — hidden in
+          // production builds. Enable via `scripts/run/run-app.sh dev`.
+          if (BuildConfig.isDeveloper)
+            PopupMenuButton<_PetMenuAction>(
+              icon: _isFetchingPostMortem
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.textPrimary,
+                      ),
+                    )
+                  : const Icon(Icons.more_vert, color: AppColors.textPrimary),
+              onSelected: (action) {
+                switch (action) {
+                  case _PetMenuAction.fetchPostMortem:
+                    _fetchPostMortem();
+                    break;
+                  case _PetMenuAction.viewSavedPostMortem:
+                    _viewSavedPostMortems();
+                    break;
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: _PetMenuAction.fetchPostMortem,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.bug_report_outlined),
+                    title: Text('Get tag logs'),
+                    subtitle: Text('Pull post-mortem from the tag now'),
+                  ),
                 ),
-              ),
-              PopupMenuItem(
-                value: _PetMenuAction.viewSavedPostMortem,
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.history_rounded),
-                  title: Text('Saved logs'),
-                  subtitle: Text('Open a previously fetched log'),
+                PopupMenuItem(
+                  value: _PetMenuAction.viewSavedPostMortem,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.history_rounded),
+                    title: Text('Saved logs'),
+                    subtitle: Text('Open a previously fetched log'),
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
           Padding(
             padding: const EdgeInsets.only(right: UiConfig.paddingLarge),
-            child: Center(child: _BatteryPill(percentage: _batteryPercentage)),
+            child: Center(
+              child: InkWell(
+                onTap: _openBatteryDetail,
+                borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+                child: _BatteryPill(percentage: _batteryPercentage),
+              ),
+            ),
           ),
         ],
       ),

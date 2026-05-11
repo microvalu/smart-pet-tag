@@ -150,16 +150,16 @@ for the nRF52 toolchain):
 
 ```bash
 # Compile only
-scripts/compile-production-firmware.sh custom
+scripts/run/compile-production-firmware.sh custom
 
 # Compile + flash over USB (double-tap RESET if the port does not appear)
-scripts/compile-production-firmware.sh custom -p /dev/cu.usbmodem1101
+scripts/run/compile-production-firmware.sh custom -p /dev/cu.usbmodem1101
 
 # Feather nRF52840 dev board
-scripts/compile-production-firmware.sh feather -p /dev/cu.usbmodem1101
+scripts/run/compile-production-firmware.sh feather -p /dev/cu.usbmodem1101
 
 # Pass a measured battery cal offset (signed mV) and force a clean rebuild
-scripts/compile-production-firmware.sh custom -p /dev/cu.usbmodem1101 -b 80 --clean
+scripts/run/compile-production-firmware.sh custom -p /dev/cu.usbmodem1101 -b 80 --clean
 ```
 
 Under the hood this runs `arduino-cli compile --upload` because

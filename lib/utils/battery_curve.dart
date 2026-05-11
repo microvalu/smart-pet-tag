@@ -35,6 +35,12 @@ abstract final class BatteryCurve {
   /// Cell voltage at or below which the cell reports 0%.
   static const int emptyMv = 2000;
 
+  /// Nominal usable capacity of a fresh CR2477 down to the 2.0 V cutoff
+  /// modeled by [emptyMv]. The datasheet typical is ~1000 mAh into
+  /// light loads; field-relevant figure is ~900 mAh after derating for
+  /// moderate pulse loads, which is what the µA-budget work in #59 uses.
+  static const int fullMah = 900;
+
   /// Knee points: `(voltage_mV, percent)` pairs in **decreasing voltage**
   /// order. Linear interpolation runs between consecutive knees. The
   /// first entry's percent is the ceiling; the last entry's percent is
@@ -66,5 +72,18 @@ abstract final class BatteryCurve {
       }
     }
     return 0; // unreachable for finite mv values; satisfies Dart's flow.
+  }
+
+  /// Returns the cell's remaining capacity in **mAh** for [mv], using the
+  /// same piecewise knees as [percentFromMillivolts] anchored to
+  /// [fullMah]. Returns `null` for `null` input.
+  ///
+  /// Two-point dQ/dt across this function is what the battery-decay
+  /// telemetry uses to back out average current — see
+  /// `lib/services/battery_telemetry.dart`.
+  static double? mahRemainingFromMillivolts(int? mv) {
+    final pct = percentFromMillivolts(mv);
+    if (pct == null) return null;
+    return fullMah * (pct / 100.0);
   }
 }
