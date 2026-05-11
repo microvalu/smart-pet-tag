@@ -218,6 +218,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         builder: (_) => BatteryDetailScreen(
           pet: _pet,
           storageService: widget.storageService,
+          bleService: widget.bleService,
         ),
       ),
     );

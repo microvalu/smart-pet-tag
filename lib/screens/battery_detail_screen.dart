@@ -3,6 +3,7 @@ import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
+import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/battery_telemetry.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/utils/battery_curve.dart';
@@ -14,14 +15,23 @@ import 'package:smart_pet_tag/widgets/battery_decay_chart.dart';
 /// `PetDetailScreen`. The math lives in [BatteryTelemetry] — this screen
 /// just queries the same `activity_data` rows the rest of the app uses,
 /// runs them through the telemetry, and renders chart + headline numbers.
+///
+/// Headline percent follows the same fallback ladder as the pill on
+/// `PetDetailScreen`: live BLE Battery Level read (cached within 10 min,
+/// most recent value the tag has reported) first, then the latest stored
+/// hour record's `batteryMv` mapped through the CR2477 curve. Chart and
+/// diagnostics always use the stored hourly history regardless — the
+/// chart can't include a sample whose mV we don't have on the wire.
 class BatteryDetailScreen extends StatefulWidget {
   final Pet pet;
   final StorageService storageService;
+  final BleService? bleService;
 
   const BatteryDetailScreen({
     required this.pet,
     required this.storageService,
     super.key,
+    this.bleService,
   });
 
   @override
@@ -31,6 +41,7 @@ class BatteryDetailScreen extends StatefulWidget {
 class _BatteryDetailScreenState extends State<BatteryDetailScreen> {
   bool _isLoading = true;
   BatteryTelemetry _telemetry = BatteryTelemetry.fromActivities(const []);
+  int? _livePercent;
 
   @override
   void initState() {
@@ -42,12 +53,14 @@ class _BatteryDetailScreenState extends State<BatteryDetailScreen> {
     setState(() => _isLoading = true);
     try {
       final petId = widget.pet.id;
+      final live = widget.bleService?.latestBatteryPercent();
       final activities = petId == null
           ? <ActivityHour>[]
           : await widget.storageService.getActivityData(petId);
       if (!mounted) return;
       setState(() {
         _telemetry = BatteryTelemetry.fromActivities(activities);
+        _livePercent = live;
         _isLoading = false;
       });
     } catch (_) {
@@ -77,29 +90,37 @@ class _BatteryDetailScreenState extends State<BatteryDetailScreen> {
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.primary),
             )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(UiConfig.paddingMedium),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _HeadlineCard(telemetry: _telemetry),
-                  const SizedBox(height: UiConfig.paddingMedium),
-                  const _SectionHeader(
-                    icon: Icons.show_chart,
-                    label: 'Cell voltage over time',
-                  ),
-                  const SizedBox(height: UiConfig.paddingSmall),
-                  BatteryDecayChart(telemetry: _telemetry),
-                  // Diagnostics + caveats are engineering surface, not pet-
-                  // owner content. Gated on the same flag as the post-mortem
-                  // log menu — enable via `scripts/run/run-app.sh dev`.
-                  if (BuildConfig.isDeveloper) ...[
+          : RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: _loadTelemetry,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(UiConfig.paddingMedium),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _HeadlineCard(
+                      telemetry: _telemetry,
+                      livePercent: _livePercent,
+                    ),
                     const SizedBox(height: UiConfig.paddingMedium),
-                    _DiagnosticsCard(telemetry: _telemetry),
-                    const SizedBox(height: UiConfig.paddingMedium),
-                    const _CaveatsCard(),
+                    const _SectionHeader(
+                      icon: Icons.show_chart,
+                      label: 'Cell voltage over time',
+                    ),
+                    const SizedBox(height: UiConfig.paddingSmall),
+                    BatteryDecayChart(telemetry: _telemetry),
+                    // Diagnostics + caveats are engineering surface, not pet-
+                    // owner content. Gated on the same flag as the post-mortem
+                    // log menu — enable via `scripts/run/run-app.sh dev`.
+                    if (BuildConfig.isDeveloper) ...[
+                      const SizedBox(height: UiConfig.paddingMedium),
+                      _DiagnosticsCard(telemetry: _telemetry),
+                      const SizedBox(height: UiConfig.paddingMedium),
+                      const _CaveatsCard(),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
     );
@@ -108,11 +129,17 @@ class _BatteryDetailScreenState extends State<BatteryDetailScreen> {
 
 class _HeadlineCard extends StatelessWidget {
   final BatteryTelemetry telemetry;
-  const _HeadlineCard({required this.telemetry});
+
+  /// Live percent from the BLE Battery Level read, cached within ~10 min.
+  /// When present, takes precedence over the latest-hour-record value.
+  final int? livePercent;
+
+  const _HeadlineCard({required this.telemetry, required this.livePercent});
 
   @override
   Widget build(BuildContext context) {
-    final pct = BatteryCurve.percentFromMillivolts(telemetry.latestMv);
+    final pct =
+        livePercent ?? BatteryCurve.percentFromMillivolts(telemetry.latestMv);
     final hours = telemetry.projectedHoursRemaining;
 
     return Container(
@@ -133,7 +160,9 @@ class _HeadlineCard extends StatelessWidget {
               const SizedBox(width: UiConfig.paddingSmall),
               if (telemetry.latestMv != null)
                 Text(
-                  '(${telemetry.latestMv} mV)',
+                  livePercent != null
+                      ? '(last record: ${telemetry.latestMv} mV)'
+                      : '(${telemetry.latestMv} mV)',
                   style: AppTextStyles.bodySmall.copyWith(
                     color: AppColors.textMuted,
                   ),

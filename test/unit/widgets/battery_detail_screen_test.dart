@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/screens/battery_detail_screen.dart';
+import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 
 /// Smoke tests for [BatteryDetailScreen].
@@ -57,11 +58,46 @@ void main() {
 
     expect(find.textContaining('Not enough decay signal yet'), findsOneWidget);
   });
+
+  testWidgets('live BLE percent overrides the latest hour record', (
+    tester,
+  ) async {
+    // Last hour record is 2700 mV → 80% on the CR2477 curve. Live BLE
+    // read says 93% (fresher than the last hour mark). Headline should
+    // show 93% and label the historical 2700 mV as "last record:" so
+    // the user can see both numbers without confusion.
+    final storage = _FakeStorageService(_decaySamples());
+    final ble = _FakeBleService(livePercent: 93);
+    await tester.pumpWidget(_host(storage, bleService: ble));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.textContaining('93%'), findsOneWidget);
+    expect(find.textContaining('80%'), findsNothing);
+    expect(find.textContaining('last record: 2700 mV'), findsOneWidget);
+  });
+
+  testWidgets('no live percent → headline falls back to hour record', (
+    tester,
+  ) async {
+    final storage = _FakeStorageService(_decaySamples());
+    final ble = _FakeBleService(livePercent: null);
+    await tester.pumpWidget(_host(storage, bleService: ble));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.textContaining('80%'), findsOneWidget);
+    expect(find.textContaining('(2700 mV)'), findsOneWidget);
+  });
 }
 
-Widget _host(StorageService storage) {
+Widget _host(StorageService storage, {BleService? bleService}) {
   return MaterialApp(
-    home: BatteryDetailScreen(pet: _pet(), storageService: storage),
+    home: BatteryDetailScreen(
+      pet: _pet(),
+      storageService: storage,
+      bleService: bleService,
+    ),
   );
 }
 
@@ -100,4 +136,18 @@ class _FakeStorageService extends StorageService {
 
   @override
   Future<List<ActivityHour>> getActivityData(int petId) async => rows;
+}
+
+/// Stand-in for [BleService] that returns a fixed cached battery percent.
+/// Only [latestBatteryPercent] is overridden — the screen never calls
+/// anything else on its `BleService`.
+class _FakeBleService extends BleService {
+  final int? livePercent;
+
+  _FakeBleService({required this.livePercent});
+
+  @override
+  int? latestBatteryPercent({Duration maxAge = const Duration(minutes: 10)}) {
+    return livePercent;
+  }
 }
