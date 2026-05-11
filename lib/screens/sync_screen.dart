@@ -8,6 +8,7 @@ import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/sync_progress.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
+import 'package:smart_pet_tag/utils/battery_curve.dart';
 
 class SyncScreen extends StatefulWidget {
   final Pet pet;
@@ -192,12 +193,22 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
 
   Future<void> _logSync(bool ok) async {
     try {
+      // BleService cache was populated either during this sync's
+      // _discoverAndSubscribe (live read on connect) or by the explicit
+      // readLiveBatteryPercent() above. Both feed the chart on the
+      // battery detail screen — one point per sync.
+      final liveMv = ok
+          ? BatteryCurve.millivoltsFromPercent(
+              widget.bleService.latestBatteryPercent(),
+            )
+          : null;
       await widget.storageService.logSyncHistory(
         petId: widget.pet.id!,
         syncStart: _progress.startTime ?? DateTime.now(),
         syncEnd: DateTime.now(),
         recordsSynced: _progress.recordsSynced,
         status: ok ? 'completed' : 'error',
+        batteryMv: liveMv,
       );
     } catch (_) {}
   }

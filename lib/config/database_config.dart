@@ -6,8 +6,10 @@ abstract final class DatabaseConfig {
   /// Current database schema version for migrations.
   ///
   /// v10 (MLP): collapses sleep/walk/run/steps to active/rest + activityIndex.
-  /// See `docs/mlp-spec.md` and the v10 branch in `_upgradeTables`.
-  static const int version = 10;
+  /// v11 (#60 battery-decay): adds `batteryMv` to `sync_history` so the
+  /// battery detail screen plots one point per sync rather than per hour
+  /// record. See `_upgradeTables` v11 branch.
+  static const int version = 11;
 
   /// Maximum sync history records to retain per pet.
   static const int maxSyncHistoryRecords = 50;

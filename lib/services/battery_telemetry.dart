@@ -1,25 +1,27 @@
-import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/utils/battery_curve.dart';
 
 /// Per-sample point used by the battery decay chart and projections.
+/// One point per **sync event**, sourced from `sync_history.batteryMv` —
+/// the live BLE Battery Level read captured at sync completion, mapped to
+/// mV via the inverse CR2477 curve. Sparser than hourly records but each
+/// point is a real measurement rather than a stored-at-hour-close value.
 class BatterySample {
   final DateTime time;
   final int mv;
   const BatterySample(this.time, this.mv);
 }
 
-/// Telemetry derived from a window of hourly battery samples.
+/// Telemetry derived from a window of per-sync battery samples.
 ///
-/// The math is grounded in [BatteryCurve]: each hour's `batteryMv` is mapped to
-/// remaining capacity via the same CR2477 piecewise curve, then a least-squares
-/// fit over the window gives the decay rate in mAh/hour. That number IS the
-/// average current draw across the window, in mA.
+/// The math is grounded in [BatteryCurve]: each sample's mV maps to remaining
+/// capacity via the CR2477 piecewise curve, then a least-squares fit over the
+/// window gives the decay rate in mAh/hour. That number IS the average current
+/// draw across the window, in mA.
 ///
 /// Caveats are deliberate, not bugs:
 ///
-///  - The wire encoding for `batteryMv` is 10 mV/step (8-bit field above 2.0 V).
-///    A draw small enough to move less than 10 mV in a window will round to a
-///    zero slope here. That bounds the floor of what this can resolve.
+///  - Sample resolution is set by the inverse curve (~5–15 mV/step depending
+///    on segment), since the live BLE read is 1% steps.
 ///  - The CR2477 curve is piecewise-linear and rough; expect ±20–30 % accuracy
 ///    on the current estimate, which is fine for "is the elephant here?" but
 ///    not for validating a healthy 6-month projection.
@@ -53,29 +55,14 @@ class BatteryTelemetry {
     required this.latestMv,
   });
 
-  /// Builds telemetry from a list of [ActivityHour] rows (any order). Only
-  /// rows with non-null `batteryMv` participate. Returns an empty telemetry
-  /// with `null` derived fields when there's no usable signal.
-  ///
-  /// [liveSample], when provided, is appended to the sample list before
-  /// sorting. Pass this when the BLE Battery Level read gives a fresher
-  /// value than the most recent stored hour record — the chart and
-  /// headline will reflect it. The discharging-only filter still drops
-  /// ascending samples, so a relaxation blip won't pull the regression
-  /// toward a false-zero slope.
-  factory BatteryTelemetry.fromActivities(
-    List<ActivityHour> activities, {
-    BatterySample? liveSample,
-  }) {
-    final samples = <BatterySample>[];
-    for (final a in activities) {
-      final mv = a.batteryMv;
-      if (mv == null || mv <= 0) continue;
-      samples.add(BatterySample(a.dateTime, mv));
-    }
-    if (liveSample != null && liveSample.mv > 0) {
-      samples.add(liveSample);
-    }
+  /// Builds telemetry from a list of [BatterySample]s (any order). Samples
+  /// with non-positive mV are dropped. Returns an empty telemetry with
+  /// `null` derived fields when there's no usable signal.
+  factory BatteryTelemetry.fromSamples(List<BatterySample> input) {
+    final samples = <BatterySample>[
+      for (final s in input)
+        if (s.mv > 0) s,
+    ];
     samples.sort((a, b) => a.time.compareTo(b.time));
 
     if (samples.isEmpty) {

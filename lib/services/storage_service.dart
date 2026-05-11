@@ -191,12 +191,19 @@ class StorageService {
   /// Logs a sync operation to history.
   ///
   /// Status should be 'completed', 'error', or 'cancelled'.
+  ///
+  /// [batteryMv] is the cell voltage at the moment of the sync, used by the
+  /// battery detail screen to plot one point per sync. Derive it from the
+  /// freshest available source on the call site (typically `BleService
+  /// .latestBatteryPercent()` → `BatteryCurve.millivoltsFromPercent`).
+  /// Pass `null` when battery isn't known (e.g. failed connect).
   Future<void> logSyncHistory({
     required int petId,
     required DateTime syncStart,
     required int recordsSynced,
     required String status,
     DateTime? syncEnd,
+    int? batteryMv,
   }) async {
     final db = await _dbHelper.database;
     await db.insert('sync_history', {
@@ -205,7 +212,24 @@ class StorageService {
       'syncEnd': syncEnd?.toIso8601String(),
       'recordsSynced': recordsSynced,
       'status': status,
+      'batteryMv': batteryMv,
     });
+  }
+
+  /// Returns one `{time, mv}` record per **completed** sync that captured a
+  /// battery value, ordered chronologically (oldest first). Drives the
+  /// battery decay chart on [BatteryDetailScreen] — one point per sync,
+  /// not per hour record.
+  Future<List<Map<String, dynamic>>> getSyncBatterySamples(int petId) async {
+    final db = await _dbHelper.database;
+    final rows = await db.query(
+      'sync_history',
+      columns: ['syncEnd', 'syncStart', 'batteryMv'],
+      where: 'petId = ? AND status = ? AND batteryMv IS NOT NULL',
+      whereArgs: [petId, 'completed'],
+      orderBy: 'syncStart ASC',
+    );
+    return rows;
   }
 
   /// Retrieves sync history for a pet.

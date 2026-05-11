@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
-import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/battery_telemetry.dart';
@@ -40,7 +39,7 @@ class BatteryDetailScreen extends StatefulWidget {
 
 class _BatteryDetailScreenState extends State<BatteryDetailScreen> {
   bool _isLoading = true;
-  BatteryTelemetry _telemetry = BatteryTelemetry.fromActivities(const []);
+  BatteryTelemetry _telemetry = BatteryTelemetry.fromSamples(const []);
   int? _livePercent;
   int? _liveDerivedMv;
 
@@ -56,18 +55,24 @@ class _BatteryDetailScreenState extends State<BatteryDetailScreen> {
       final petId = widget.pet.id;
       final live = widget.bleService?.latestBatteryPercent();
       final liveMv = BatteryCurve.millivoltsFromPercent(live);
-      final liveSample = liveMv != null
-          ? BatterySample(DateTime.now(), liveMv)
-          : null;
-      final activities = petId == null
-          ? <ActivityHour>[]
-          : await widget.storageService.getActivityData(petId);
+      // Chart data is one point per **sync event**, from sync_history rows
+      // that captured a battery snapshot at sync time. Hourly records carry
+      // mV too, but at hour-close moments which aren't tied to a phone read
+      // and pollute the decay-rate fit with stale-cell points.
+      final rows = petId == null
+          ? const <Map<String, dynamic>>[]
+          : await widget.storageService.getSyncBatterySamples(petId);
+      final samples = <BatterySample>[
+        for (final r in rows)
+          if (r['batteryMv'] != null)
+            BatterySample(
+              DateTime.parse((r['syncEnd'] ?? r['syncStart']) as String),
+              (r['batteryMv'] as num).toInt(),
+            ),
+      ];
       if (!mounted) return;
       setState(() {
-        _telemetry = BatteryTelemetry.fromActivities(
-          activities,
-          liveSample: liveSample,
-        );
+        _telemetry = BatteryTelemetry.fromSamples(samples);
         _livePercent = live;
         _liveDerivedMv = liveMv;
         _isLoading = false;

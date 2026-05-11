@@ -108,6 +108,8 @@ void main() {
       expect(columnNames, contains('syncEnd'));
       expect(columnNames, contains('recordsSynced'));
       expect(columnNames, contains('status'));
+      // v11 (#60): per-sync battery snapshot for the decay chart.
+      expect(columnNames, contains('batteryMv'));
     });
 
     test('creates indexes correctly', () async {

@@ -8,6 +8,7 @@ import 'package:smart_pet_tag/services/auth_service.dart';
 import 'package:smart_pet_tag/services/auto_sync_service.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
+import 'package:smart_pet_tag/utils/battery_curve.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/widgets/app_snackbars.dart';
 import 'package:smart_pet_tag/widgets/auto_sync_banner.dart';
@@ -244,12 +245,16 @@ class _PetsListScreenState extends State<PetsListScreen>
      * not "never" until the first data download. */
     if (newPet.id != null) {
       final anchor = DateTime.now();
+      final liveMv = BatteryCurve.millivoltsFromPercent(
+        widget.bleService.latestBatteryPercent(),
+      );
       await widget.storageService.logSyncHistory(
         petId: newPet.id!,
         syncStart: anchor,
         recordsSynced: 0,
         status: 'completed',
         syncEnd: anchor,
+        batteryMv: liveMv,
       );
     }
 

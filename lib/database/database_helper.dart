@@ -78,6 +78,7 @@ class DatabaseHelper {
           syncEnd TEXT,
           recordsSynced INTEGER NOT NULL DEFAULT 0,
           status TEXT NOT NULL,
+          batteryMv INTEGER,
           FOREIGN KEY (petId) REFERENCES pets (id) ON DELETE CASCADE
         )
       ''');
@@ -167,6 +168,17 @@ class DatabaseHelper {
     }
     if (oldVersion < 10) {
       await _migrateToMlp(db);
+    }
+    if (oldVersion < 11) {
+      // v11: battery snapshot per sync — see DatabaseConfig.version comment
+      // and the battery detail screen in `lib/screens/battery_detail_screen.dart`.
+      final columns = await db.rawQuery('PRAGMA table_info(sync_history)');
+      final existing = columns.map((c) => c['name'] as String).toSet();
+      if (!existing.contains('batteryMv')) {
+        await db.execute(
+          'ALTER TABLE sync_history ADD COLUMN batteryMv INTEGER',
+        );
+      }
     }
   }
 

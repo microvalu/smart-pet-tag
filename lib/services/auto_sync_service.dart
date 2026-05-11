@@ -5,6 +5,7 @@ import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
+import 'package:smart_pet_tag/utils/battery_curve.dart';
 
 enum AutoSyncStatus { idle, scanning, connecting, syncing, done, failed }
 
@@ -316,12 +317,16 @@ class AutoSyncService {
         await _storageService.saveActivityDataBatch(records);
       }
 
+      final liveMv = BatteryCurve.millivoltsFromPercent(
+        _bleService.latestBatteryPercent(),
+      );
       await _storageService.logSyncHistory(
         petId: pet.id!,
         syncStart: DateTime.now(),
         syncEnd: DateTime.now(),
         recordsSynced: records.length,
         status: 'completed',
+        batteryMv: liveMv,
       );
 
       // Only apply cooldown when data was actually received.
