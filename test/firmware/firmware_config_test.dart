@@ -354,12 +354,14 @@ void main() {
       final fullPct = int.parse(fullKnee.group(2)!);
 
       // Subsequent knees: `else if (mv >= MV) pct = (uint8_t)(PCT + …)`.
-      final knees = RegExp(
-        r'else\s+if\s*\(\s*mv\s*>=\s*(\d+)\s*\)\s*pct\s*=\s*\(uint8_t\)'
-        r'\(\s*(\d+)\s*\+',
-      ).allMatches(src).map((m) =>
-        (int.parse(m.group(1)!), int.parse(m.group(2)!)),
-      ).toList();
+      final knees =
+          RegExp(
+                r'else\s+if\s*\(\s*mv\s*>=\s*(\d+)\s*\)\s*pct\s*=\s*\(uint8_t\)'
+                r'\(\s*(\d+)\s*\+',
+              )
+              .allMatches(src)
+              .map((m) => (int.parse(m.group(1)!), int.parse(m.group(2)!)))
+              .toList();
 
       expect(
         [(fullMv, fullPct), ...knees],

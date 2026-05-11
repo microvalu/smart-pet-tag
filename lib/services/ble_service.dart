@@ -36,6 +36,7 @@ class BleService {
   BluetoothDevice? _connectedDevice;
   BluetoothCharacteristic? _dataCharacteristic;
   BluetoothCharacteristic? _timeCharacteristic;
+
   /// Standard BLE Battery Level characteristic (`0x2A19`). Populated during
   /// service discovery so the app can read the FIRMWARE-COMPUTED live
   /// battery percentage on demand. Falls back to `null` if the tag's GATT
@@ -329,8 +330,8 @@ class BleService {
     final dataCharLower = BleConfig.romDataCharacteristicUuid.toLowerCase();
     final timeCharLower = BleConfig.romTimeCharacteristicUuid.toLowerCase();
     final batterySvcLower = BleConfig.batteryServiceUuid.toLowerCase();
-    final batteryCharLower =
-        BleConfig.batteryLevelCharacteristicUuid.toLowerCase();
+    final batteryCharLower = BleConfig.batteryLevelCharacteristicUuid
+        .toLowerCase();
 
     // Standard 16-bit UUIDs are sometimes returned in their short form
     // ("180f", "2a19") and sometimes as the full 128-bit form. Match both.
