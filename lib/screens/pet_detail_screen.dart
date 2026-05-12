@@ -44,6 +44,10 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   late Pet _pet;
   DateTime? _lastSyncTime;
   List<ActivityHour> _todayActivities = [];
+  // Activities for `_displayDate + 1d`, used by the rhythm chart's night
+  // view so post-midnight bars (00:00–05:59) source from the right
+  // calendar day. Loaded alongside `_todayActivities` (#64).
+  List<ActivityHour> _nextDayActivities = [];
   DateTime _displayDate = DateTime.now();
   int? _batteryPercentage;
   bool _isLoading = true;
@@ -130,11 +134,15 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         _displayDate = today;
       }
 
+      final nextDayActivities = await _loadNextDayActivities(_displayDate);
+      if (!mounted) return;
+
       _batteryPercentage ??= _deriveBatteryPercentage(activities);
 
       if (!mounted) return;
       setState(() {
         _todayActivities = activities;
+        _nextDayActivities = nextDayActivities;
         _isLoading = false;
       });
     } catch (e) {
@@ -151,15 +159,30 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         date,
       );
       if (!mounted) return;
+      final nextDayActivities = await _loadNextDayActivities(date);
+      if (!mounted) return;
       _batteryPercentage = await _resolveBatteryPercentage();
       if (!mounted) return;
       setState(() {
         _todayActivities = activities;
+        _nextDayActivities = nextDayActivities;
         _isLoadingDate = false;
       });
     } catch (e) {
       if (mounted) setState(() => _isLoadingDate = false);
     }
+  }
+
+  /// Loads the calendar day immediately after [date], for the rhythm
+  /// chart's night view (#64). Always loaded — the user can flip to
+  /// Night at any time, and the query is cheap.
+  Future<List<ActivityHour>> _loadNextDayActivities(DateTime date) {
+    final nextDay = DateTime(
+      date.year,
+      date.month,
+      date.day,
+    ).add(const Duration(days: 1));
+    return widget.storageService.getActivitiesForDate(_pet.id!, nextDay);
   }
 
   void _onDateChanged(DateTime newDate) {
@@ -563,10 +586,16 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     ),
                     const SizedBox(height: UiConfig.paddingSmall),
                     ActivityRhythmChart(
-                      // Always the selected calendar day only — never a global
-                      // "last 24 rows" mix (that made the chart change after
-                      // date navigation).
+                      // Day view: always the selected calendar day only — never a
+                      // global "last 24 rows" mix (that made the chart change
+                      // after date navigation).
+                      // Night view: hours 18–23 from the selected day, hours
+                      // 00–05 from the next day (#64), so "the night of D"
+                      // means evening D → morning D+1 as the user expects.
                       hourlyData: _todayActivities,
+                      nextDayHourlyData: _nextDayActivities,
+                      displayDate: _displayDate,
+                      initialView: ActivityRhythmChart.defaultViewForNow(),
                       height: 180,
                       petType: _pet.petType,
                     ),

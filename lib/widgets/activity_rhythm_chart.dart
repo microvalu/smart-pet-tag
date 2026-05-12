@@ -34,11 +34,11 @@ Map<ActivityFilter, ActivityMeta> getActivityMeta(String? petType) {
 }
 
 /// View mode for [ActivityRhythmChart] — binary toggle between day and
-/// night bands. Day defaults because that's the half of the calendar day
-/// the user is currently watching from when they open the app.
+/// night bands.
 ///
 /// Day band:   06:00–17:59  (12 bars)
-/// Night band: 18:00–05:59  (12 bars; wraps midnight)
+/// Night band: 18:00–05:59  (12 bars; spans midnight — hours 00–05 belong
+/// to the *next* calendar day, not the same date)
 ///
 /// Per #46: groundwork for a future sleep-quality index — once we can
 /// isolate the night band visually, the same `activityRhythmHoursForView`
@@ -60,6 +60,23 @@ List<int> activityRhythmHoursForView(ActivityRhythmView view) {
   }
 }
 
+/// For [view] and a [displayDate], returns 12 day-offsets in the same
+/// order as [activityRhythmHoursForView]. `0` = the bar belongs to
+/// `displayDate`, `1` = it belongs to `displayDate + 1 day` (only the
+/// post-midnight hours 00–05 in night view).
+///
+/// This is what lets the chart distinguish "23:00 of May 12" from
+/// "00:00 of May 13" — both display side by side in night view, but
+/// pull from different `getActivitiesForDate` results. See #64.
+List<int> activityRhythmDayOffsetsForView(ActivityRhythmView view) {
+  switch (view) {
+    case ActivityRhythmView.day:
+      return List<int>.filled(12, 0);
+    case ActivityRhythmView.night:
+      return [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1];
+  }
+}
+
 /// Per-hour **Motion index** (0–100) from the tag — single MLP view; no
 /// Active/Rest mode switch on this chart (see `docs/mlp-spec.md`).
 ///
@@ -69,6 +86,18 @@ List<int> activityRhythmHoursForView(ActivityRhythmView view) {
 /// documented v2 follow-up.
 class ActivityRhythmChart extends StatefulWidget {
   final List<ActivityHour> hourlyData;
+
+  /// Activities for the *next* calendar day after the one shown. Used by
+  /// the night view to source the post-midnight bars (00:00–05:59), which
+  /// belong to `displayDate + 1d` rather than `displayDate` (see #64).
+  /// Day view ignores this entirely; safe to leave empty when unused.
+  final List<ActivityHour> nextDayHourlyData;
+
+  /// The calendar date [hourlyData] represents. Required when
+  /// [nextDayHourlyData] is supplied so the chart can match each bar
+  /// against the right list. Defaults to "today" if omitted.
+  final DateTime? displayDate;
+
   final String? petType;
   final double height;
   final bool showLabels;
@@ -77,11 +106,30 @@ class ActivityRhythmChart extends StatefulWidget {
   const ActivityRhythmChart({
     required this.hourlyData,
     super.key,
+    this.nextDayHourlyData = const [],
+    this.displayDate,
     this.petType,
     this.height = 220,
     this.showLabels = true,
     this.initialView = ActivityRhythmView.day,
   });
+
+  /// Returns the view that contains [now]'s hour:
+  /// - 06..17 → [ActivityRhythmView.day]
+  /// - 18..23 and 00..05 → [ActivityRhythmView.night]
+  ///
+  /// Per #63: callers can pass this as `initialView` so the chart lands
+  /// on the band that matches the user's current wall-clock — opening at
+  /// 11pm shows the night band without an extra tap. Pure / static so
+  /// it's trivially testable; defaults to `DateTime.now()` if [now] is
+  /// omitted.
+  static ActivityRhythmView defaultViewForNow({DateTime? now}) {
+    final hour = (now ?? DateTime.now()).hour;
+    final day = activityRhythmHoursForView(ActivityRhythmView.day);
+    return day.contains(hour)
+        ? ActivityRhythmView.day
+        : ActivityRhythmView.night;
+  }
 
   @override
   State<ActivityRhythmChart> createState() => _ActivityRhythmChartState();
@@ -103,10 +151,16 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.hourlyData.isEmpty) return _buildEmptyState();
+    // Empty-state guard checks both lists — a night view with no
+    // displayDate data but data for D+1 (e.g. just after midnight) still
+    // has something to render.
+    if (widget.hourlyData.isEmpty && widget.nextDayHourlyData.isEmpty) {
+      return _buildEmptyState();
+    }
 
     final meta = getActivityMeta(widget.petType)[ActivityFilter.score]!;
     final hours = activityRhythmHoursForView(_view);
+    final dayOffsets = activityRhythmDayOffsetsForView(_view);
 
     return Container(
       decoration: AppDecorations.card,
@@ -115,7 +169,7 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
         height: widget.height,
         child: Stack(
           children: [
-            _buildBarChart(meta.color, hours),
+            _buildBarChart(meta.color, hours, dayOffsets),
             Positioned(top: 0, right: 0, child: _buildToggle()),
           ],
         ),
@@ -153,13 +207,13 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
     );
   }
 
-  Widget _buildBarChart(Color color, List<int> hours) {
+  Widget _buildBarChart(Color color, List<int> hours, List<int> dayOffsets) {
     const maxY = 100.0;
     const interval = 25.0;
 
     final groups = <BarChartGroupData>[];
     for (int i = 0; i < hours.length; i++) {
-      groups.add(_barGroup(i, hours[i], color));
+      groups.add(_barGroup(i, hours[i], dayOffsets[i], color));
     }
 
     return BarChart(
@@ -167,7 +221,7 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
         alignment: BarChartAlignment.spaceAround,
         maxY: maxY,
         barGroups: groups,
-        gridData: AppChart.horizontalGrid(interval: interval),
+        gridData: _gridDataFor(_view, interval),
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
           leftTitles: AxisTitles(
@@ -221,11 +275,13 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
               final idx = group.x;
               if (idx < 0 || idx >= hours.length) return null;
               final h = hours[idx];
-              final data = _dataForHour(h);
+              final offset = dayOffsets[idx];
+              final data = _dataForBar(h, offset);
               if (data == null) return null;
               final val = data.activityIndex.toDouble();
+              final suffix = offset == 1 ? ' (next day)' : '';
               return BarTooltipItem(
-                '${_formatHourFull(h)}  Index ${val.round()}',
+                '${_formatHourFull(h)}$suffix  Index ${val.round()}',
                 AppTextStyles.tooltip,
               );
             },
@@ -235,8 +291,35 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
     );
   }
 
-  BarChartGroupData _barGroup(int xIndex, int hour, Color color) {
-    final data = _dataForHour(hour);
+  /// Default grid is horizontal-only; for night view we additionally
+  /// draw a single dashed vertical line at x=5.5 to mark the calendar
+  /// boundary between hour 23 (idx 5) and hour 00 (idx 6). See #64.
+  FlGridData _gridDataFor(ActivityRhythmView view, double yInterval) {
+    if (view != ActivityRhythmView.night) {
+      return AppChart.horizontalGrid(interval: yInterval);
+    }
+    return FlGridData(
+      show: true,
+      horizontalInterval: yInterval,
+      getDrawingHorizontalLine: (_) => AppChart.gridLine,
+      drawVerticalLine: true,
+      verticalInterval: 0.5,
+      checkToShowVerticalLine: (value) => value == 5.5,
+      getDrawingVerticalLine: (_) => const FlLine(
+        color: AppColors.textMuted,
+        strokeWidth: 1,
+        dashArray: [4, 4],
+      ),
+    );
+  }
+
+  BarChartGroupData _barGroup(
+    int xIndex,
+    int hour,
+    int dayOffset,
+    Color color,
+  ) {
+    final data = _dataForBar(hour, dayOffset);
     final val = data != null ? data.activityIndex.toDouble() : 0.0;
 
     return BarChartGroupData(
@@ -252,11 +335,40 @@ class _ActivityRhythmChartState extends State<ActivityRhythmChart> {
     );
   }
 
-  ActivityHour? _dataForHour(int hour) {
-    for (final a in widget.hourlyData) {
-      if (a.dateTime.hour == hour) return a;
+  /// Resolves the activity record for a bar at ([hour], [dayOffset]).
+  /// `dayOffset == 0` pulls from [ActivityRhythmChart.hourlyData] (the
+  /// shown day); `dayOffset == 1` pulls from
+  /// [ActivityRhythmChart.nextDayHourlyData] (the calendar day after).
+  ///
+  /// When [ActivityRhythmChart.displayDate] is provided, we additionally
+  /// guard against a stale match by checking the record's date matches —
+  /// without this, a "May 12" load that accidentally included a May 11
+  /// 23:00 record would render under bar idx 5 of night view.
+  ActivityHour? _dataForBar(int hour, int dayOffset) {
+    final source = dayOffset == 0
+        ? widget.hourlyData
+        : widget.nextDayHourlyData;
+    final expectedDate = _expectedDateFor(dayOffset);
+    for (final a in source) {
+      if (a.dateTime.hour != hour) continue;
+      if (expectedDate != null) {
+        final d = a.dateTime;
+        if (d.year != expectedDate.year ||
+            d.month != expectedDate.month ||
+            d.day != expectedDate.day) {
+          continue;
+        }
+      }
+      return a;
     }
     return null;
+  }
+
+  DateTime? _expectedDateFor(int dayOffset) {
+    final base = widget.displayDate;
+    if (base == null) return null;
+    final d = DateTime(base.year, base.month, base.day);
+    return dayOffset == 0 ? d : d.add(const Duration(days: 1));
   }
 
   static String _formatHour(int h) {
