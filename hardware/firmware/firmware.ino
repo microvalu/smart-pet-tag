@@ -87,12 +87,14 @@ static void log_power_audit(unsigned long now_ms) {
     long as = (long)(activity.ms_active / 1000u);
     long rs = (long)(activity.ms_rest   / 1000u);
     long ts = (long)(activity.ms_total  / 1000u);
-    /* raw= is the SAADC count behind vbat=, so a pmlog dump distinguishes a
-     * count-side misread (channel/gain/resolution off) from a scale-side
-     * misread (BATTERY_ADC_REF_MV math off) — see #45 follow-up. */
-    DBG_INFO("PWR-AUDIT: vbat=%umV raw=%u LP=%d adv=%d conn=%d still_ms=%lu A=%lds R=%lds T=%lds\n",
+    /* raw= is the SAADC count behind vbat= (internal VDDHDIV5). a2= is the
+     * "back to basics" analogRead(A2) of the schematic-routed divider pin,
+     * for cross-checking against the VDDHDIV5 path while diagnosing the
+     * low-reading artifact. See #45 follow-up. */
+    DBG_INFO("PWR-AUDIT: vbat=%umV raw=%u a2=%u LP=%d adv=%d conn=%d still_ms=%lu A=%lds R=%lds T=%lds\n",
              battery_read_mv(),
              battery_read_raw_count(),
+             battery_read_a2_raw(),
              imu_is_low_power() ? 1 : 0,
              Bluefruit.Advertising.isRunning() ? 1 : 0,
              Bluefruit.connected() ? 1 : 0,

@@ -151,3 +151,8 @@ uint16_t battery_read_raw_count(void) {
     return 0;
 #endif
 }
+
+uint16_t battery_read_a2_raw(void) {
+    uint32_t raw = analogRead(A2);
+    return (raw > UINT16_MAX) ? UINT16_MAX : (uint16_t)raw;
+}

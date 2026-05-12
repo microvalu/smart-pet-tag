@@ -22,6 +22,12 @@ uint8_t  battery_read_encoded(void);
  * vbat=664-673 mV in LP rest, which is below the regulator's hold-up. */
 uint16_t battery_read_raw_count(void);
 
+/* Debug-only: raw analogRead(A2) from the schematic-routed battery divider
+ * pin. The "back to basics" probe — bypasses the internal VDDHDIV5 path so
+ * we can see what an Arduino-level analogRead returns alongside the
+ * VDDHDIV5 read. Surfaced in PWR-AUDIT as a2=. */
+uint16_t battery_read_a2_raw(void);
+
 /* Dump nRF52 regulator/USB state so we can confirm DC-DC is actually engaged.
  * Only emits at DEBUG_LEVEL >= INFO; safe to call from setup() and from the
  * periodic power-audit log. */
