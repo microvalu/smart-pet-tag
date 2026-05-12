@@ -100,4 +100,105 @@ void main() {
       ]);
     });
   });
+
+  group('activityRhythmDayOffsetsForView (#64)', () {
+    test('day view: all 12 entries belong to the selected calendar day', () {
+      expect(
+        activityRhythmDayOffsetsForView(ActivityRhythmView.day),
+        List<int>.filled(12, 0),
+      );
+    });
+
+    test('night view: 18–23 are day D, 00–05 are day D+1', () {
+      // The fix for #64 — without distinguishing dateOffset, hours 00–05
+      // in night view wrongly pulled from the start of the same calendar
+      // day instead of the next morning.
+      expect(activityRhythmDayOffsetsForView(ActivityRhythmView.night), [
+        0, 0, 0, 0, 0, 0, // 18..23  → same day
+        1, 1, 1, 1, 1, 1, // 00..05  → next day
+      ]);
+    });
+
+    test('night view: offsets align position-wise with hours list', () {
+      final hours = activityRhythmHoursForView(ActivityRhythmView.night);
+      final offsets = activityRhythmDayOffsetsForView(ActivityRhythmView.night);
+      expect(hours.length, offsets.length);
+      for (var i = 0; i < hours.length; i++) {
+        final h = hours[i];
+        final o = offsets[i];
+        // Hours 18..23 must always carry offset 0; hours 00..05 must
+        // always carry offset 1. If someone reorders the hour list,
+        // this guard catches the slip.
+        expect(o, h >= 18 ? 0 : 1, reason: 'hour=$h idx=$i');
+      }
+    });
+  });
+
+  group('ActivityRhythmChart.defaultViewForNow (#63)', () {
+    test('mid-day hours land on day view', () {
+      for (final h in [6, 7, 10, 12, 15, 17]) {
+        final now = DateTime(2026, 5, 12, h);
+        expect(
+          ActivityRhythmChart.defaultViewForNow(now: now),
+          ActivityRhythmView.day,
+          reason: 'hour=$h should be day',
+        );
+      }
+    });
+
+    test('evening and pre-dawn hours land on night view', () {
+      for (final h in [18, 20, 23, 0, 1, 5]) {
+        final now = DateTime(2026, 5, 12, h);
+        expect(
+          ActivityRhythmChart.defaultViewForNow(now: now),
+          ActivityRhythmView.night,
+          reason: 'hour=$h should be night',
+        );
+      }
+    });
+
+    test('boundary hours: 06:00 is day, 18:00 is night', () {
+      // Day band starts at 6 (inclusive), so 6 AM is the first day bar.
+      expect(
+        ActivityRhythmChart.defaultViewForNow(now: DateTime(2026, 5, 12, 6)),
+        ActivityRhythmView.day,
+      );
+      // Night band starts at 18 (inclusive), so 6 PM flips to night.
+      expect(
+        ActivityRhythmChart.defaultViewForNow(now: DateTime(2026, 5, 12, 18)),
+        ActivityRhythmView.night,
+      );
+    });
+
+    test('boundary hours: 17:59 is day, 05:59 is night', () {
+      expect(
+        ActivityRhythmChart.defaultViewForNow(
+          now: DateTime(2026, 5, 12, 17, 59),
+        ),
+        ActivityRhythmView.day,
+      );
+      expect(
+        ActivityRhythmChart.defaultViewForNow(
+          now: DateTime(2026, 5, 12, 5, 59),
+        ),
+        ActivityRhythmView.night,
+      );
+    });
+
+    test('every hour 0..23 maps to exactly one view', () {
+      for (var h = 0; h < 24; h++) {
+        final v = ActivityRhythmChart.defaultViewForNow(
+          now: DateTime(2026, 5, 12, h),
+        );
+        final inDay = activityRhythmHoursForView(
+          ActivityRhythmView.day,
+        ).contains(h);
+        expect(
+          v,
+          inDay ? ActivityRhythmView.day : ActivityRhythmView.night,
+          reason: 'hour=$h',
+        );
+      }
+    });
+  });
 }
