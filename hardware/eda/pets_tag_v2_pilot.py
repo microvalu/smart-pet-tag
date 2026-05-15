@@ -16,7 +16,14 @@ Usage:
 
 from pathlib import Path
 
-from skidl import ERC, Net, generate_netlist
+from skidl import (
+    ERC,
+    Net,
+    generate_dot,
+    generate_netlist,
+    generate_schematic,
+    generate_svg,
+)
 
 from battery_sense import battery_sense
 from supply import supply
@@ -24,6 +31,9 @@ from supply import supply
 
 BUILD_DIR = Path(__file__).resolve().parent / 'build'
 NETLIST_PATH = BUILD_DIR / 'smart_pet_tag_v2_pilot.net'
+SVG_PATH = BUILD_DIR / 'smart_pet_tag_v2_pilot.svg'
+SCH_PATH = BUILD_DIR / 'smart_pet_tag_v2_pilot.kicad_sch'
+DOT_PATH = BUILD_DIR / 'smart_pet_tag_v2_pilot.dot'
 
 
 def build() -> None:
@@ -42,8 +52,22 @@ def main() -> None:
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
     build()
     ERC()
+
     generate_netlist(file_=str(NETLIST_PATH))
     print(f'wrote {NETLIST_PATH}')
+
+    # Best-effort visual outputs — keep going even if one renderer fails so
+    # the netlist (the authoritative output) is always produced.
+    for fn, path, label in [
+        (lambda: generate_svg(file_=str(SVG_PATH)), SVG_PATH, 'SVG'),
+        (lambda: generate_schematic(file_=str(SCH_PATH)), SCH_PATH, 'KiCad schematic'),
+        (lambda: generate_dot(file_=str(DOT_PATH)), DOT_PATH, 'Graphviz dot'),
+    ]:
+        try:
+            fn()
+            print(f'wrote {path}  ({label})')
+        except Exception as e:  # pragma: no cover - renderer maturity varies
+            print(f'skip  {path}  ({label}: {e.__class__.__name__}: {e})')
 
 
 if __name__ == '__main__':

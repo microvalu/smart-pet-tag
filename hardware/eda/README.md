@@ -49,12 +49,50 @@ then:
 ```bash
 cd hardware/eda
 uv sync                                  # creates .venv/, installs from uv.lock
-uv run python pets_tag_v2_pilot.py       # → build/smart_pet_tag_v2_pilot.net
+uv run python pets_tag_v2_pilot.py
 ```
 
-`uv.lock` is committed for reproducibility — `uv sync` is exact. The
-generated netlist under `build/` is **not** checked in; regenerate from
-source.
+Outputs (all under `build/`, gitignored — regenerate from source):
+
+| File | Renderer | Purpose |
+|------|----------|---------|
+| `smart_pet_tag_v2_pilot.net` | `generate_netlist()` (always works) | Authoritative netlist — import into KiCad for layout. |
+| `smart_pet_tag_v2_pilot.dot` | `generate_dot()` (always works) | Graphviz source — render with `dot -Tpng …` or `-Tsvg`. |
+| `smart_pet_tag_v2_pilot.svg` | `generate_svg()` (needs `netlistsvg`) | Logic-style SVG schematic. |
+| `smart_pet_tag_v2_pilot.kicad_sch` | `generate_schematic()` (often fails) | KiCad schematic — SKiDL auto-router is experimental; expect `RoutingFailure` on most circuits. |
+
+The pilot keeps going if any renderer fails — the `.net` always lands.
+
+`uv.lock` is committed for reproducibility — `uv sync` is exact.
+
+### Render a visual diagram
+
+**Quick path (always works, install graphviz once)**:
+
+```bash
+brew install graphviz   # one time
+dot -Tpng build/smart_pet_tag_v2_pilot.dot -o build/diagram.png
+dot -Tsvg build/smart_pet_tag_v2_pilot.dot -o build/diagram.svg
+open build/diagram.png
+```
+
+Shows each component as a labeled box and each net as a junction with
+pin-name edges. Not a polished schematic — a connectivity graph good
+enough for "did this resistor get connected to the right pin?" review.
+
+**Polished path (logic-style SVG via netlistsvg)**:
+
+```bash
+brew install node             # one time, if you don't have npm
+npm install -g netlistsvg     # one time
+uv run python pets_tag_v2_pilot.py   # now writes build/.../*.svg
+open build/smart_pet_tag_v2_pilot.svg
+```
+
+> ⚠️ **Don't open `*.svg_skin.svg`** — that's the SVG symbol palette
+> SKiDL drops as an intermediate when `netlistsvg` is missing. It's not
+> your circuit; it's a soup of disconnected resistors / caps / etc.
+> Either install `netlistsvg` (above) or use the graphviz path.
 
 ### Prerequisite: KiCad symbol libraries
 
