@@ -22,20 +22,18 @@ ECO fixes baked in:
 The pin map matches `../firmware/config.h` (custom-PCB profile).
 """
 
-from skidl import Net, Part, TEMPLATE, subcircuit
+from skidl import Net, Part, subcircuit
 
-from nets import TagNets
+from .nets import TagNets
+from .parts import c_tmpl, l_tmpl, r_tmpl
 
 
 @subcircuit
 def mcu(n: TagNets) -> None:
     """Place and wire the nRF52840 with all decoupling, crystals, DC/DC."""
-    r = Part('Device', 'R', dest=TEMPLATE,
-             footprint='Resistor_SMD:R_0402_1005Metric')
-    c = Part('Device', 'C', dest=TEMPLATE,
-             footprint='Capacitor_SMD:C_0402_1005Metric')
-    l = Part('Device', 'L', dest=TEMPLATE,
-             footprint='Inductor_SMD:L_0603_1608Metric')
+    r = r_tmpl()
+    c = c_tmpl()
+    l = l_tmpl()
 
     u2 = Part('MCU_Nordic', 'nRF52840',
               ref='U2',

@@ -2,7 +2,7 @@
 
 Full encoding of `../pcb/SCH_Schematic1_2026-04-28.pdf` in
 [SKiDL](https://devbisme.github.io/skidl/), with ECO #66 (widened-scope)
-fixes baked in. The v2 board revision is reviewable as code (diffs, PRs,
+fixes baked in. The board revision is reviewable as code (diffs, PRs,
 tests) rather than as a binary `.epro` from EasyEDA.
 
 ## Why SKiDL (vs JITX / Zener / PCBDL)
@@ -15,34 +15,51 @@ Picked for this repo because:
   is free and version-controllable.
 - **Mature** (~8 years), stable API, fits the small-team
   PR-review-on-GitHub culture.
-- Round-trips into KiCad for layout / PDF export so the v2 board can
+- Round-trips into KiCad for layout / PDF export so the proposed board can
   still be fabbed normally.
 
 The trade-off vs JITX is **no auto-place / auto-route / auto-part-selection** —
 fine for a tag-size design with one MCU + one IMU + USB-C.
 
-## Module layout
+## Directory layout
 
-| Module | What it encodes | ECO items baked in |
-|--------|-----------------|--------------------|
-| `nets.py` | Top-level / pin-map net registry — single source of truth | — |
-| `supply.py` | CR2477 + Q1 P-FET mux + BU33TD3WG LDO + D1 Schottky | ECO-3/9/10/11 audit notes |
-| `battery_sense.py` | High-Z divider 1 MΩ/300 kΩ + 10 nF S/H on P0.04 | **ECO-1** |
-| `mcu.py` | nRF52840 + VDDH-mode DC/DC + crystals + decoupling + NFC tie-down | **ECO-2, ECO-7, ECO-8** |
-| `imu.py` | MPU-6050, I²C pullups, optional MPU power switch | **ECO-4, ECO-5, ECO-6** |
-| `usb.py` | USB-C jack + USBLC6 ESD + SMF5.0A TVS + CC pulldowns | — |
-| `switches.py` | RESET / USER / BOOT push-buttons | — |
-| `led.py` | LED1 + 1 kΩ limit on P1.00 | — |
-| `antenna.py` | CA-C03 chip antenna + pi-network match | — (VNA-tune on assembled board) |
-| `jtag.py` | 5-pin SWD test header | — |
-| `pets_tag_v2.py` | **Top-level entry** — wires every module | — |
+```
+hardware/eda/
+├── pyproject.toml                  uv-managed deps
+├── uv.lock                         lock file (committed)
+├── tag.py                  ← top-level entry — wires every subcircuit
+├── pilot.py            ← smoke test (SUPPLY + battery-sense only)
+├── pets_tag/                       ← circuit modules (one per schematic section)
+│   ├── __init__.py                 public API re-exports
+│   ├── nets.py                     pin-map / top-level net registry
+│   ├── parts.py                    shared R / C / L templates
+│   ├── build.py                    chdir(build/) helper + run_generators()
+│   ├── supply.py                   CR2477 + Q1 + LDO + Schottky
+│   ├── battery_sense.py            ECO-1 — high-Z divider on P0.04
+│   ├── mcu.py                      nRF52840 + DC/DC + crystals + NFC tie-down
+│   ├── imu.py                      MPU-6050 + I²C pullups + opt. power switch
+│   ├── usb.py                      USB-C + USBLC6 + SMF5.0A
+│   ├── switches.py                 RESET / USER / BOOT
+│   ├── led.py                      LED1
+│   ├── antenna.py                  CA-C03 + pi-network match
+│   └── jtag.py                     SWD header
+└── build/                          generated outputs (gitignored)
+```
+
+| Section | ECO items baked in |
+|---------|--------------------|
+| `pets_tag/supply.py`        | ECO-3/9/10/11 (bench-audit notes only) |
+| `pets_tag/battery_sense.py` | **ECO-1** |
+| `pets_tag/mcu.py`           | **ECO-2, ECO-7, ECO-8** |
+| `pets_tag/imu.py`           | **ECO-4, ECO-5, ECO-6** |
+| `pets_tag/usb.py`           | — |
+| `pets_tag/switches.py`      | — |
+| `pets_tag/led.py`           | — |
+| `pets_tag/antenna.py`       | — (VNA-tune on assembled board) |
+| `pets_tag/jtag.py`          | — |
 
 ECO numbering matches the widened scope of issue #66
 (`hardware/firmware/POWER_TODO.md` references the parent issue #59).
-
-`pets_tag_v2_pilot.py` remains as a smaller two-subcircuit smoke test
-(SUPPLY + battery-sense only), useful when iterating on those blocks in
-isolation without paying for the full board's ERC pass.
 
 ## Install + run
 
@@ -53,19 +70,19 @@ then:
 ```bash
 cd hardware/eda
 uv sync                                  # creates .venv/, installs from uv.lock
-uv run python pets_tag_v2.py             # full board → build/smart_pet_tag_v2.*
+uv run python tag.py             # full board → build/smart_pet_tag.*
 # or, for the smaller SUPPLY+sense smoke test:
-uv run python pets_tag_v2_pilot.py
+uv run python pilot.py
 ```
 
 Outputs (all under `build/`, gitignored — regenerate from source):
 
 | File | Renderer | Purpose |
 |------|----------|---------|
-| `smart_pet_tag_v2_pilot.net` | `generate_netlist()` (always works) | Authoritative netlist — import into KiCad for layout. |
-| `smart_pet_tag_v2_pilot.dot` | `generate_dot()` (always works) | Graphviz source — render with `dot -Tpng …` or `-Tsvg`. |
-| `smart_pet_tag_v2_pilot.svg` | `generate_svg()` (needs `netlistsvg`) | Logic-style SVG schematic. |
-| `smart_pet_tag_v2_pilot.kicad_sch` | `generate_schematic()` (often fails) | KiCad schematic — SKiDL auto-router is experimental; expect `RoutingFailure` on most circuits. |
+| `smart_pet_tag_pilot.net` | `generate_netlist()` (always works) | Authoritative netlist — import into KiCad for layout. |
+| `smart_pet_tag_pilot.dot` | `generate_dot()` (always works) | Graphviz source — render with `dot -Tpng …` or `-Tsvg`. |
+| `smart_pet_tag_pilot.svg` | `generate_svg()` (needs `netlistsvg`) | Logic-style SVG schematic. |
+| `smart_pet_tag_pilot.kicad_sch` | `generate_schematic()` (often fails) | KiCad schematic — SKiDL auto-router is experimental; expect `RoutingFailure` on most circuits. |
 
 The pilot keeps going if any renderer fails — the `.net` always lands.
 
@@ -77,8 +94,8 @@ The pilot keeps going if any renderer fails — the `.net` always lands.
 
 ```bash
 brew install graphviz   # one time
-dot -Tpng build/smart_pet_tag_v2_pilot.dot -o build/diagram.png
-dot -Tsvg build/smart_pet_tag_v2_pilot.dot -o build/diagram.svg
+dot -Tpng build/smart_pet_tag_pilot.dot -o build/diagram.png
+dot -Tsvg build/smart_pet_tag_pilot.dot -o build/diagram.svg
 open build/diagram.png
 ```
 
@@ -91,8 +108,8 @@ enough for "did this resistor get connected to the right pin?" review.
 ```bash
 brew install node             # one time, if you don't have npm
 npm install -g netlistsvg     # one time
-uv run python pets_tag_v2_pilot.py   # now writes build/.../*.svg
-open build/smart_pet_tag_v2_pilot.svg
+uv run python pilot.py   # now writes build/.../*.svg
+open build/smart_pet_tag_pilot.svg
 ```
 
 > ⚠️ **Don't open `*.svg_skin.svg`** — that's the SVG symbol palette
@@ -120,14 +137,14 @@ export KICAD8_FOOTPRINT_DIR="$KICAD_FOOTPRINT_DIR"
 ```
 
 (Linux installs typically need `KICAD_SYMBOL_DIR=/usr/share/kicad/symbols`.)
-Without these set, `uv run python pets_tag_v2_pilot.py` exits with
+Without these set, `uv run python pilot.py` exits with
 `FileNotFoundError: Can't open file: Device.` — that's the symbol cache
 miss, not a code bug.
 
 Where a part isn't in the stock KiCad libs, the SKiDL `Part(...)` call
 uses a **pin-compatible stock symbol** with the manufacturer part
-number in the `value` field. Substitute the real symbol once the v2
-KiCad project exists. Current stand-ins:
+number in the `value` field. Substitute the real symbol once a KiCad
+project for this board exists. Current stand-ins:
 
 | In code | Stand-in symbol | Real BOM P/N (`value=`) | Why this symbol |
 |---------|-----------------|-------------------------|-----------------|
@@ -153,7 +170,7 @@ Each SKiDL `Part(...)` call carries the `ref=` of the same component on
 `hardware/pcb/SCH_Schematic1_2026-04-28.pdf` so reviewers can cross-walk
 the code against the existing schematic side-by-side.
 
-| `ref` | Old value (2026-04-28) | New value (this v2) | ECO ref |
+| `ref` | Old value (2026-04-28) | New value (the proposed revision) | ECO ref |
 |-------|------------------------|---------------------|---------|
 | R14   | 1 kΩ                   | **1 MΩ**            | ECO-1   |
 | R15   | 300 Ω                  | **300 kΩ**          | ECO-1   |
@@ -177,7 +194,7 @@ If this workflow sticks, extensions worth pursuing in future PRs:
 - Encode the MCU pin map in SKiDL and **assert** against
   `hardware/firmware/config.h` constants in `test/firmware/` so the
   hardware/firmware pin-map contract becomes machine-checked.
-- Define a `pet_tag_v2()` top-level that absorbs all subcircuits, so
+- Define a `pet_tag()` top-level that absorbs all subcircuits, so
   the entire board is one Python program.
-- CI step that runs `python pets_tag_v2_pilot.py && python -m skidl erc`
+- CI step that runs `python pilot.py && python -m skidl erc`
   on every PR touching `hardware/eda/`.

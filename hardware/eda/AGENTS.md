@@ -5,13 +5,18 @@ Scoped guardrails for any agent editing files in this directory. Read
 
 ## What lives here
 
-Code-based EDA pilot for the **v2 board revision**. SKiDL Python source
-that emits KiCad netlists. See [README.md](README.md) for scope.
+Code-based EDA for the **board revision**. SKiDL Python source that
+emits KiCad netlists + diagrams. See [README.md](README.md) for scope.
 
 This is **not** the source of truth for the current (2026-04-28) board —
 that remains `../pcb/SCH_Schematic1_2026-04-28.pdf` and the EasyEDA
 project it was exported from. The SKiDL files describe the **proposed
-v2 design** with ECO #66's changes already baked in.
+proposed design** with ECO #66's widened-scope changes already baked in.
+
+Top-level entry: `tag.py`. Subcircuits live in `pets_tag/`,
+one module per schematic section. The smaller `pilot.py`
+covers SUPPLY + battery-sense only and is useful when iterating on those
+blocks without paying for the full board's ERC pass.
 
 ## Hard rules
 
@@ -39,20 +44,25 @@ v2 design** with ECO #66's changes already baked in.
 
 ## Conventions
 
-- **Subcircuits** decorated with `@subcircuit` go in their own module
-  (`supply.py`, `battery_sense.py`, …). Top-level `pets_tag_v2_pilot.py`
-  imports and wires them together.
-- **Nets** that cross subcircuit boundaries are passed as arguments,
-  not declared globally. (Exception: `GND` if the SKiDL idiom proves
-  cleaner.)
-- **Footprints** declared inline on each `Part(...)` — `Resistor_SMD:R_0402_1005Metric`
-  unless the BOM says otherwise.
+- **Subcircuits** decorated with `@subcircuit` live in `pets_tag/<section>.py`,
+  one module per schematic section. Every subcircuit takes a single
+  `TagNets` argument (defined in `pets_tag/nets.py`).
+- **Shared part templates** live in `pets_tag/parts.py` (`r_tmpl`,
+  `c_tmpl`, `l_tmpl`). Use them instead of re-declaring `Part('Device',
+  'R', dest=TEMPLATE, …)` in every module. Override `footprint=` at the
+  call site for off-default packages.
+- **Imports inside `pets_tag/`** are relative (`from .nets import …`,
+  `from .parts import …`). Top-level scripts in the parent directory
+  import via `from pets_tag import …`.
+- **Nets** that cross subcircuit boundaries belong on `TagNets` — add a
+  field rather than threading raw `Net(...)` objects through arguments.
 
 ## When you touch this directory
 
-- Run `uv run python pets_tag_v2_pilot.py` locally to confirm it still
-  generates a netlist with no errors. Requires KiCad symbol libs on
-  disk and `KICAD_SYMBOL_DIR` exported — see [README.md](README.md#prerequisite-kicad-symbol-libraries).
+- Run `uv run python tag.py` locally to confirm the full board
+  still generates a netlist with **0 errors**. Requires KiCad symbol
+  libs on disk and `KICAD_SYMBOL_DIR` exported — see
+  [README.md](README.md#prerequisite-kicad-symbol-libraries).
 - If you change a refdes value (R14 = 1M → R14 = 470k, etc.), update
   the mapping table in [README.md](README.md#mapping-to-the-as-built-schematic).
 - Cross-reference the issue your change ties to (e.g. ECO-1 in #66) in

@@ -7,7 +7,8 @@ near zero. No ECO changes.
 
 from skidl import Part, subcircuit
 
-from nets import TagNets
+from .nets import TagNets
+from .parts import r_tmpl
 
 
 @subcircuit
@@ -16,10 +17,7 @@ def led(n: TagNets) -> None:
                 value='LED-Red-0603',
                 ref='LED1',
                 footprint='LED_SMD:LED_0603_1608Metric')
-    r4 = Part('Device', 'R',
-              value='1k',
-              ref='R4',
-              footprint='Resistor_SMD:R_0402_1005Metric')
+    r4 = r_tmpl()(value='1k', ref='R4')
 
     # LED1 active high: P1.00 → R4 → LED anode, cathode to GND.
     n.p1_00_led1 & r4 & led1['A']

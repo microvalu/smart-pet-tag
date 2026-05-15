@@ -22,17 +22,16 @@ Other components mirror `SCH_Schematic1_2026-04-28.pdf`:
 - C28 2200 pF on CPOUT (required for charge pump)
 """
 
-from skidl import Net, Part, TEMPLATE, subcircuit
+from skidl import Net, Part, subcircuit
 
-from nets import TagNets
+from .nets import TagNets
+from .parts import c_tmpl, r_tmpl
 
 
 @subcircuit
 def imu(n: TagNets, with_load_switch: bool = False) -> None:
-    r = Part('Device', 'R', dest=TEMPLATE,
-             footprint='Resistor_SMD:R_0402_1005Metric')
-    c = Part('Device', 'C', dest=TEMPLATE,
-             footprint='Capacitor_SMD:C_0402_1005Metric')
+    r = r_tmpl()
+    c = c_tmpl()
 
     u6 = Part('Sensor_Motion', 'MPU-6050',
               ref='U6',

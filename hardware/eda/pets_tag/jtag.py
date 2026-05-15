@@ -12,7 +12,7 @@ No ECO changes — debug header is correct as-is.
 
 from skidl import Part, subcircuit
 
-from nets import TagNets
+from .nets import TagNets
 
 
 @subcircuit

@@ -9,17 +9,16 @@ No ECO changes in this block — the USB path is correct on the as-built
 schematic.
 """
 
-from skidl import Net, Part, TEMPLATE, subcircuit
+from skidl import Net, Part, subcircuit
 
-from nets import TagNets
+from .nets import TagNets
+from .parts import c_tmpl, r_tmpl
 
 
 @subcircuit
 def usb(n: TagNets) -> None:
-    r = Part('Device', 'R', dest=TEMPLATE,
-             footprint='Resistor_SMD:R_0402_1005Metric')
-    c = Part('Device', 'C', dest=TEMPLATE,
-             footprint='Capacitor_SMD:C_0402_1005Metric')
+    r = r_tmpl()
+    c = c_tmpl()
 
     # --- USB-C receptacle (mid-mount, vertical) ---
     j1 = Part('Connector', 'USB_C_Receptacle',

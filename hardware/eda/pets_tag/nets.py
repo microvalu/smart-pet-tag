@@ -14,7 +14,7 @@ from skidl import Net
 
 @dataclass(frozen=True)
 class TagNets:
-    """Top-level rails and named pin-map nets for the v2 board."""
+    """Top-level rails and named pin-map nets for the board."""
 
     # Power rails
     vddh: Net

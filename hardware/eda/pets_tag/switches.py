@@ -12,15 +12,14 @@ released; the RC debounce caps see only the bounce transient).
 
 from skidl import Net, Part, TEMPLATE, subcircuit
 
-from nets import TagNets
+from .nets import TagNets
+from .parts import c_tmpl, r_tmpl
 
 
 @subcircuit
 def switches(n: TagNets) -> None:
-    r = Part('Device', 'R', dest=TEMPLATE,
-             footprint='Resistor_SMD:R_0402_1005Metric')
-    c = Part('Device', 'C', dest=TEMPLATE,
-             footprint='Capacitor_SMD:C_0402_1005Metric')
+    r = r_tmpl()
+    c = c_tmpl()
     sw = Part('Switch', 'SW_Push', dest=TEMPLATE,
               footprint='Button_Switch_SMD:SW_SPST_PTS810')
 
