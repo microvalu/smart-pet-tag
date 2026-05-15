@@ -66,7 +66,13 @@ standard location:
 brew install --cask kicad      # macOS
 # then export so SKiDL can find them (add to your shell rc):
 export KICAD_SYMBOL_DIR="/Applications/KiCad/KiCad.app/Contents/SharedSupport/symbols"
-export KICAD7_FOOTPRINT_DIR="/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"
+export KICAD6_SYMBOL_DIR="$KICAD_SYMBOL_DIR"
+export KICAD7_SYMBOL_DIR="$KICAD_SYMBOL_DIR"
+export KICAD8_SYMBOL_DIR="$KICAD_SYMBOL_DIR"
+export KICAD9_SYMBOL_DIR="$KICAD_SYMBOL_DIR"
+export KICAD_FOOTPRINT_DIR="/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"
+export KICAD7_FOOTPRINT_DIR="$KICAD_FOOTPRINT_DIR"
+export KICAD8_FOOTPRINT_DIR="$KICAD_FOOTPRINT_DIR"
 ```
 
 (Linux installs typically need `KICAD_SYMBOL_DIR=/usr/share/kicad/symbols`.)
@@ -74,10 +80,17 @@ Without these set, `uv run python pets_tag_v2_pilot.py` exits with
 `FileNotFoundError: Can't open file: Device.` — that's the symbol cache
 miss, not a code bug.
 
-Where a part isn't in the stock KiCad libs (e.g. `BU33TD3WG-TR`,
-`RRR030P03TL-VB`), the SKiDL `Part(...)` call uses a generic symbol with
-the manufacturer part number in the `value` field — substitute the real
-symbol once the v2 KiCad project exists.
+Where a part isn't in the stock KiCad libs, the SKiDL `Part(...)` call
+uses a **pin-compatible stock symbol** with the manufacturer part
+number in the `value` field. Substitute the real symbol once the v2
+KiCad project exists. Current stand-ins:
+
+| In code | Stand-in symbol | Real BOM P/N (`value=`) | Why this symbol |
+|---------|-----------------|-------------------------|-----------------|
+| `U7` | `Regulator_Linear:TLV70012_SOT23-5` | `BU33TD3WG-TR` | Identical SOT-23-5 pinout (1=IN, 2=GND, 3=EN, 4=NC, 5=OUT) — netlist + footprint correct. |
+| `Q1` | `Device:Q_PMOS` | `RRR030P03TL-VB` | Generic P-MOSFET; pins G/S/D match the real part's SOT-23 layout. |
+| `D1` | `Device:D_Schottky` | `1N5819WS` | Stock Schottky symbol. |
+| `H1` | `Device:Battery_Cell` | `CR2477` | Stock cell symbol. |
 
 ## Adding / updating dependencies
 

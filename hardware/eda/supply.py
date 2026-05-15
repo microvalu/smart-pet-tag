@@ -73,8 +73,9 @@ def supply(v_usb, vddh, bat_plus, gnd):
     u18[2] += gnd
 
     # --- Battery-side P-FET (ideal-diode-like switch) ---
+    # Stock KiCad `Q_PMOS` symbol — pin numbers are letters G/S/D.
     q1 = Part(
-        'Device', 'Q_PMOS_GSD',
+        'Device', 'Q_PMOS',
         value='RRR030P03TL-VB',
         ref='Q1',
         footprint='Package_TO_SOT_SMD:SOT-23',
@@ -92,16 +93,21 @@ def supply(v_usb, vddh, bat_plus, gnd):
     q1_gate & r2 & v_usb
 
     # --- USB LDO branch ---
+    # `BU33TD3WG-TR` is a Rohm-specific part not in the stock KiCad libs.
+    # `TLV70012_SOT23-5` has the identical SOT-23-5 pin layout (1=IN, 2=GND,
+    # 3=EN, 4=NC, 5=OUT) so the netlist + footprint match. `value=` carries
+    # the real manufacturer P/N so the BOM stays correct.
     u7 = Part(
-        'Regulator_Linear', 'BU33TD3WG-TR',
+        'Regulator_Linear', 'TLV70012_SOT23-5',
+        value='BU33TD3WG-TR',
         ref='U7',
         footprint='Package_TO_SOT_SMD:SOT-23-5',
     )
     ldo_out = Net('LDO_OUT')
-    u7['VI'] += v_usb
+    u7['IN'] += v_usb
     u7['GND'] += gnd
-    u7['EN'] += v_usb       # always-on while USB plugged
-    u7['VO'] += ldo_out
+    u7['EN'] += v_usb       # always-on while USB plugged (BU33: STBY pin)
+    u7['OUT'] += ldo_out
 
     c24 = c_tmpl(value='4.7uF', ref='C24')
     c24[1] += v_usb

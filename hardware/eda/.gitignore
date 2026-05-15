@@ -7,3 +7,4 @@ __pycache__/
 *.kicad_pcb
 *.erc
 *.log
+*_sklib.py
