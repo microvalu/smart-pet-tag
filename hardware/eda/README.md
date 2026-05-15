@@ -1,0 +1,101 @@
+# `hardware/eda/` — code-based EDA
+
+Pilot: encode the **SUPPLY** block and the post-ECO **battery-sense**
+subcircuit in [SKiDL](https://devbisme.github.io/skidl/) so the v2 board
+revision is reviewable as code (diffs, PRs, tests) rather than as a
+binary `.epro` from EasyEDA.
+
+## Why SKiDL (vs JITX / Zener / PCBDL)
+
+Picked for this repo because:
+
+- **Python** — same language ecosystem as our existing scripts; no new
+  toolchain to teach reviewers.
+- **Open source, no vendor lock-in** — output is a KiCad netlist; KiCad
+  is free and version-controllable.
+- **Mature** (~8 years), stable API, fits the small-team
+  PR-review-on-GitHub culture.
+- Round-trips into KiCad for layout / PDF export so the v2 board can
+  still be fabbed normally.
+
+The trade-off vs JITX is **no auto-place / auto-route / auto-part-selection** —
+fine for a tag-size design with one MCU + one IMU + USB-C.
+
+## Scope of the pilot
+
+This is **not** a full re-encoding of `SCH_Schematic1_2026-04-28`. It
+covers only the two blocks where ECO #66 lives:
+
+1. **`battery_sense.py`** — the new high-impedance divider + S/H cap on
+   P0.04/AIN2 (post-ECO target; replaces R14 = 1 kΩ / R15 = 300 Ω that
+   leaks ~2.31 mA continuously from the cell).
+2. **`supply.py`** — CR2477 + Q1 P-FET power mux + BU33TD3WG LDO + D1
+   Schottky OR-ing diode. This is where the DC/DC inductor verification
+   (ECO-2/8) and the FET-gate-biasing audit (ECO-3) will land in code.
+3. **`pets_tag_v2_pilot.py`** — top-level entry stitching the two
+   subcircuits to V_USB / VDDH / BAT_PLUS / GND nets and emitting a
+   KiCad netlist.
+
+The rest of the board (MCU, IMU, antenna, USB-C jack, switches, LEDs)
+stays hand-drawn in KiCad for v2. We migrate module-by-module across
+later spins.
+
+## Install + run
+
+```bash
+cd hardware/eda
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# Build the pilot netlist
+mkdir -p build
+python pets_tag_v2_pilot.py
+# → build/smart_pet_tag_v2_pilot.net (KiCad netlist)
+```
+
+The generated netlist is **not** checked in (see `.gitignore`); regenerate
+from source. Import it into a KiCad project to view as a schematic /
+lay out as a PCB.
+
+## Library / footprint references
+
+SKiDL `Part(lib, name, ...)` calls reference KiCad symbol libraries by
+name. If you don't have a local KiCad install the parts will resolve
+through SKiDL's bundled symbol cache; for footprint validation install
+KiCad 7+ and point `KICAD_SYMBOL_DIR` / `KICAD7_FOOTPRINT_DIR` at the
+standard locations.
+
+Where a part isn't in the stock KiCad libs (e.g. `BU33TD3WG-TR`,
+`RRR030P03TL-VB`), the SKiDL `Part(...)` call uses a generic symbol with
+the manufacturer part number in the `value` field — substitute the real
+symbol once the v2 KiCad project exists.
+
+## Mapping to the as-built schematic
+
+Each SKiDL `Part(...)` call carries the `ref=` of the same component on
+`hardware/pcb/SCH_Schematic1_2026-04-28.pdf` so reviewers can cross-walk
+the code against the existing schematic side-by-side.
+
+| `ref` | Old value (2026-04-28) | New value (this pilot) | ECO ref |
+|-------|------------------------|------------------------|---------|
+| R14   | 1 kΩ                   | **1 MΩ**               | ECO-1   |
+| R15   | 300 Ω                  | **300 kΩ**             | ECO-1   |
+| C_BAT_FILT (new) | —           | **10 nF**              | ECO-1   |
+| (sense pin) | P0.24 (digital)  | **P0.04 / AIN2**       | ECO-1   |
+| Q1    | RRR030P03TL-VB         | (same, gate biasing TBD audit) | ECO-3 |
+| U7    | BU33TD3WG-TR           | (same)                 | —       |
+| D1    | 1N5819WS               | (same; ECO-10 optional swap) | ECO-10 |
+| U18   | 100 µF                 | 100 µF, low-leakage MLCC | ECO-9 |
+
+## Vision (out of pilot scope)
+
+If this workflow sticks, extensions worth pursuing in future PRs:
+
+- Encode the MCU pin map in SKiDL and **assert** against
+  `hardware/firmware/config.h` constants in `test/firmware/` so the
+  hardware/firmware pin-map contract becomes machine-checked.
+- Define a `pet_tag_v2()` top-level that absorbs all subcircuits, so
+  the entire board is one Python program.
+- CI step that runs `python pets_tag_v2_pilot.py && python -m skidl erc`
+  on every PR touching `hardware/eda/`.

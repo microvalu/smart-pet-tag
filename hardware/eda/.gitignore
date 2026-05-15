@@ -1,0 +1,8 @@
+build/
+.venv/
+__pycache__/
+*.pyc
+*.net
+*.kicad_sch
+*.kicad_pcb
+erc.log
