@@ -94,28 +94,48 @@ The pilot keeps going if any renderer fails — the `.net` always lands.
 
 ```bash
 brew install graphviz   # one time
-dot -Tpng build/smart_pet_tag_pilot.dot -o build/diagram.png
-dot -Tsvg build/smart_pet_tag_pilot.dot -o build/diagram.svg
-open build/diagram.png
+./render.sh             # full board → build/diagram_{dot,fdp,neato}.{svg,png}
+./render.sh pilot       # SUPPLY + sense only
+open build/diagram_fdp.png      # try fdp first for connectivity overview
 ```
 
-Shows each component as a labeled box and each net as a junction with
-pin-name edges. Not a polished schematic — a connectivity graph good
+Three layout engines produce noticeably different diagrams:
+
+| Engine | What it's good for |
+|--------|--------------------|
+| `dot` (hierarchical, columns + orthogonal wires) | Linear reading; tall ribbon at high component counts |
+| **`fdp`** (force-directed, clusters connected components) | **Best for ~30–100 component boards** — supply / MCU / antenna form visible groups |
+| `neato` (spring model) | Similar to `fdp`; sometimes cleaner on hub-heavy graphs |
+
+All variants render with a light theme, rounded boxes, and pin-name
+edge labels — not a polished schematic, but a connectivity graph good
 enough for "did this resistor get connected to the right pin?" review.
 
-**Polished path (logic-style SVG via netlistsvg)**:
+`netlistsvg` is **not** recommended for circuits this size — the SKiDL
+default SVG output gets cluttered and dark; the dot / fdp render via
+`render.sh` is much more readable.
+
+**Polished path (real schematic in KiCad)**:
+
+The netlist is the load-bearing output. To get a publication-quality
+schematic with proper resistor / cap symbols and routed wires, import
+the netlist into KiCad Eeschema and lay components out by hand:
 
 ```bash
-brew install node             # one time, if you don't have npm
-npm install -g netlistsvg     # one time
-uv run python pilot.py   # now writes build/.../*.svg
-open build/smart_pet_tag_pilot.svg
+# 1. Open KiCad → File → New → Project, in any working directory.
+# 2. Eeschema → Tools → Edit Symbol Fields, or
+#    Pcbnew → File → Import → Specctra Session …
+# 3. File → Import → Import Netlist, point at hardware/eda/build/smart_pet_tag.net
 ```
 
-> ⚠️ **Don't open `*.svg_skin.svg`** — that's the SVG symbol palette
-> SKiDL drops as an intermediate when `netlistsvg` is missing. It's not
-> your circuit; it's a soup of disconnected resistors / caps / etc.
-> Either install `netlistsvg` (above) or use the graphviz path.
+This is the only path that produces a schematic you'd put in a
+fab-ready BOM / gerber package. Auto-layout via `generate_schematic()`
+in SKiDL is experimental and `RoutingFailure`s on circuits this dense.
+
+> ⚠️ **Don't open `build/smart_pet_tag.svg_skin.svg`** — that's the
+> SVG symbol palette SKiDL drops as a side-effect. It's not your
+> circuit; it's a soup of disconnected resistors / caps / etc. Use
+> `./render.sh` instead.
 
 ### Prerequisite: KiCad symbol libraries
 
