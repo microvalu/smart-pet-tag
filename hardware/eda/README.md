@@ -42,34 +42,53 @@ later spins.
 
 ## Install + run
 
+Python deps managed by [`uv`](https://docs.astral.sh/uv/). Install once
+(`brew install uv` or `curl -LsSf https://astral.sh/uv/install.sh | sh`),
+then:
+
 ```bash
 cd hardware/eda
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-# Build the pilot netlist
-mkdir -p build
-python pets_tag_v2_pilot.py
-# → build/smart_pet_tag_v2_pilot.net (KiCad netlist)
+uv sync                                  # creates .venv/, installs from uv.lock
+uv run python pets_tag_v2_pilot.py       # → build/smart_pet_tag_v2_pilot.net
 ```
 
-The generated netlist is **not** checked in (see `.gitignore`); regenerate
-from source. Import it into a KiCad project to view as a schematic /
-lay out as a PCB.
+`uv.lock` is committed for reproducibility — `uv sync` is exact. The
+generated netlist under `build/` is **not** checked in; regenerate from
+source.
 
-## Library / footprint references
+### Prerequisite: KiCad symbol libraries
 
-SKiDL `Part(lib, name, ...)` calls reference KiCad symbol libraries by
-name. If you don't have a local KiCad install the parts will resolve
-through SKiDL's bundled symbol cache; for footprint validation install
-KiCad 7+ and point `KICAD_SYMBOL_DIR` / `KICAD7_FOOTPRINT_DIR` at the
-standard locations.
+SKiDL's `Part('Device', 'R', …)` calls resolve through KiCad's symbol
+libraries on disk. **Install KiCad 7+** so the libraries land at the
+standard location:
+
+```bash
+brew install --cask kicad      # macOS
+# then export so SKiDL can find them (add to your shell rc):
+export KICAD_SYMBOL_DIR="/Applications/KiCad/KiCad.app/Contents/SharedSupport/symbols"
+export KICAD7_FOOTPRINT_DIR="/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"
+```
+
+(Linux installs typically need `KICAD_SYMBOL_DIR=/usr/share/kicad/symbols`.)
+Without these set, `uv run python pets_tag_v2_pilot.py` exits with
+`FileNotFoundError: Can't open file: Device.` — that's the symbol cache
+miss, not a code bug.
 
 Where a part isn't in the stock KiCad libs (e.g. `BU33TD3WG-TR`,
 `RRR030P03TL-VB`), the SKiDL `Part(...)` call uses a generic symbol with
 the manufacturer part number in the `value` field — substitute the real
 symbol once the v2 KiCad project exists.
+
+## Adding / updating dependencies
+
+```bash
+uv add some-package              # adds to pyproject.toml + uv.lock + installs
+uv add --dev some-dev-tool       # dev-only dep
+uv lock --upgrade-package skidl  # refresh one package's pin
+uv sync                          # re-materialize venv from lock
+```
+
+Commit both `pyproject.toml` **and** `uv.lock` in the same change.
 
 ## Mapping to the as-built schematic
 

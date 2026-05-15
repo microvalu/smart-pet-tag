@@ -5,4 +5,5 @@ __pycache__/
 *.net
 *.kicad_sch
 *.kicad_pcb
-erc.log
+*.erc
+*.log

@@ -16,20 +16,25 @@ v2 design** with ECO #66's changes already baked in.
 ## Hard rules
 
 1. **No auto-generated artifacts in Git.** `build/`, `__pycache__/`,
-   `.venv/`, and any `*.net` / `*.kicad_sch` outputs are gitignored.
-   Regenerate from source.
-2. **Refdes parity.** Every `Part(...)` that maps to a component on
+   `.venv/`, `*.log`, `*.erc`, and any `*.net` / `*.kicad_sch` outputs
+   are gitignored. Regenerate from source. **Exception**: `uv.lock` IS
+   committed (it's the lock file, not an artifact).
+2. **`uv` is the package manager.** Don't introduce `pip`, `poetry`,
+   `pipenv`, or hand-edit `pyproject.toml`'s `dependencies` list. Use
+   `uv add <pkg>` / `uv lock --upgrade-package <pkg>`. Commit
+   `pyproject.toml` and `uv.lock` together.
+3. **Refdes parity.** Every `Part(...)` that maps to a component on
    the 2026-04-28 schematic must carry the same `ref=` (e.g. `R14`,
    `Q1`, `U7`). New parts get a clear `ref=` prefix (`C_BAT_FILT`,
    `R_NFC_GND`, …) so reviewers can see what's new vs revised.
-3. **Values are explicit, not implied.** Resistors / caps use SKiDL's
+4. **Values are explicit, not implied.** Resistors / caps use SKiDL's
    `value='1M'` / `'10nF'` strings, not bare numerics. Avoids unit
    confusion that caused ECO-1 in the first place (1 kΩ vs 1 MΩ).
-4. **Pin assignments must match firmware.** If a `Net('P0.04_AIN2')`
+5. **Pin assignments must match firmware.** If a `Net('P0.04_AIN2')`
    appears here, [../firmware/config.h](../firmware/config.h) must
    reference the same physical pin. Pin-map drift is the same class of
    bug as the hard-contract drifts called out in the root `AGENTS.md`.
-5. **No commented-out code.** Removed parts get deleted; revision
+6. **No commented-out code.** Removed parts get deleted; revision
    history is in Git, not in comments.
 
 ## Conventions
@@ -45,8 +50,9 @@ v2 design** with ECO #66's changes already baked in.
 
 ## When you touch this directory
 
-- Run `python pets_tag_v2_pilot.py` locally to confirm it still
-  generates a netlist with no errors.
+- Run `uv run python pets_tag_v2_pilot.py` locally to confirm it still
+  generates a netlist with no errors. Requires KiCad symbol libs on
+  disk and `KICAD_SYMBOL_DIR` exported — see [README.md](README.md#prerequisite-kicad-symbol-libraries).
 - If you change a refdes value (R14 = 1M → R14 = 470k, etc.), update
   the mapping table in [README.md](README.md#mapping-to-the-as-built-schematic).
 - Cross-reference the issue your change ties to (e.g. ECO-1 in #66) in
