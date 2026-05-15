@@ -57,3 +57,19 @@ render fdp   svg "-Goverlap=false -Gsep=+10"
 render fdp   png "-Gdpi=140 -Goverlap=false -Gsep=+10"
 render neato svg "-Goverlap=false -Gsep=+10"
 render neato png "-Gdpi=140 -Goverlap=false -Gsep=+10"
+
+# Section-clustered diagram (EasyEDA-style labelled boxes around
+# supply / MCU / sensor / USB / etc.). `fdp` engine respects clusters
+# and arranges them 2-D rather than stacking vertically the way `dot`
+# does — better for boards with this many sections.
+clustered_src="build/${base}_clustered.dot"
+if [[ -f "$clustered_src" ]]; then
+  fdp -Tsvg -Gbgcolor=white -Goverlap=false -Gsep=+15 \
+    "$clustered_src" -o "build/${out}_clustered.svg"
+  fdp -Tpng -Gdpi=140 -Gbgcolor=white -Goverlap=false -Gsep=+15 \
+    "$clustered_src" -o "build/${out}_clustered.png"
+  echo "wrote build/${out}_clustered.svg"
+  echo "wrote build/${out}_clustered.png"
+else
+  echo "skip  build/${out}_clustered.*  (run tag.py first to emit ${clustered_src})"
+fi

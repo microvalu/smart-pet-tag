@@ -15,12 +15,15 @@ from pathlib import Path
 
 from skidl import ERC, generate_dot, generate_netlist, generate_schematic, generate_svg
 
+from .clustered_dot import write_clustered_dot
+
 
 def run_generators(build_dir: Path, name: str) -> None:
-    """Run ERC + every renderer SKiDL ships.
+    """Run ERC + every renderer SKiDL ships, plus the clustered dot file.
 
     Caller must already be chdir'd into `build_dir`. Outputs land at
-    `build_dir/<name>.{net,svg,kicad_sch,dot}`.
+    `build_dir/<name>.{net,svg,kicad_sch,dot}` and
+    `build_dir/<name>_clustered.dot` (the EasyEDA-section-box layout).
     """
     ERC()
 
@@ -35,10 +38,19 @@ def run_generators(build_dir: Path, name: str) -> None:
         (lambda: generate_schematic(file_=f'{name}.kicad_sch'),
          'kicad_sch', 'KiCad schematic'),
         (lambda: generate_dot(file_=f'{name}.dot'),
-         'dot', 'Graphviz dot'),
+         'dot', 'Graphviz dot (flat)'),
     ]:
         try:
             fn()
             print(f'wrote {build_dir}/{name}.{ext}  ({label})')
         except Exception as e:  # pragma: no cover - renderer maturity varies
             print(f'skip  {build_dir}/{name}.{ext}  ({label}: {e.__class__.__name__}: {e})')
+
+    # Always-on: the section-clustered dot file that mirrors the EasyEDA
+    # schematic page layout (one labelled box per subcircuit).
+    try:
+        out = write_clustered_dot(build_dir, name)
+        print(f'wrote {out}  (Graphviz dot, clustered by subcircuit)')
+    except Exception as e:  # pragma: no cover
+        print(f'skip  {build_dir}/{name}_clustered.dot  '
+              f'(clustered dot: {e.__class__.__name__}: {e})')
