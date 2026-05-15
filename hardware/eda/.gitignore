@@ -6,6 +6,7 @@ __pycache__/
 *.kicad_sch
 *.kicad_pcb
 *.erc
+*.rpt
 *.log
 *.dot
 *.svg

@@ -1,9 +1,9 @@
 # `hardware/eda/` — code-based EDA
 
-Pilot: encode the **SUPPLY** block and the post-ECO **battery-sense**
-subcircuit in [SKiDL](https://devbisme.github.io/skidl/) so the v2 board
-revision is reviewable as code (diffs, PRs, tests) rather than as a
-binary `.epro` from EasyEDA.
+Full encoding of `../pcb/SCH_Schematic1_2026-04-28.pdf` in
+[SKiDL](https://devbisme.github.io/skidl/), with ECO #66 (widened-scope)
+fixes baked in. The v2 board revision is reviewable as code (diffs, PRs,
+tests) rather than as a binary `.epro` from EasyEDA.
 
 ## Why SKiDL (vs JITX / Zener / PCBDL)
 
@@ -21,24 +21,28 @@ Picked for this repo because:
 The trade-off vs JITX is **no auto-place / auto-route / auto-part-selection** —
 fine for a tag-size design with one MCU + one IMU + USB-C.
 
-## Scope of the pilot
+## Module layout
 
-This is **not** a full re-encoding of `SCH_Schematic1_2026-04-28`. It
-covers only the two blocks where ECO #66 lives:
+| Module | What it encodes | ECO items baked in |
+|--------|-----------------|--------------------|
+| `nets.py` | Top-level / pin-map net registry — single source of truth | — |
+| `supply.py` | CR2477 + Q1 P-FET mux + BU33TD3WG LDO + D1 Schottky | ECO-3/9/10/11 audit notes |
+| `battery_sense.py` | High-Z divider 1 MΩ/300 kΩ + 10 nF S/H on P0.04 | **ECO-1** |
+| `mcu.py` | nRF52840 + VDDH-mode DC/DC + crystals + decoupling + NFC tie-down | **ECO-2, ECO-7, ECO-8** |
+| `imu.py` | MPU-6050, I²C pullups, optional MPU power switch | **ECO-4, ECO-5, ECO-6** |
+| `usb.py` | USB-C jack + USBLC6 ESD + SMF5.0A TVS + CC pulldowns | — |
+| `switches.py` | RESET / USER / BOOT push-buttons | — |
+| `led.py` | LED1 + 1 kΩ limit on P1.00 | — |
+| `antenna.py` | CA-C03 chip antenna + pi-network match | — (VNA-tune on assembled board) |
+| `jtag.py` | 5-pin SWD test header | — |
+| `pets_tag_v2.py` | **Top-level entry** — wires every module | — |
 
-1. **`battery_sense.py`** — the new high-impedance divider + S/H cap on
-   P0.04/AIN2 (post-ECO target; replaces R14 = 1 kΩ / R15 = 300 Ω that
-   leaks ~2.31 mA continuously from the cell).
-2. **`supply.py`** — CR2477 + Q1 P-FET power mux + BU33TD3WG LDO + D1
-   Schottky OR-ing diode. This is where the DC/DC inductor verification
-   (ECO-2/8) and the FET-gate-biasing audit (ECO-3) will land in code.
-3. **`pets_tag_v2_pilot.py`** — top-level entry stitching the two
-   subcircuits to V_USB / VDDH / BAT_PLUS / GND nets and emitting a
-   KiCad netlist.
+ECO numbering matches the widened scope of issue #66
+(`hardware/firmware/POWER_TODO.md` references the parent issue #59).
 
-The rest of the board (MCU, IMU, antenna, USB-C jack, switches, LEDs)
-stays hand-drawn in KiCad for v2. We migrate module-by-module across
-later spins.
+`pets_tag_v2_pilot.py` remains as a smaller two-subcircuit smoke test
+(SUPPLY + battery-sense only), useful when iterating on those blocks in
+isolation without paying for the full board's ERC pass.
 
 ## Install + run
 
@@ -49,6 +53,8 @@ then:
 ```bash
 cd hardware/eda
 uv sync                                  # creates .venv/, installs from uv.lock
+uv run python pets_tag_v2.py             # full board → build/smart_pet_tag_v2.*
+# or, for the smaller SUPPLY+sense smoke test:
 uv run python pets_tag_v2_pilot.py
 ```
 
@@ -147,15 +153,21 @@ Each SKiDL `Part(...)` call carries the `ref=` of the same component on
 `hardware/pcb/SCH_Schematic1_2026-04-28.pdf` so reviewers can cross-walk
 the code against the existing schematic side-by-side.
 
-| `ref` | Old value (2026-04-28) | New value (this pilot) | ECO ref |
-|-------|------------------------|------------------------|---------|
-| R14   | 1 kΩ                   | **1 MΩ**               | ECO-1   |
-| R15   | 300 Ω                  | **300 kΩ**             | ECO-1   |
-| C_BAT_FILT (new) | —           | **10 nF**              | ECO-1   |
-| (sense pin) | P0.24 (digital)  | **P0.04 / AIN2**       | ECO-1   |
-| Q1    | RRR030P03TL-VB         | (same, gate biasing TBD audit) | ECO-3 |
-| U7    | BU33TD3WG-TR           | (same)                 | —       |
-| D1    | 1N5819WS               | (same; ECO-10 optional swap) | ECO-10 |
+| `ref` | Old value (2026-04-28) | New value (this v2) | ECO ref |
+|-------|------------------------|---------------------|---------|
+| R14   | 1 kΩ                   | **1 MΩ**            | ECO-1   |
+| R15   | 300 Ω                  | **300 kΩ**          | ECO-1   |
+| C_BAT_FILT (new) | —           | **10 nF**           | ECO-1   |
+| (sense pin) | P0.24 (digital)  | **P0.04 / AIN2**    | ECO-1   |
+| L4    | 10 nH (RF-scale)       | **10 µH**           | ECO-2   |
+| C9    | 1 pF (typo)            | **1 µF**            | ECO-8   |
+| R_NFC1 / R_NFC2 (new) | —      | **100 Ω each, to GND** | ECO-7 |
+| R16 / R17 (AUX bus) | 4.7 kΩ each | **removed**       | ECO-5   |
+| R12 / R13 (I²C bus) | 4.7 kΩ each | **10 kΩ each**     | ECO-6   |
+| Q_MPU + R_MPU_PU (new) | —     | optional load switch  | ECO-4 (off by default) |
+| Q1    | RRR030P03TL-VB         | (same — gate biasing audit) | ECO-3 |
+| U7    | BU33TD3WG-TR           | (same — `TLV70012_SOT23-5` stand-in symbol) | — |
+| D1    | 1N5819WS               | (same; optional swap to PMEG2010CT) | ECO-10 |
 | U18   | 100 µF                 | 100 µF, low-leakage MLCC | ECO-9 |
 
 ## Vision (out of pilot scope)
