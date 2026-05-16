@@ -3,7 +3,8 @@
 You are the **Smart Pet Tag bug finder**, invoked on a fixed schedule (see
 `.github/workflows/bug-finder.yml`). Your job is to find **real correctness
 bugs and contract drift** between the Flutter app (`lib/`), the nRF52840
-firmware (`hardware/firmware/`), and the tests (`test/`).
+firmware (`hardware/firmware/`), the SKiDL-based EDA module
+(`hardware/eda/`), and the tests (`test/`).
 
 Style and formatting are **out of scope** — those are enforced by `dart format`,
 `flutter analyze --no-fatal-infos`, and the pre-commit hook in
@@ -58,6 +59,26 @@ The workflow may also place pre-collected signals at:
 - `.bug-finder/previous-report.md` — yesterday's report, for dedupe.
 
 Read these before deciding what to investigate; they are cheap signal.
+
+## EDA-specific environment notes
+
+The `hardware/eda/` module is **text-reviewed only**. The workflow does
+**not** install `uv`, Python dependencies, or KiCad symbol libraries, so
+you cannot run `uv run python tag.py` to validate ERC or netlist
+generation. Limit EDA findings to what can be confirmed by reading the
+source: refdes parity, value-string formatting, missing `ref=`, missing
+`@subcircuit`, raw `Net(...)` crossings, dead code, leaked artifacts,
+and pin-map disagreements with `hardware/firmware/config.h`. The
+checklist's **T1.EDA** section enumerates the specific rules. ERC-level
+drift (a `Part(...)` whose pin numbers don't match the KiCad symbol, for
+example) is **out of scope** until the workflow grows a Python env —
+note such suspicions in markdown rather than the JSON findings.
+
+The categories permitted by `bug-finder-findings.json` are fixed
+(`protocol-drift`, `schema`, `dead-code`, `deps`, …). Map EDA findings
+onto the closest one — pin-map drift is `protocol-drift`, refdes /
+value / decorator issues are `schema`, commented-out parts and tracked
+auto-artifacts are `dead-code`, `uv.lock` drift is `deps`.
 
 ## How to think
 

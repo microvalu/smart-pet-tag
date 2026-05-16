@@ -1,8 +1,9 @@
 ---
-description: Bug-finder agent guardrails and project-specific P0/P1 rules for the smart-pet-tag repo. Auto-attached when editing files in lib/, hardware/firmware/, or test/.
+description: Bug-finder agent guardrails and project-specific P0/P1 rules for the smart-pet-tag repo. Auto-attached when editing files in lib/, hardware/firmware/, hardware/eda/, or test/.
 globs:
   - "lib/**"
   - "hardware/firmware/**"
+  - "hardware/eda/**"
   - "test/**"
 alwaysApply: false
 ---
@@ -56,6 +57,45 @@ surface. They mirror the `.cursor/agents/bug-finder.checklist.md`.
   `AutoSyncService` coalesces via `_syncing`. Any path that bypasses these
   flags is a concurrency bug.
 
+## SKiDL EDA (P1 if violated, unless pin-map drift → P0)
+
+Applies to `hardware/eda/**`. Source of truth: `hardware/eda/AGENTS.md`
+and the mapping table in `hardware/eda/README.md`.
+
+- **Refdes parity**: `Part(..., ref='R14')` must match the as-built
+  designator in `hardware/eda/README.md`'s mapping table. New parts use
+  clear prefixes (`C_BAT_FILT`, `R_NFC1`).
+- **Values are strings, not bare numerics**: `value='1M'`, `value='10nF'`,
+  never `value=1` or `value=10`. ECO-1 originated from this exact
+  confusion.
+- **Pin-map agreement** with `hardware/firmware/config.h`: every
+  `CUSTOM_PCB_*_PIN` macro must match the corresponding net in
+  `hardware/eda/pets_tag/nets.py`. Drift → P0, except the known
+  in-flight ECO-1 battery-sense gap (`P0.04 / AIN2` vs firmware
+  `P0.24`), which is documented and tracked separately.
+- **Every `Part(...)` carries `ref=`** (templates in `parts.py` are
+  exempt — refdes is set at the call site).
+- **Subcircuits are decorated with `@subcircuit`**. Undecorated
+  functions don't register on the SKiDL hierarchy and break
+  per-section renders.
+- **Nets that cross subcircuit boundaries belong on `TagNets`** in
+  `pets_tag/nets.py`, not as raw `Net(...)` kwargs threaded through
+  function args.
+- **No commented-out parts**: revision history lives in Git, not in
+  `# Part(...)` lines.
+- **No tracked auto-artifacts**: `*.erc`, `*.log`, `*.net`,
+  `*.kicad_sch` (outside `curated_sections/`), `*.dot`, `*.svg`,
+  `*.png`, `*.pdf`, `*_sklib.py`. Exceptions are `uv.lock` and
+  `curated_sections/*.kicad_sch`.
+- **`pyproject.toml` and `uv.lock` move together**: edits to the
+  `dependencies` table must include a matching `uv.lock` update in
+  the same commit. Use `uv add <pkg>` — do not hand-edit `pyproject.toml`.
+
+ERC-level checks (pin counts, symbol-vs-footprint mismatches) need a
+Python + KiCad environment that the bug-finder workflow does not have.
+Treat those as out-of-scope; if you suspect an ERC issue, mention it
+in markdown rather than filing it.
+
 ## What this rule does NOT cover
 
 - Style and lints — those are
@@ -75,5 +115,7 @@ Never propose changes to these files unless the user explicitly asks:
 - `.github/workflows/` (CI plumbing)
 - `.githooks/` (pre-commit hook)
 - `pubspec.yaml`, `pubspec.lock`
+- `hardware/eda/pyproject.toml`, `hardware/eda/uv.lock` (manage via
+  `uv add` / `uv lock --upgrade-package`, never hand-edit)
 - `analysis_options.yaml`
 - `ios/Podfile.lock`, `android/gradle/wrapper/gradle-wrapper.properties`
