@@ -152,8 +152,124 @@ In `lib/`:
 
 - Run `git log --since="96 hours ago" --stat` and `git diff HEAD~7..HEAD --
   lib/ hardware/`.
-- Every file that appears there: walk T1.1–T1.10 against it specifically,
-  even if the rest of the tree is untouched. New code is where bugs cluster.
+- Every file that appears there: walk T1.1–T1.10 (and T1.EDA.1–T1.EDA.9
+  if `hardware/eda/` was touched) against it specifically, even if the
+  rest of the tree is untouched. New code is where bugs cluster.
+
+---
+
+## T1.EDA — SKiDL EDA module checks (run when `hardware/eda/` is in the working set)
+
+Source of truth for the rules below: `hardware/eda/AGENTS.md` (hard
+rules) and `hardware/eda/README.md` (mapping table). Categories in
+`bug-finder-findings.json` map onto the closest of the fixed enum
+values — `protocol-drift` for pin-map drift, `schema` for refdes /
+value / decorator issues, `dead-code` for commented-out parts and
+tracked auto-artifacts, `deps` for `uv.lock` drift.
+
+### T1.EDA.1 — Refdes parity with the as-built mapping table (P1, `schema`)
+
+- Every `Part(..., ref='X')` in `hardware/eda/pets_tag/*.py` that maps
+  to an existing component on `hardware/pcb/SCH_Schematic1_2026-04-28.pdf`
+  must use the same designator (`R14`, `Q1`, `U7`, …) as the "Mapping
+  to the as-built schematic" table in `hardware/eda/README.md`.
+- New parts get clear prefixes (`C_BAT_FILT`, `R_NFC1`, `Q_MPU`) so
+  reviewers can see what's new vs revised.
+- Evidence: `rg "ref='" hardware/eda/pets_tag/` against the README
+  table.
+- **A changed refdes value (`R14`: `1k` → `1M`) without an update to
+  the mapping table** → P1.
+
+### T1.EDA.2 — Resistor / cap / inductor values are explicit strings (P1, `schema`)
+
+- Required: `value='1M'`, `value='10nF'`, `value='10uH'`.
+- Forbidden: `value=1`, `value=10`, bare numeric → triggered ECO-1
+  (1 kΩ vs 1 MΩ confusion) in the first place. See
+  `hardware/eda/AGENTS.md` rule #4.
+- Evidence: `rg -nP "value=\s*\d+(?!['\"a-zA-Z])" hardware/eda/pets_tag/`
+- **New occurrence** → P1. **Pre-existing** → P2 (debt, not blocker).
+
+### T1.EDA.3 — Pin-map agreement with firmware `config.h` (P1 advisory, escalate to P0 once firmware lands, `protocol-drift`)
+
+- The pin map in `hardware/eda/pets_tag/nets.py` (e.g. `p0_17_sda`,
+  `p0_20_scl`, `p0_15_mp_int`, `p1_00_led1`, `p0_13_boot`, `p0_04_ain2`)
+  encodes physical GPIO assignments. Each must agree with the
+  `CUSTOM_PCB_*_PIN` macros in `hardware/firmware/config.h`.
+- **Known intentional mismatch** (advisory only — do not file): battery
+  sense is on `P0.04 / AIN2` in EDA per ECO-1; firmware still has
+  `CUSTOM_PCB_BATTERY_SENSE_PIN = 24` (P0.24) plus the documented
+  `BATTERY_DIVIDER_TOP_OHMS=1000` / `BOTTOM_OHMS=300` constants. This
+  closes when the firmware-update PR lands.
+- **Any other drift** (SDA / SCL / LED1 / MPU_INT / BOOT) → **P0** —
+  silent PCB-firmware mismatch, device non-functional in that domain.
+
+### T1.EDA.4 — Every `Part(...)` has an explicit `ref=` (P1, `schema`)
+
+- Templates in `hardware/eda/pets_tag/parts.py` (`r_tmpl`, `c_tmpl`,
+  `l_tmpl`) intentionally lack `ref=` — they get their refdes at the
+  call site. Excluding those, every `Part(...)` instantiation must
+  carry `ref=`.
+- Without a `ref=`, the netlist gets a random tag (`Lf5e3UIJ7j`-style)
+  and the part cannot be cross-walked to the as-built schematic.
+- Evidence: `rg "Part\(" hardware/eda/pets_tag/` and verify each call
+  has a `ref=` kwarg.
+
+### T1.EDA.5 — Subcircuits are decorated with `@subcircuit` (P1, `schema`)
+
+- Every circuit-building function in `hardware/eda/pets_tag/*.py` must
+  be decorated with `@subcircuit` (from `skidl`). Undecorated functions
+  don't register on the hierarchy tree, so `clustered_dot.py` won't
+  group their parts and per-section renders skip them.
+- Evidence: `rg -nB1 "^def " hardware/eda/pets_tag/` and check each
+  preceding line is `@subcircuit`.
+
+### T1.EDA.6 — Nets crossing subcircuit boundaries use `TagNets` (P1, `schema`)
+
+- Cross-cutting nets (`GND`, `VDDH`, `V_USB`, `BAT_PLUS`, the named
+  pin nets) must be fields on `TagNets` in `hardware/eda/pets_tag/nets.py`
+  and passed as a single `n: TagNets` argument. Raw `Net(...)`
+  threaded through subcircuit kwargs is fragile — easy to drop on
+  refactor, silently disconnecting a rail. See "Conventions" in
+  `hardware/eda/AGENTS.md`.
+- Evidence: subcircuit call sites should look like `supply(n)`, not
+  `supply(gnd=Net('GND'), vddh=Net('VDDH'), …)`. Internal nets that
+  only live inside one subcircuit (e.g. `ANT_N1`, `LDO_OUT`) may stay
+  as local `Net(...)` — those are intentional.
+
+### T1.EDA.7 — No commented-out parts (P2, `dead-code`)
+
+- `hardware/eda/AGENTS.md` rule #6: removed parts get deleted; revision
+  history lives in Git, not in comments.
+- Evidence: `rg -n "^\s*#\s*(Part\(|@subcircuit|Net\()"
+  hardware/eda/pets_tag/`.
+- **New commented-out `Part(`, `Net(`, or `@subcircuit`** → P2.
+
+### T1.EDA.8 — No tracked auto-generated artifacts (P1, `dead-code`)
+
+- Tracked-file exceptions (intentional):
+  - `hardware/eda/uv.lock` — lock file, reproducibility.
+  - `hardware/eda/curated_sections/*.kicad_sch` — hand-edited
+    schematics, preserved across regen. See
+    `hardware/eda/curated_sections/README.md`.
+- **Any other** `*.erc`, `*.log`, `*.net`, `*.kicad_sch` (outside
+  `curated_sections/`), `*.dot`, `*.svg`, `*.png`, `*.pdf`, or
+  `*_sklib.py` under `hardware/eda/` that appears in `git ls-files`
+  → P1.
+- Evidence: `git ls-files 'hardware/eda/*' | rg -v
+  '^hardware/eda/(uv\.lock$|curated_sections/)'` and flag any output
+  file extensions from the list above.
+
+### T1.EDA.9 — `pyproject.toml` and `uv.lock` move together (P1, `deps`)
+
+- `hardware/eda/AGENTS.md` rule #2: `uv` is the package manager.
+- If `hardware/eda/pyproject.toml`'s `dependencies` table changes in a
+  commit, `hardware/eda/uv.lock` must also change in the same commit.
+  A diff that adds a dep without updating the lock will break
+  `uv sync` for the next puller.
+- Evidence: `git log -p --since="96 hours ago" --
+  hardware/eda/pyproject.toml hardware/eda/uv.lock`. If the
+  `pyproject.toml` `dependencies` section changed but the lock file
+  didn't, that's the bug.
 
 ---
 
@@ -257,3 +373,23 @@ The following are **intentional** in this codebase. Do not report them.
 - A `connectionState.listen` per connect in `_setupDisconnectionListener` —
   flutter_blue_plus auto-tears these down on device GC; only flag if you can
   show a leaking path under reconnect storms.
+- `hardware/eda/pets_tag/parts.py` template factories (`r_tmpl`, `c_tmpl`,
+  `l_tmpl`) intentionally omit `ref=` — refdes is supplied at the call
+  site. Do not flag under T1.EDA.4.
+- `hardware/eda/curated_sections/*.kicad_sch` are intentionally tracked
+  despite the `*.kicad_sch` line in `hardware/eda/.gitignore`. Do not
+  flag under T1.EDA.8.
+- `hardware/eda/uv.lock` is intentionally tracked (lock-file reproducibility).
+  Do not flag the file itself; only flag when it's stale vs `pyproject.toml`.
+- The battery-sense pin mismatch between EDA (`P0.04 / AIN2`) and firmware
+  (`CUSTOM_PCB_BATTERY_SENSE_PIN = 24`) is the known ECO-1 in-flight gap.
+  Do not file under T1.EDA.3; mention in markdown only if it has been
+  open longer than expected.
+- `Net('P0.04_AIN2')` and similar pin-suffixed net names in
+  `hardware/eda/pets_tag/nets.py` are the documented encoding; the suffix
+  (`_AIN2`, `_SDA`, `_SCL`, `_LED1`, `_BOOT`, `_MP_INT`) names the function,
+  not a second pin. Not a refdes/value violation.
+- Per-section auto-route failures for `mcu` and `imu`
+  (`per_section_schematic.py`) are documented in
+  `hardware/eda/README.md` as expected — SKiDL's auto-router can't
+  handle >15 parts on a page. Do not flag as a bug.

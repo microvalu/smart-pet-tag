@@ -36,9 +36,12 @@ demand from a `workflow_dispatch` invocation.
 4. Build the working set:
    - **Focused mode**: files appearing in
      `git log --since="96 hours ago" --name-only` and
-     `git diff HEAD~7..HEAD -- lib/ hardware/`.
+     `git diff HEAD~7..HEAD -- lib/ hardware/`. Include any
+     `hardware/eda/**/*.py`, `hardware/eda/pyproject.toml`,
+     `hardware/eda/uv.lock`, and `hardware/eda/**/*.md` that appear in
+     the lookback diff.
    - **Weekly mode**: all of `lib/services/`, `lib/database/`,
-     `lib/config/`, and `hardware/firmware/`.
+     `lib/config/`, `hardware/firmware/`, and `hardware/eda/`.
 5. For each file in the working set, walk the **T1** checklist. Run **T2**
    only if you have budget. Run **T3** only on Mondays / deep sweep.
 6. Dedupe: do not re-emit a finding whose lines and category match a finding
