@@ -5,6 +5,7 @@ __pycache__/
 *.pyc
 *.net
 *.kicad_sch
+*.kicad_sch.lck
 *.kicad_pcb
 *.erc
 *.rpt
