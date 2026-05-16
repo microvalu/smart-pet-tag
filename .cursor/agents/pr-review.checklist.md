@@ -127,7 +127,7 @@ storage must not push past 28 KB.
 
 ---
 
-## Check 3 — Pin map vs schematic (P0 / P1)
+## Check 3 — Pin map vs schematic / EDA (P0 / P1)
 
 The two firmware profiles are **Feather** (`ARDUINO_NRF52840_FEATHER`) and
 **custom PCB** (the `else` branch in
@@ -154,6 +154,44 @@ The two firmware profiles are **Feather** (`ARDUINO_NRF52840_FEATHER`) and
 
 If the PR introduces a *new* board profile, demand a matching block in
 `firmware_config_test.dart`.
+
+### 3.1 — EDA pin map ↔ firmware `CUSTOM_PCB_*_PIN` parity
+
+The SKiDL EDA module
+([hardware/eda/pets_tag/nets.py](../../hardware/eda/pets_tag/nets.py))
+encodes the **proposed** board pin map for the next revision. When a PR
+touches **either** that file **or** `CUSTOM_PCB_*_PIN` macros in
+[hardware/firmware/config.h](../../hardware/firmware/config.h), verify
+both sides still agree:
+
+- `n.p0_17_sda` ↔ `CUSTOM_PCB_SDA_PIN = 17`
+- `n.p0_20_scl` ↔ `CUSTOM_PCB_SCL_PIN = 20`
+- `n.p0_15_mp_int` ↔ `CUSTOM_PCB_MPU_INT_PIN = 15`
+- `n.p1_00_led1` ↔ `CUSTOM_PCB_LED1_PIN = 32` (P1.00 = Arduino pin 32)
+- `n.p0_13_boot` ↔ `CUSTOM_PCB_BOOT_PIN = 13`
+
+Rules:
+
+- **PR changes one side (EDA pin name OR firmware macro) without the
+  other** → **P0** — silent PCB ↔ firmware mismatch, device
+  non-functional in that domain.
+- **PR adds a new `CUSTOM_PCB_*_PIN` macro** → demand a matching net in
+  `nets.py` (and a matching assertion in
+  `test/firmware/firmware_config_test.dart` per Check 5).
+
+**Known in-flight gap — do not flag:** battery sense is on `P0.04 /
+AIN2` in EDA per ECO-1, but firmware still has
+`CUSTOM_PCB_BATTERY_SENSE_PIN = 24` (P0.24) and the documented
+`BATTERY_DIVIDER_TOP_OHMS=1000` / `BOTTOM_OHMS=300` constants. This
+closes when the firmware-update PR lands. Mention it as a one-liner in
+"Notes for the author" if the PR is part of that migration; otherwise
+silent.
+
+EDA hygiene checks (refdes drift, bare-numeric values, missing
+`@subcircuit`, leaked auto-artifacts, `uv.lock` drift) are out of scope
+for pr-review — the scheduled bug-finder's **T1.EDA** rules catch those
+post-merge ([.cursor/agents/bug-finder.checklist.md](../../.cursor/agents/bug-finder.checklist.md)).
+Don't duplicate them here.
 
 ---
 

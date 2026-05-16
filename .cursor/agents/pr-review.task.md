@@ -48,7 +48,7 @@ want a focused review of a single open PR.
    [`pr-review.checklist.md`](pr-review.checklist.md), in order:
    1. Cross-stack contract.
    2. LittleFS partition budget.
-   3. Pin map vs schematic.
+   3. Pin map vs schematic / EDA.
    4. `mounted` checks after async.
    5. Test coverage gate.
    6. Format + analyze drift.
@@ -108,7 +108,7 @@ Suggested-fix snippet. The resolver opens the file and investigates.)
 
 ## Checks considered (skipped, with reason)
 
-- [3] Pin map vs schematic — skipped: PR touches no firmware files.
+- [3] Pin map vs schematic / EDA — skipped: PR touches no firmware files.
 - [5] Test coverage gate — skipped: no new constants or wire-format bytes.
 
 ## Notes for the author
@@ -132,7 +132,7 @@ Suggested-fix snippet. The resolver opens the file and investigates.)
   "findings": [
     {
       "severity": "P1",
-      "check": "Pin map vs schematic",
+      "check": "Pin map vs schematic / EDA",
       "title": "MPU shorthand drifts from firmware_config_test.dart",
       "path": ".cursor/agents/pr-review.checklist.md",
       "line_start": 144,
