@@ -77,14 +77,19 @@ uv run python pilot.py
 
 Outputs (all under `build/`, gitignored — regenerate from source):
 
-| File | Renderer | Purpose |
-|------|----------|---------|
-| `smart_pet_tag_pilot.net` | `generate_netlist()` (always works) | Authoritative netlist — import into KiCad for layout. |
-| `smart_pet_tag_pilot.dot` | `generate_dot()` (always works) | Graphviz source — render with `dot -Tpng …` or `-Tsvg`. |
-| `smart_pet_tag_pilot.svg` | `generate_svg()` (needs `netlistsvg`) | Logic-style SVG schematic. |
-| `smart_pet_tag_pilot.kicad_sch` | `generate_schematic()` (often fails) | KiCad schematic — SKiDL auto-router is experimental; expect `RoutingFailure` on most circuits. |
+| File | Purpose |
+|------|---------|
+| `smart_pet_tag.net` | KiCad netlist — import into KiCad for layout. |
+| `smart_pet_tag_clustered.dot` | Graphviz source for the topology overview (input to `render.sh`). |
+| `diagram_clustered.{png,svg,pdf}` | Rendered topology overview, EasyEDA-style boxed sections. |
+| `smart_pet_tag_consolidated.pdf` | **Main deliverable** — 10-page review document, one section per page with engineer title block. |
+| `sections/<name>/<name>.{kicad_sch,svg,pdf}` | Per-section schematics. |
 
-The pilot keeps going if any renderer fails — the `.net` always lands.
+Earlier revisions also emitted `generate_svg()`'s netlistsvg output
+(plus its `*.svg_skin.svg` + `*.svg.json` palette files), `generate_dot()`'s
+flat dot, and the dot/fdp/neato variant rendered diagrams. They were
+dropped — the clustered view is the one that actually got used for
+review; the rest was build-directory clutter without review value.
 
 `uv.lock` is committed for reproducibility — `uv sync` is exact.
 

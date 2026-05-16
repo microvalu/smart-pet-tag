@@ -3,67 +3,45 @@
 The entry scripts (`tag.py`, `pilot.py`) chdir into `build/` before
 importing SKiDL — that keeps SKiDL's auto-named `<script>.erc` /
 `<script>.log` from landing in the source directory, and means
-generator outputs end up in `build/` too. This module is the small
-helper that runs ERC + every renderer SKiDL ships, in the right order,
-with try/skip per renderer so the authoritative `.net` always lands
-even if `generate_svg` or `generate_schematic` fail.
+generator outputs end up in `build/` too.
+
+What lands in `build/` per run:
+
+    build/<name>.net               ← KiCad netlist (authoritative)
+    build/<name>_clustered.dot     ← Graphviz dot, clustered by subcircuit
+                                     (rendered to PNG/SVG by render.sh)
+
+Other SKiDL renderers (`generate_svg`, the flat `generate_dot`,
+`generate_schematic`) are intentionally **not** called — they emit
+junk (netlistsvg's `*.svg_skin.svg` + `*.svg.json` palettes, or
+broken routings on dense circuits) that just clutters the build
+directory without adding review value. The clustered dot diagram
+covers topology review; the per-section auto-route covers schematic
+review. See `pets_tag/per_section_schematic.py`.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from skidl import ERC, generate_dot, generate_netlist, generate_svg
+from skidl import ERC, generate_netlist
 
 from .clustered_dot import write_clustered_dot
 
 
 def run_generators(build_dir: Path, name: str) -> None:
-    """Run ERC + the fast/reliable renderers SKiDL ships, plus the clustered dot.
+    """Run ERC, write the netlist, and emit the clustered dot diagram source.
 
-    Caller must already be chdir'd into `build_dir`. Outputs land at:
-
-        build_dir/<name>.net                  ← KiCad netlist (authoritative)
-        build_dir/<name>.svg                  ← netlistsvg-rendered SVG
-        build_dir/<name>.dot                  ← flat Graphviz dot
-        build_dir/<name>_clustered.dot        ← clustered Graphviz dot
-
-    The full-board `generate_schematic()` is intentionally **not** called
-    here. SKiDL's auto-router takes 30+ seconds per subcircuit and
-    routinely produces broken layouts on circuits this dense — the
-    output isn't fab-quality. Engineers reviewing the design should:
-
-        - import `<name>.net` into KiCad Eeschema for a real schematic
-          (manual one-time layout per board revision), or
-        - read `<name>_clustered.dot` rendered by render.sh for a fast
-          topology overview with one labelled box per @subcircuit.
-
-    See `pets_tag/per_section_schematic.py` for the experimental
-    per-section auto-route path that's opt-in via that script.
+    Caller must already be chdir'd into `build_dir`.
     """
     ERC()
 
-    # Authoritative output — always runs first so the .net lands even
-    # if any renderer below explodes.
     generate_netlist(file_=f'{name}.net')
     print(f'wrote {build_dir}/{name}.net')
 
-    for fn, ext, label in [
-        (lambda: generate_svg(file_=f'{name}.svg'),
-         'svg', 'SVG (netlistsvg)'),
-        (lambda: generate_dot(file_=f'{name}.dot'),
-         'dot', 'Graphviz dot (flat)'),
-    ]:
-        try:
-            fn()
-            print(f'wrote {build_dir}/{name}.{ext}  ({label})')
-        except Exception as e:  # pragma: no cover - renderer maturity varies
-            print(f'skip  {build_dir}/{name}.{ext}  ({label}: {e.__class__.__name__}: {e})')
-
-    # Clustered dot — labelled section boxes mirroring the EasyEDA page.
     try:
         out = write_clustered_dot(build_dir, name)
-        print(f'wrote {out}  (Graphviz dot, clustered by subcircuit)')
+        print(f'wrote {out}')
     except Exception as e:  # pragma: no cover
         print(f'skip  {build_dir}/{name}_clustered.dot  '
-              f'(clustered dot: {e.__class__.__name__}: {e})')
+              f'({e.__class__.__name__}: {e})')
