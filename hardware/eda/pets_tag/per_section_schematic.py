@@ -212,6 +212,13 @@ def render_section(name: str, build_dir: Path) -> Path | None:
         if target.exists():
             target.unlink()
         source.rename(target)
+
+    # Rewrite the title block with engineer-facing metadata (Title, Date,
+    # Rev, Company, ECO description) so the exported PDF stops carrying
+    # generic SKiDL placeholders.
+    from .title_block import apply_engineer_title_block
+    apply_engineer_title_block(target, name)
+
     print(f'wrote {target}')
     return target
 
@@ -262,6 +269,15 @@ def main() -> None:
             out = export_image(kicad_cli, sch, fmt)
             if out:
                 print(f'wrote {out}')
+
+    # Once everything's rendered, glue per-section PDFs into one
+    # consolidated review document (skips if pypdf or section files
+    # aren't there).
+    try:
+        from .consolidate import consolidate
+        consolidate(build_dir)
+    except Exception as e:
+        print(f'skip  consolidate ({e.__class__.__name__}: {e})')
 
 
 if __name__ == '__main__':
