@@ -1,0 +1,1009 @@
+(kicad_sch
+  (version 20230409)
+  (generator "skidl")
+  (generator_version "2.2.3")
+  (uuid 218b5f90-a139-55d3-a988-331ecbe7ee0c)
+  (paper "A4")
+  (title_block
+		(title "Smart Pet Tag v2 — Antenna — CA-C03 + π-network match")
+		(date "2026-05-16")
+		(rev "v2 (ECO #66 widened)")
+		(company "Smart Pet Tag")
+		(comment 1 "L1=3.9nH series, C1=0.8pF + C2=0.5pF shunts (π-network). R20=0Ω VNA-access jumper.")
+		(comment 2 "Source: hardware/eda/pets_tag/antenna.py")
+		(comment 3 "hw/eda-compact-build@ab8e00f")
+		(comment 4 "Regenerate: uv run python -m pets_tag.per_section_schematic antenna")
+	)
+  (lib_symbols
+    (symbol "Device:C"
+      (pin_numbers
+        (hide yes))
+      (pin_names
+        (offset 0))
+      (exclude_from_sim no)
+      (in_bom yes)
+      (on_board yes)
+      (property "Reference" "C"
+        (at 2.032 0 90)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Value" "C"
+        (at 0 0 90)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Footprint" ""
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (property "Datasheet" "~"
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (property "Description" "Unpolarized capacitor"
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (symbol "C_0_1"
+        (polyline
+          (pts
+            (xy -2.032 0.762)
+            (xy 2.032 0.762))
+          (stroke
+            (width 0.508)
+            (type default))
+          (fill
+            (type none)))
+        (polyline
+          (pts
+            (xy -2.032 -0.762)
+            (xy 2.032 -0.762))
+          (stroke
+            (width 0.508)
+            (type default))
+          (fill
+            (type none))))
+      (symbol "C_1_1"
+        (polyline
+          (pts
+            (xy -2.032 0.762)
+            (xy 2.032 0.762))
+          (stroke
+            (width 0.508)
+            (type default))
+          (fill
+            (type none)))
+        (polyline
+          (pts
+            (xy -2.032 -0.762)
+            (xy 2.032 -0.762))
+          (stroke
+            (width 0.508)
+            (type default))
+          (fill
+            (type none)))
+        (pin passive line
+          (at 0 3.81 270)
+          (length 2.794)
+          (name ""
+            (effects
+              (font
+                (size 1.27 1.27))))
+          (number "1"
+            (effects
+              (font
+                (size 1.27 1.27)))))
+        (pin passive line
+          (at 0 -3.81 90)
+          (length 2.794)
+          (name ""
+            (effects
+              (font
+                (size 1.27 1.27))))
+          (number "2"
+            (effects
+              (font
+                (size 1.27 1.27))))))
+      (embedded_fonts no))
+    (symbol "Device:L"
+      (pin_numbers
+        (hide yes))
+      (pin_names
+        (offset 0))
+      (exclude_from_sim no)
+      (in_bom yes)
+      (on_board yes)
+      (property "Reference" "L"
+        (at 2.032 0 90)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Value" "L"
+        (at 0 0 90)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Footprint" ""
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (property "Datasheet" "~"
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (property "Description" "Inductor"
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (symbol "L_0_1"
+        (arc
+          (start 0 2.54)
+          (mid 0.6323 1.905)
+          (end 0 1.27)
+          (stroke
+            (width 0)
+            (type default))
+          (fill
+            (type none)))
+        (arc
+          (start 0 1.27)
+          (mid 0.6323 0.635)
+          (end 0 0)
+          (stroke
+            (width 0)
+            (type default))
+          (fill
+            (type none)))
+        (arc
+          (start 0 0)
+          (mid 0.6323 -0.635)
+          (end 0 -1.27)
+          (stroke
+            (width 0)
+            (type default))
+          (fill
+            (type none)))
+        (arc
+          (start 0 -1.27)
+          (mid 0.6323 -1.905)
+          (end 0 -2.54)
+          (stroke
+            (width 0)
+            (type default))
+          (fill
+            (type none))))
+      (symbol "L_1_1"
+        (arc
+          (start 0 2.54)
+          (mid 0.6323 1.905)
+          (end 0 1.27)
+          (stroke
+            (width 0)
+            (type default))
+          (fill
+            (type none)))
+        (arc
+          (start 0 1.27)
+          (mid 0.6323 0.635)
+          (end 0 0)
+          (stroke
+            (width 0)
+            (type default))
+          (fill
+            (type none)))
+        (arc
+          (start 0 0)
+          (mid 0.6323 -0.635)
+          (end 0 -1.27)
+          (stroke
+            (width 0)
+            (type default))
+          (fill
+            (type none)))
+        (arc
+          (start 0 -1.27)
+          (mid 0.6323 -1.905)
+          (end 0 -2.54)
+          (stroke
+            (width 0)
+            (type default))
+          (fill
+            (type none)))
+        (pin passive line
+          (at 0 3.81 270)
+          (length 1.27)
+          (name "1"
+            (effects
+              (font
+                (size 1.27 1.27))))
+          (number "1"
+            (effects
+              (font
+                (size 1.27 1.27)))))
+        (pin passive line
+          (at 0 -3.81 90)
+          (length 1.27)
+          (name "2"
+            (effects
+              (font
+                (size 1.27 1.27))))
+          (number "2"
+            (effects
+              (font
+                (size 1.27 1.27))))))
+      (embedded_fonts no))
+    (symbol "Device:R"
+      (pin_numbers
+        (hide yes))
+      (pin_names
+        (offset 0))
+      (exclude_from_sim no)
+      (in_bom yes)
+      (on_board yes)
+      (property "Reference" "R"
+        (at 2.032 0 90)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Value" "R"
+        (at 0 0 90)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Footprint" ""
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (property "Datasheet" "~"
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (property "Description" "Resistor"
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (symbol "R_0_1"
+        (rectangle
+          (start -1.016 -2.54)
+          (end 1.016 2.54)
+          (stroke
+            (width 0.254)
+            (type default))
+          (fill
+            (type none))))
+      (symbol "R_1_1"
+        (rectangle
+          (start -1.016 -2.54)
+          (end 1.016 2.54)
+          (stroke
+            (width 0.254)
+            (type default))
+          (fill
+            (type none)))
+        (pin passive line
+          (at 0 3.81 270)
+          (length 1.27)
+          (name ""
+            (effects
+              (font
+                (size 1.27 1.27))))
+          (number "1"
+            (effects
+              (font
+                (size 1.27 1.27)))))
+        (pin passive line
+          (at 0 -3.81 90)
+          (length 1.27)
+          (name ""
+            (effects
+              (font
+                (size 1.27 1.27))))
+          (number "2"
+            (effects
+              (font
+                (size 1.27 1.27))))))
+      (embedded_fonts no))
+    (symbol "Device:Antenna"
+      (pin_numbers
+        (hide yes))
+      (pin_names
+        (offset 0))
+      (exclude_from_sim no)
+      (in_bom yes)
+      (on_board yes)
+      (property "Reference" "AE"
+        (at 2.032 0 90)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Value" "Antenna"
+        (at 0 0 90)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Footprint" ""
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (property "Datasheet" "~"
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (property "Description" "Antenna"
+        (at 0 0 0)
+        (effects
+          (font
+            (size 1.27 1.27))
+          (hide yes)))
+      (symbol "Antenna_0_1"
+        (polyline
+          (pts
+            (xy 0 2.54)
+            (xy 0 -3.81))
+          (stroke
+            (width 0.254)
+            (type default))
+          (fill
+            (type none)))
+        (polyline
+          (pts
+            (xy 1.27 2.54)
+            (xy 0 -2.54)
+            (xy -1.27 2.54))
+          (stroke
+            (width 0.254)
+            (type default))
+          (fill
+            (type none))))
+      (symbol "Antenna_1_1"
+        (polyline
+          (pts
+            (xy 0 2.54)
+            (xy 0 -3.81))
+          (stroke
+            (width 0.254)
+            (type default))
+          (fill
+            (type none)))
+        (polyline
+          (pts
+            (xy 1.27 2.54)
+            (xy 0 -2.54)
+            (xy -1.27 2.54))
+          (stroke
+            (width 0.254)
+            (type default))
+          (fill
+            (type none)))
+        (pin input line
+          (at 0 -5.08 90)
+          (length 2.54)
+          (name "A"
+            (effects
+              (font
+                (size 1.27 1.27))))
+          (number "1"
+            (effects
+              (font
+                (size 1.27 1.27))))))
+      (embedded_fonts no))
+    (symbol "power:GND"
+      (power global)
+      (pin_numbers
+        (hide yes))
+      (pin_names
+        (offset 0)
+        (hide yes))
+      (exclude_from_sim no)
+      (in_bom yes)
+      (on_board yes)
+      (in_pos_files yes)
+      (duplicate_pin_numbers_are_jumpers no)
+      (property "Reference" "#PWR"
+        (at 0 -6.35 0)
+        (show_name no)
+        (do_not_autoplace no)
+        (hide yes)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Value" "GND"
+        (at 0 -3.81 0)
+        (show_name no)
+        (do_not_autoplace no)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Footprint" ""
+        (at 0 0 0)
+        (show_name no)
+        (do_not_autoplace no)
+        (hide yes)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Datasheet" ""
+        (at 0 0 0)
+        (show_name no)
+        (do_not_autoplace no)
+        (hide yes)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+        (at 0 0 0)
+        (show_name no)
+        (do_not_autoplace no)
+        (hide yes)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (property "ki_keywords" "global power"
+        (at 0 0 0)
+        (show_name no)
+        (do_not_autoplace no)
+        (hide yes)
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (symbol "GND_0_1"
+        (polyline
+          (pts
+            (xy 0 0)
+            (xy 0 -1.27)
+            (xy 1.27 -1.27)
+            (xy 0 -2.54)
+            (xy -1.27 -1.27)
+            (xy 0 -1.27))
+          (stroke
+            (width 0)
+            (type default))
+          (fill
+            (type none))))
+      (symbol "GND_1_1"
+        (pin power_in line
+          (at 0 0 270)
+          (length 0)
+          (name ""
+            (effects
+              (font
+                (size 1.27 1.27))))
+          (number "1"
+            (effects
+              (font
+                (size 1.27 1.27))))))
+      (embedded_fonts no)))
+  (symbol
+    (lib_id "Device:C")
+    (at 139.7 101.6 0)
+    (unit 1)
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (dnp no)
+    (fields_autoplaced yes)
+    (uuid cede5b43-66f1-5322-a84e-02110cfa2083)
+    (property "Reference" "C1"
+      (at 139.7 99.05999999999999 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (justify left)))
+    (property "Value" "0.8pF"
+      (at 139.7 104.14 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (justify left)))
+    (property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+      (at 139.7 101.6 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Datasheet" "~"
+      (at 139.7 101.6 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Description" "Unpolarized capacitor"
+      (at 139.7 101.6 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (pin "1"
+      (uuid 0a1e1d81-f745-56d8-9778-6da478018ffd))
+    (pin "2"
+      (uuid 3249e419-342a-507e-9c22-411b77632ee8))
+    (instances
+      (project "SKiDL-Generated"
+        (path "/218b5f90-a139-55d3-a988-331ecbe7ee0c"
+          (reference "C1")
+          (unit 1)))))
+  (symbol
+    (lib_id "Device:L")
+    (at 146.05 102.87 0)
+    (unit 1)
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (dnp no)
+    (fields_autoplaced yes)
+    (uuid 22d8296e-3c3b-586e-a96d-12ab1f60db32)
+    (property "Reference" "L1"
+      (at 146.05 100.33 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (justify left)))
+    (property "Value" "3.9nH"
+      (at 146.05 105.41000000000001 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (justify left)))
+    (property "Footprint" "Inductor_SMD:L_0402_1005Metric"
+      (at 146.05 102.87 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Datasheet" "~"
+      (at 146.05 102.87 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Description" "Inductor"
+      (at 146.05 102.87 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (pin "1"
+      (uuid 672082a0-8cc3-55f6-901f-d6741fdd4489))
+    (pin "2"
+      (uuid 72bd0931-9e5f-546d-a711-1e805a7dc498))
+    (instances
+      (project "SKiDL-Generated"
+        (path "/218b5f90-a139-55d3-a988-331ecbe7ee0c"
+          (reference "L1")
+          (unit 1)))))
+  (symbol
+    (lib_id "Device:C")
+    (at 143.51 118.11 0)
+    (unit 1)
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (dnp no)
+    (fields_autoplaced yes)
+    (uuid b42f55fa-7083-5e14-bc3d-0ef0157b0896)
+    (property "Reference" "C2"
+      (at 143.51 115.57 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (justify left)))
+    (property "Value" "0.5pF"
+      (at 143.51 120.65 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (justify left)))
+    (property "Footprint" "Capacitor_SMD:C_0402_1005Metric"
+      (at 143.51 118.11 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Datasheet" "~"
+      (at 143.51 118.11 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Description" "Unpolarized capacitor"
+      (at 143.51 118.11 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (pin "1"
+      (uuid cf84742b-6296-5dd6-89cf-0a1ee2b20150))
+    (pin "2"
+      (uuid c04b2df6-4aa2-540c-812d-8fb736d67618))
+    (instances
+      (project "SKiDL-Generated"
+        (path "/218b5f90-a139-55d3-a988-331ecbe7ee0c"
+          (reference "C2")
+          (unit 1)))))
+  (symbol
+    (lib_id "Device:R")
+    (at 148.59 116.84 0)
+    (unit 1)
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (dnp no)
+    (fields_autoplaced yes)
+    (uuid f794ca38-810c-5027-bc86-fb80ffe49565)
+    (property "Reference" "R20"
+      (at 148.59 114.3 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (justify left)))
+    (property "Value" "0R"
+      (at 148.59 119.38000000000001 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (justify left)))
+    (property "Footprint" "Resistor_SMD:R_0402_1005Metric"
+      (at 148.59 116.84 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Datasheet" "~"
+      (at 148.59 116.84 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Description" "Resistor"
+      (at 148.59 116.84 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (pin "1"
+      (uuid b6f38ff3-6b21-5a34-81e1-2ff0387f1875))
+    (pin "2"
+      (uuid a134fecb-c0c7-58cb-bfc6-957c35a42331))
+    (instances
+      (project "SKiDL-Generated"
+        (path "/218b5f90-a139-55d3-a988-331ecbe7ee0c"
+          (reference "R20")
+          (unit 1)))))
+  (symbol
+    (lib_id "Device:Antenna")
+    (at 137.16 115.57 0)
+    (unit 1)
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (dnp no)
+    (fields_autoplaced yes)
+    (uuid 198c7576-467b-5870-8d8b-a5f1c2066ad2)
+    (property "Reference" "ANT1"
+      (at 137.16 113.02999999999999 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (justify left)))
+    (property "Value" "CA-C03"
+      (at 137.16 118.11 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (justify left)))
+    (property "Footprint" "RF_Antenna:Johanson_2450AT43A100"
+      (at 137.16 115.57 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Datasheet" "~"
+      (at 137.16 115.57 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Description" "Antenna"
+      (at 137.16 115.57 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (pin "1"
+      (uuid eb61ab41-e5a5-57ee-b8c2-852d92ba6546))
+    (instances
+      (project "SKiDL-Generated"
+        (path "/218b5f90-a139-55d3-a988-331ecbe7ee0c"
+          (reference "ANT1")
+          (unit 1)))))
+  (global_label "ANT_N1"
+    (shape bidirectional)
+    (at 152.4 110.49 180)
+    (effects
+      (font
+        (size 1.27 1.27))
+      (justify right))
+    (uuid 261a4cea-e4db-5f38-9309-2571dc957326))
+  (global_label "ANT_FEED"
+    (shape bidirectional)
+    (at 152.4 125.73 180)
+    (effects
+      (font
+        (size 1.27 1.27))
+      (justify right))
+    (uuid 2596b656-aa5d-548b-847f-df3783294b1a))
+  (global_label "ANT"
+    (shape bidirectional)
+    (at 142.24 90.17 270)
+    (effects
+      (font
+        (size 1.27 1.27))
+      (justify right))
+    (uuid 89fe1df8-25ab-57c3-853d-a080b2e84375))
+  (wire
+    (pts
+      (xy 139.7 93.98)
+      (xy 142.24 93.98))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid bb03468f-d3b2-5c23-8aaf-9e70acd3f929))
+  (wire
+    (pts
+      (xy 142.24 93.98)
+      (xy 146.05 93.98))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid 70027760-7248-5975-853c-def478b56758))
+  (wire
+    (pts
+      (xy 146.05 99.06)
+      (xy 146.05 93.98))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid eacdd69a-04ec-502e-89b6-b2a4cdb2f50c))
+  (wire
+    (pts
+      (xy 139.7 97.79)
+      (xy 139.7 93.98))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid 3eb52abc-f1c6-5884-95d1-76b1dde59887))
+  (wire
+    (pts
+      (xy 142.24 93.98)
+      (xy 142.24 90.17))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid e852c0c0-38f3-5291-aeb3-989012116cec))
+  (wire
+    (pts
+      (xy 143.51 107.95)
+      (xy 146.05 107.95))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid 22b6c930-6702-564e-b7a5-f791e3c4afc9))
+  (wire
+    (pts
+      (xy 146.05 107.95)
+      (xy 148.59 107.95))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid 7ceaf8dd-2693-53bc-b023-d5cd23e5b51d))
+  (wire
+    (pts
+      (xy 148.59 107.95)
+      (xy 149.86 107.95))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid f9975f97-03f0-5686-a9e4-2b16afcff49f))
+  (wire
+    (pts
+      (xy 149.86 110.49)
+      (xy 152.4 110.49))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid b4d54d4b-4a77-50d2-a08f-200148a2fe2f))
+  (wire
+    (pts
+      (xy 149.86 110.49)
+      (xy 149.86 107.95))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid 57cba8cf-c3a7-5036-9b47-2f9c2e33d851))
+  (wire
+    (pts
+      (xy 148.59 113.03)
+      (xy 148.59 107.95))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid 7c65d0ed-0ffe-5174-9963-517dcebeb33d))
+  (wire
+    (pts
+      (xy 143.51 114.3)
+      (xy 143.51 107.95))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid 1a50a0f9-dcae-5ed9-a303-bcab92e6a90a))
+  (wire
+    (pts
+      (xy 146.05 107.95)
+      (xy 146.05 106.68))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid 6e563a9a-4771-5ce5-b51a-e5f32e307e19))
+  (wire
+    (pts
+      (xy 148.59 125.73)
+      (xy 152.4 125.73))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid d2f6bda0-9422-504d-8de6-01f4bbddefea))
+  (wire
+    (pts
+      (xy 137.16 128.27)
+      (xy 148.59 128.27))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid f3dd638e-82b8-5489-8533-7e6ec786ef7b))
+  (wire
+    (pts
+      (xy 148.59 128.27)
+      (xy 148.59 125.73))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid d8e26be9-d3a6-567b-94ef-8dec94ec91b2))
+  (wire
+    (pts
+      (xy 148.59 125.73)
+      (xy 148.59 120.65))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid 93c742e2-8e0f-597a-bdec-9c0c02d0fb51))
+  (wire
+    (pts
+      (xy 137.16 128.27)
+      (xy 137.16 120.65))
+    (stroke
+      (width 0)
+      (type default))
+    (uuid 15211c0c-f934-591e-b185-4ed7b6c4c558))
+  (junction
+    (at 142.24 93.98)
+    (diameter 0)
+    (color 0 0 0 0)
+    (uuid a42a137c-0ce8-5737-be8a-6e4f6cd346df))
+  (junction
+    (at 148.59 107.95)
+    (diameter 0)
+    (color 0 0 0 0)
+    (uuid afa6a5b9-9174-58f8-aab2-bcf1d872e9c7))
+  (junction
+    (at 146.05 107.95)
+    (diameter 0)
+    (color 0 0 0 0)
+    (uuid d2420aa4-cb5f-5999-903d-a32b07937888))
+  (junction
+    (at 148.59 125.73)
+    (diameter 0)
+    (color 0 0 0 0)
+    (uuid 405c2397-4adc-5cf9-83d0-cd4ee53a25c1))
+  (symbol
+    (lib_id "power:GND")
+    (at 139.7 105.41 0)
+    (unit 1)
+    (exclude_from_sim yes)
+    (in_bom no)
+    (on_board yes)
+    (dnp no)
+    (fields_autoplaced yes)
+    (uuid c54d7c03-1f02-5c9d-b309-00934ea1452d)
+    (property "Reference" "#PWR001"
+      (at 139.7 104.14 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Value" "GND"
+      (at 139.7 101.6 0)
+      (effects
+        (font
+          (size 1.27 1.27))))
+    (property "Footprint" ""
+      (at 139.7 105.41 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Datasheet" ""
+      (at 139.7 105.41 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (pin "1"
+      (uuid fbe1a4a2-b8e6-58bd-b2ca-02ff0b43274b))
+    (instances
+      (project "SKiDL-Generated"
+        (path "/218b5f90-a139-55d3-a988-331ecbe7ee0c"
+          (reference "#PWR001")
+          (unit 1)))))
+  (symbol
+    (lib_id "power:GND")
+    (at 143.51 121.92 0)
+    (unit 1)
+    (exclude_from_sim yes)
+    (in_bom no)
+    (on_board yes)
+    (dnp no)
+    (fields_autoplaced yes)
+    (uuid d659b999-4527-505c-ba06-f62d2f68eabe)
+    (property "Reference" "#PWR002"
+      (at 143.51 120.65 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Value" "GND"
+      (at 143.51 118.11 0)
+      (effects
+        (font
+          (size 1.27 1.27))))
+    (property "Footprint" ""
+      (at 143.51 121.92 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (property "Datasheet" ""
+      (at 143.51 121.92 0)
+      (effects
+        (font
+          (size 1.27 1.27))
+        (hide yes)))
+    (pin "1"
+      (uuid 0d3ee893-1051-596d-8cc2-e67fb00f84ed))
+    (instances
+      (project "SKiDL-Generated"
+        (path "/218b5f90-a139-55d3-a988-331ecbe7ee0c"
+          (reference "#PWR002")
+          (unit 1))))))
