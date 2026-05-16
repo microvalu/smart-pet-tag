@@ -1,26 +1,43 @@
 #!/usr/bin/env bash
 # Render the SKiDL-generated .dot file into readable diagrams.
 #
-# Run after `uv run python tag.py` (or pilot.py).  Produces three views;
-# pick whichever reads best for the task at hand:
+# Run after `uv run python tag.py` (or pilot.py). Produces three flat-graph
+# views plus one section-clustered view; pick whichever reads best for
+# the task at hand:
 #
-#   build/diagram_dot.png    — hierarchical (dot engine)
-#                              · clean columns; orthogonal wires
-#                              · good for printing / linear reading
-#                              · gets tall when component count is high
+#   build/diagram_clustered.png  — labelled section boxes per @subcircuit
+#                                  · EasyEDA-style SUPPLY / MCU / USB / …
+#                                    boxes with components inside
+#                                  · best for topology review
 #
-#   build/diagram_fdp.png    — force-directed (fdp engine)
-#                              · clusters connected components naturally
-#                              · good for "where does this net go?" review
-#                              · best at ~30-100 components
+#   build/diagram_fdp.png        — force-directed (fdp engine)
+#                                  · flat, but clusters connected
+#                                    components naturally
 #
-#   build/diagram_neato.png  — spring model (neato engine)
-#                              · similar to fdp; sometimes cleaner on
-#                                heavily-connected hubs (the MCU)
+#   build/diagram_dot.png        — hierarchical (dot engine)
+#                                  · clean columns; orthogonal wires
+#                                  · tall ribbon at high component counts
+#
+#   build/diagram_neato.png      — spring model (neato engine)
+#                                  · alternate force-directed view
+#
+# For *real KiCad schematics per section* (proper resistor / cap / MOSFET
+# symbols, A4 title block, exportable as PDF), pass `sections` as the
+# second arg:
+#
+#   ./render.sh tag sections        # also run per-section auto-route
+#
+# That triggers `pets_tag.per_section_schematic`, which routes each
+# subcircuit in its own subprocess with a 90 s budget. Most sections
+# succeed (supply / battery_sense / usb / led / antenna / swd_header);
+# dense ones (mcu / imu) routinely fail or time out — fall back to the
+# clustered diagram for those, or open the .net in KiCad and lay them
+# out by hand.
 #
 # Usage:
-#   ./render.sh              # full board (smart_pet_tag.dot → diagram_*)
-#   ./render.sh pilot        # pilot   (smart_pet_tag_pilot.dot → diagram_pilot_*)
+#   ./render.sh                       # full board, flat + clustered diagrams
+#   ./render.sh pilot                 # SUPPLY + sense smoke test
+#   ./render.sh tag sections          # also emit per-section KiCad schematics
 #
 # Both .svg and .png are emitted (SVG = vector, scales; PNG = easy preview).
 
@@ -29,10 +46,15 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 target=${1:-tag}
+mode=${2:-flat}
 case "$target" in
   tag)    base=smart_pet_tag        ; out=diagram ;;
   pilot)  base=smart_pet_tag_pilot  ; out=diagram_pilot ;;
-  *)      echo "usage: $0 [tag|pilot]"; exit 2 ;;
+  *)      echo "usage: $0 [tag|pilot] [flat|sections]"; exit 2 ;;
+esac
+case "$mode" in
+  flat|sections) ;;
+  *) echo "usage: $0 [tag|pilot] [flat|sections]"; exit 2 ;;
 esac
 
 src="build/${base}.dot"
@@ -72,4 +94,12 @@ if [[ -f "$clustered_src" ]]; then
   echo "wrote build/${out}_clustered.png"
 else
   echo "skip  build/${out}_clustered.*  (run tag.py first to emit ${clustered_src})"
+fi
+
+# Optional: per-section KiCad schematics. Slow (~90 s per section, with
+# routing failures on dense ones), so opt-in.
+if [[ "$mode" == "sections" && "$target" == "tag" ]]; then
+  echo
+  echo "rendering per-section KiCad schematics (this is slow)..."
+  uv run python -m pets_tag.per_section_schematic
 fi

@@ -1,0 +1,213 @@
+"""Experimental per-section schematic rendering — **opt-in, slow, unreliable**.
+
+When you really want a section-by-section schematic (USB / SUPPLY / MCU /
+…) without manually laying out anything in KiCad, this module drives
+SKiDL's experimental auto-router **one subcircuit at a time** in
+isolated subprocesses with a per-section timeout. Sections that route
+cleanly get a `.kicad_sch` (openable in KiCad Eeschema, exportable to
+SVG/PDF via kicad-cli); sections that fail get skipped without blocking
+the rest of the pipeline.
+
+Why this is not part of the default `tag.py` flow:
+
+- SKiDL's auto-router takes ~30 s per ~10-component section and routinely
+  produces RoutingFailure on dense sections (MCU is 25+ parts).
+- Output quality, when it succeeds, is not fab-grade — engineers
+  reviewing for production should treat it as a connectivity sketch.
+
+For real schematics: import `build/smart_pet_tag.net` into KiCad and
+arrange manually (the standard EE workflow for an ECO-driven revision).
+
+Usage:
+
+    cd hardware/eda
+    uv run python -m pets_tag.per_section_schematic         # all sections
+    uv run python -m pets_tag.per_section_schematic supply  # one section
+
+Outputs land in `build/sections/<name>/` (one directory per section,
+because SKiDL writes the schematic file using the script name and we
+need each section to have its own cwd to avoid collisions).
+"""
+
+from __future__ import annotations
+
+import multiprocessing as mp
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+from skidl import Net
+
+
+KICAD_CLI_CANDIDATES = [
+    '/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli',  # macOS default
+    '/usr/bin/kicad-cli',                                       # Linux apt/rpm
+    '/usr/local/bin/kicad-cli',                                 # Linux brew
+]
+
+# Hard cap per section. SKiDL's router has been observed at ~30 s on a
+# 9-part subcircuit; cap at 90 s so the MCU section (the densest) has a
+# fighting chance without locking the workflow.
+PER_SECTION_TIMEOUT_S = 90.0
+
+
+def _sections() -> dict[str, Callable[[object], None]]:
+    """Import the section subcircuits lazily so this module can be
+    imported without forcing the full SKiDL part-library load.
+    """
+    from . import (
+        antenna,
+        battery_sense,
+        imu,
+        led,
+        mcu,
+        supply,
+        swd_header,
+        switches,
+        usb,
+    )
+    return {
+        'supply':        lambda n: supply(n),
+        'battery_sense': lambda n: battery_sense(n),
+        'mcu':           lambda n: mcu(n),
+        'imu':           lambda n: imu(n),
+        'usb':           lambda n: usb(n),
+        'switches':      lambda n: switches(n),
+        'led':           lambda n: led(n),
+        'antenna':       lambda n: antenna(n, Net('ANT')),
+        'swd_header':    lambda n: swd_header(n),
+    }
+
+
+def _render_one(name: str, section_dir: str) -> None:
+    """Worker entry — runs inside a multiprocessing subprocess.
+
+    Creates a fresh SKiDL Circuit, assembles the named section into it,
+    chdir's into `section_dir`, and calls `Circuit.generate_schematic()`.
+    SKiDL writes to `<cwd>/<script_name>.kicad_sch`; the dedicated
+    section directory keeps section files from colliding.
+    """
+    from skidl import Circuit  # local — subprocess imports fresh
+    from . import make_nets
+
+    os.chdir(section_dir)
+    sections = _sections()
+    if name not in sections:
+        raise SystemExit(f'unknown section: {name}')
+
+    c = Circuit()
+    with c:
+        n = make_nets()
+        sections[name](n)
+        c.generate_schematic()
+
+
+def _find_kicad_cli() -> str | None:
+    found = shutil.which('kicad-cli')
+    if found:
+        return found
+    for path in KICAD_CLI_CANDIDATES:
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def render_section(name: str, build_dir: Path) -> Path | None:
+    """Render one section with a hard timeout.
+
+    Returns the path to the renamed `<section>.kicad_sch` on success,
+    or None on timeout / routing failure.
+    """
+    section_dir = build_dir / 'sections' / name
+    section_dir.mkdir(parents=True, exist_ok=True)
+
+    # Wipe any prior attempt so we don't pick up a stale file by mtime.
+    for old in section_dir.glob('*'):
+        if old.is_file():
+            old.unlink()
+
+    ctx = mp.get_context('spawn')   # clean SKiDL state per worker
+    proc = ctx.Process(target=_render_one, args=(name, str(section_dir)))
+    proc.start()
+    proc.join(timeout=PER_SECTION_TIMEOUT_S)
+
+    if proc.is_alive():
+        proc.terminate()
+        proc.join(5)
+        if proc.is_alive():
+            proc.kill()
+        print(f'skip  {name} (timeout after {PER_SECTION_TIMEOUT_S}s)')
+        return None
+    if proc.exitcode != 0:
+        print(f'skip  {name} (exit code {proc.exitcode})')
+        return None
+
+    # SKiDL writes two files: a wrapping `<script>.kicad_sch` sheet and
+    # the actual `<script>_<sub>1.kicad_sch` drawing. The drawing is what
+    # engineers want to review; rename it to `<section>.kicad_sch`.
+    drawings = list(section_dir.glob(f'*_{name}1.kicad_sch'))
+    if not drawings:
+        print(f'skip  {name} (no subcircuit .kicad_sch produced)')
+        return None
+
+    target = section_dir / f'{name}.kicad_sch'
+    if target.exists():
+        target.unlink()
+    drawings[0].rename(target)
+    print(f'wrote {target}')
+    return target
+
+
+def export_image(kicad_cli: str, sch: Path, fmt: str) -> Path | None:
+    """Run `kicad-cli sch export <fmt>` with -o pointed at the OUTPUT file
+    (not a directory — that path syntax produces silently-wrong filenames).
+    """
+    out = sch.with_suffix(f'.{fmt}')
+    cmd = [kicad_cli, 'sch', 'export', fmt, '-o', str(out), str(sch)]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=60)
+    except subprocess.CalledProcessError as e:
+        print(f'skip  {out.name} ({e.stderr.strip()[:120]})')
+        return None
+    except subprocess.TimeoutExpired:
+        print(f'skip  {out.name} (timeout)')
+        return None
+    if not out.exists():
+        # kicad-cli's svg export pluralises the output for multi-sheet files;
+        # match whichever it produced last.
+        candidates = sorted(out.parent.glob(f'{sch.stem}*.{fmt}'),
+                            key=lambda p: p.stat().st_mtime,
+                            reverse=True)
+        return candidates[0] if candidates else None
+    return out
+
+
+def main() -> None:
+    build_dir = Path(__file__).resolve().parent.parent / 'build'
+    build_dir.mkdir(parents=True, exist_ok=True)
+
+    if len(sys.argv) > 1:
+        targets = sys.argv[1:]
+    else:
+        targets = list(_sections())
+
+    kicad_cli = _find_kicad_cli()
+    if kicad_cli is None:
+        print('warning: kicad-cli not found — .kicad_sch files will be '
+              'produced but no SVG/PDF export will run.')
+
+    for name in targets:
+        sch = render_section(name, build_dir)
+        if sch is None or kicad_cli is None:
+            continue
+        for fmt in ('svg', 'pdf'):
+            out = export_image(kicad_cli, sch, fmt)
+            if out:
+                print(f'wrote {out}')
+
+
+if __name__ == '__main__':
+    main()

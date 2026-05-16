@@ -120,22 +120,33 @@ per-cluster stubs so the signal nets stay legible.
 default SVG output gets cluttered and dark; the dot / fdp render via
 `render.sh` is much more readable.
 
-**Polished path (real schematic in KiCad)**:
+**Per-section KiCad schematics (engineer-reviewable, slow)**:
 
-The netlist is the load-bearing output. To get a publication-quality
-schematic with proper resistor / cap symbols and routed wires, import
-the netlist into KiCad Eeschema and lay components out by hand:
+For real schematic-style images per section — proper resistor /
+capacitor / MOSFET symbols, A4 title block, exportable as PDF — opt
+in to the per-section render:
 
 ```bash
-# 1. Open KiCad → File → New → Project, in any working directory.
-# 2. Eeschema → Tools → Edit Symbol Fields, or
-#    Pcbnew → File → Import → Specctra Session …
-# 3. File → Import → Import Netlist, point at hardware/eda/build/smart_pet_tag.net
+./render.sh tag sections
+# or directly:
+uv run python -m pets_tag.per_section_schematic
+# or one section only:
+uv run python -m pets_tag.per_section_schematic supply
 ```
 
-This is the only path that produces a schematic you'd put in a
-fab-ready BOM / gerber package. Auto-layout via `generate_schematic()`
-in SKiDL is experimental and `RoutingFailure`s on circuits this dense.
+Outputs land at `build/sections/<name>/<name>.{kicad_sch,svg,pdf}` —
+one set per subcircuit. About 7 of 9 sections route cleanly with a
+90 s budget each; **`mcu` and `imu` typically fail or time out**
+because SKiDL's auto-router struggles past ~15 parts. For those
+sections, fall back to:
+
+- the clustered diagram from `render.sh` (topology only), or
+- importing `build/smart_pet_tag.net` into KiCad Eeschema and laying
+  the section out by hand (gold-standard fab-quality path; one-time
+  cost per board revision).
+
+Each successful per-section render is a real KiCad schematic — you
+can open the `.kicad_sch` directly in Eeschema, edit it, re-export.
 
 > ⚠️ **Don't open `build/smart_pet_tag.svg_skin.svg`** — that's the
 > SVG symbol palette SKiDL drops as a side-effect. It's not your

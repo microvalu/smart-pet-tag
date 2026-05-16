@@ -13,30 +13,44 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from skidl import ERC, generate_dot, generate_netlist, generate_schematic, generate_svg
+from skidl import ERC, generate_dot, generate_netlist, generate_svg
 
 from .clustered_dot import write_clustered_dot
 
 
 def run_generators(build_dir: Path, name: str) -> None:
-    """Run ERC + every renderer SKiDL ships, plus the clustered dot file.
+    """Run ERC + the fast/reliable renderers SKiDL ships, plus the clustered dot.
 
-    Caller must already be chdir'd into `build_dir`. Outputs land at
-    `build_dir/<name>.{net,svg,kicad_sch,dot}` and
-    `build_dir/<name>_clustered.dot` (the EasyEDA-section-box layout).
+    Caller must already be chdir'd into `build_dir`. Outputs land at:
+
+        build_dir/<name>.net                  ← KiCad netlist (authoritative)
+        build_dir/<name>.svg                  ← netlistsvg-rendered SVG
+        build_dir/<name>.dot                  ← flat Graphviz dot
+        build_dir/<name>_clustered.dot        ← clustered Graphviz dot
+
+    The full-board `generate_schematic()` is intentionally **not** called
+    here. SKiDL's auto-router takes 30+ seconds per subcircuit and
+    routinely produces broken layouts on circuits this dense — the
+    output isn't fab-quality. Engineers reviewing the design should:
+
+        - import `<name>.net` into KiCad Eeschema for a real schematic
+          (manual one-time layout per board revision), or
+        - read `<name>_clustered.dot` rendered by render.sh for a fast
+          topology overview with one labelled box per @subcircuit.
+
+    See `pets_tag/per_section_schematic.py` for the experimental
+    per-section auto-route path that's opt-in via that script.
     """
     ERC()
 
-    # The authoritative output — always runs first so the .net lands
-    # even if a renderer below explodes.
+    # Authoritative output — always runs first so the .net lands even
+    # if any renderer below explodes.
     generate_netlist(file_=f'{name}.net')
     print(f'wrote {build_dir}/{name}.net')
 
     for fn, ext, label in [
         (lambda: generate_svg(file_=f'{name}.svg'),
-         'svg', 'SVG'),
-        (lambda: generate_schematic(file_=f'{name}.kicad_sch'),
-         'kicad_sch', 'KiCad schematic'),
+         'svg', 'SVG (netlistsvg)'),
         (lambda: generate_dot(file_=f'{name}.dot'),
          'dot', 'Graphviz dot (flat)'),
     ]:
@@ -46,8 +60,7 @@ def run_generators(build_dir: Path, name: str) -> None:
         except Exception as e:  # pragma: no cover - renderer maturity varies
             print(f'skip  {build_dir}/{name}.{ext}  ({label}: {e.__class__.__name__}: {e})')
 
-    # Always-on: the section-clustered dot file that mirrors the EasyEDA
-    # schematic page layout (one labelled box per subcircuit).
+    # Clustered dot — labelled section boxes mirroring the EasyEDA page.
     try:
         out = write_clustered_dot(build_dir, name)
         print(f'wrote {out}  (Graphviz dot, clustered by subcircuit)')

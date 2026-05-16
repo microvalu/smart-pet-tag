@@ -13,3 +13,10 @@ dependencies = [
 # Script-style project — no library build, just a managed venv for the
 # pilot scripts under this directory.
 package = false
+
+[dependency-groups]
+dev = [
+    "lsprotocol>=2025.0.0",
+    "mcp>=1.27.1",
+    "pygls>=2.1.1",
+]
