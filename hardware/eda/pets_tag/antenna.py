@@ -45,7 +45,10 @@ def antenna(n: TagNets, ant_pin: Net) -> None:
     # C3 not populated (footprint exists for future tuning)
     r(value='0R', ref='R20')[1, 2] += n1, feed
 
-    # Chip antenna (CA-C03) — 2 pad: feed + GND.
+    # Chip antenna (CA-C03). The `Device:Antenna` symbol is single-pin
+    # (the feed) by design — the second footprint pad on
+    # `RF_Antenna:Johanson_2450AT43A100` is a PCB-trace stub, not a GND
+    # tie, and is handled at layout time per the antenna datasheet.
     ant = Part('Device', 'Antenna',
                value='CA-C03',
                ref='ANT1',
