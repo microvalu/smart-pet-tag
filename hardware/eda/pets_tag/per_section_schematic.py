@@ -15,18 +15,23 @@ Why this is not part of the default `tag.py` flow:
 - Output quality, when it succeeds, is not fab-grade — engineers
   reviewing for production should treat it as a connectivity sketch.
 
-For real schematics: import `build/smart_pet_tag.net` into KiCad and
-arrange manually (the standard EE workflow for an ECO-driven revision).
+For real schematics: import `build/kicad/smart_pet_tag.net` into KiCad
+and arrange manually (the standard EE workflow for an ECO-driven
+revision).
 
 Usage:
 
     cd hardware/eda
     uv run python -m pets_tag.per_section_schematic         # all sections
     uv run python -m pets_tag.per_section_schematic supply  # one section
+    uv run python -m pets_tag.per_section_schematic --force # regen over edits
 
-Outputs land in `build/sections/<name>/` (one directory per section,
-because SKiDL writes the schematic file using the script name and we
-need each section to have its own cwd to avoid collisions).
+Section schematics live tracked in the source tree at
+`hardware/eda/sections/<name>.kicad_sch`. The auto-router only runs
+when that file is missing (or `--force` is passed); otherwise the
+tracked file wins and is returned as-is. Auto-router scratch
+(`.rpt`, `_sklib.py`, kicad-cli `.svg`/`.pdf` exports for consolidate)
+lives in `build/.intermediates/sections/<name>/`.
 """
 
 from __future__ import annotations
@@ -53,10 +58,11 @@ KICAD_CLI_CANDIDATES = [
 # fighting chance without locking the workflow.
 PER_SECTION_TIMEOUT_S = 90.0
 
-# Where the user keeps manually-laid-out schematics. When
-# `curated_sections/<name>.kicad_sch` exists, the auto-render is
-# skipped for that section and we use the curated file directly.
-CURATED_DIR = Path(__file__).resolve().parent.parent / 'curated_sections'
+# The canonical, engineer-editable home for per-section schematics.
+# Tracked in git: when `sections/<name>.kicad_sch` exists, the
+# auto-render is **skipped** and that file is the source of truth.
+# Pass `--force` to regenerate over an existing file.
+SECTIONS_DIR = Path(__file__).resolve().parent.parent / 'sections'
 
 
 def _sections() -> dict[str, Callable[[object], None]]:
@@ -159,44 +165,68 @@ def _find_kicad_cli() -> str | None:
     return None
 
 
+def section_workdir(build_dir: Path, name: str) -> Path:
+    """Per-section scratch directory under `build/.intermediates/sections/<name>/`.
+
+    SKiDL writes its `.kicad_sch` + `.rpt` + `_sklib.py` here when the
+    subprocess chdir's in; `kicad-cli sch export` writes the per-section
+    SVG/PDF here too. The final `.kicad_sch` (the only file the engineer
+    cares about per section) is moved out to
+    `build/kicad/sections/<name>.kicad_sch` by `render_section`;
+    everything left in here is noise consumed by `consolidate.py` and
+    otherwise ignored.
+    """
+    from .intermediates import intermediates_dir
+    d = intermediates_dir(build_dir) / 'sections' / name
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> Path | None:
     """Render one section with a hard timeout.
 
-    Returns the path to `<build>/sections/<name>/<name>.kicad_sch` on
-    success, or None on timeout / routing failure.
+    The canonical location for every section is `sections/<name>.kicad_sch`
+    in the source tree — tracked in git, opened directly in KiCad
+    Eeschema, edited in place, committed. This function:
 
-    If a curated version exists at `curated_sections/<name>.kicad_sch`,
-    the auto-render is **skipped** and the curated file is copied into
-    `build_dir/sections/<name>/` so the rest of the pipeline (PDF/SVG
-    export, consolidation) works unchanged. Pass `force_auto=True` to
-    bypass curation and always run the auto-router.
+      - If `sections/<name>.kicad_sch` already exists and `force_auto`
+        is False: returns that path immediately. The tracked file is
+        the source of truth; the auto-router never overwrites it.
+      - Otherwise: runs the SKiDL auto-router in
+        `build/.intermediates/sections/<name>/` (a scratch workdir so
+        `.rpt`/`_sklib.py`/etc. stay out of the source tree), then
+        moves the produced `.kicad_sch` to `sections/<name>.kicad_sch`
+        so subsequent runs treat the freshly-seeded file as canonical.
+
+    The subsequent SVG/PDF export in `main()` writes to the workdir,
+    where `consolidate.py` picks them up.
+
+    Returns the path to the tracked `.kicad_sch` on success, or None
+    on timeout / routing failure.
     """
-    section_dir = build_dir / 'sections' / name
-    section_dir.mkdir(parents=True, exist_ok=True)
+    SECTIONS_DIR.mkdir(parents=True, exist_ok=True)
+    target = SECTIONS_DIR / f'{name}.kicad_sch'
 
-    # --- Curated override -------------------------------------------------
-    curated = CURATED_DIR / f'{name}.kicad_sch'
-    if curated.is_file() and not force_auto:
-        target = section_dir / f'{name}.kicad_sch'
-        if target.exists():
-            target.unlink()
-        # Copy rather than symlink so kicad-cli writes its outputs
-        # alongside the file in build_dir, keeping curated_sections/ pure.
-        shutil.copy2(curated, target)
-        print(f'using  {curated}  (curated; auto-render skipped)')
+    # --- Tracked file wins by default ------------------------------------
+    if target.is_file() and not force_auto:
+        print(f'using  {target}  (tracked source-of-truth; auto-render skipped)')
         return target
 
+    workdir = section_workdir(build_dir, name)
+
     # Wipe any prior attempt so we don't pick up a stale file by mtime.
-    for old in section_dir.glob('*'):
+    for old in workdir.glob('*'):
         if old.is_file():
             old.unlink()
+    if target.exists():
+        target.unlink()
 
     # `fork` lets the worker inherit the parent's interpreter state. We
     # noticed SKiDL's router occasionally hits a `KeyError: 'pop from an
     # empty set'` in a fresh `spawn` interpreter on small sections that
     # route cleanly in-process; fork avoids that edge case.
     ctx = mp.get_context('fork')
-    proc = ctx.Process(target=_render_one, args=(name, str(section_dir)))
+    proc = ctx.Process(target=_render_one, args=(name, str(workdir)))
     proc.start()
     proc.join(timeout=PER_SECTION_TIMEOUT_S)
 
@@ -215,13 +245,13 @@ def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> P
     # the whole section in one sheet. Without flatness it would split
     # into `<script>.kicad_sch` (wrapping sheet) + `<script>_<sub>1.kicad_sch`
     # (drawing). Prefer the subcircuit drawing when present, otherwise
-    # use the flat sheet. Either way we rename to `<section>.kicad_sch`.
-    drawings = list(section_dir.glob(f'*_{name}1.kicad_sch'))
+    # use the flat sheet. Either way we move to `sections/<name>.kicad_sch`.
+    drawings = list(workdir.glob(f'*_{name}1.kicad_sch'))
     if drawings:
         source = drawings[0]
     else:
         # Find the freshest top-level .kicad_sch that we just produced.
-        flats = sorted(section_dir.glob('*.kicad_sch'),
+        flats = sorted(workdir.glob('*.kicad_sch'),
                        key=lambda p: p.stat().st_mtime,
                        reverse=True)
         flats = [p for p in flats if not p.name.endswith(f'_{name}1.kicad_sch')]
@@ -230,15 +260,12 @@ def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> P
             return None
         source = flats[0]
 
-    target = section_dir / f'{name}.kicad_sch'
-    if source != target:
-        if target.exists():
-            target.unlink()
-        source.rename(target)
+    source.rename(target)
 
     # Rewrite the title block with engineer-facing metadata (Title, Date,
-    # Rev, Company, ECO description). Skipped on curated files — the user
-    # owns the title block once they've manually laid out the section.
+    # Rev, Company, ECO description). Only applied on auto-render seeds —
+    # once the engineer takes ownership of the file, the title block is
+    # theirs to maintain (they can re-run with --force to reset it).
     from .title_block import apply_engineer_title_block
     apply_engineer_title_block(target, name)
 
@@ -246,11 +273,18 @@ def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> P
     return target
 
 
-def export_image(kicad_cli: str, sch: Path, fmt: str) -> Path | None:
+def export_image(kicad_cli: str, sch: Path, fmt: str, out_dir: Path) -> Path | None:
     """Run `kicad-cli sch export <fmt>` with -o pointed at the OUTPUT file
     (not a directory — that path syntax produces silently-wrong filenames).
+
+    The export lands in `out_dir`, which is the per-section workdir under
+    `build/.intermediates/sections/<name>/`. We deliberately do *not*
+    drop SVG/PDF next to the `.kicad_sch` in `hardware/eda/sections/`
+    so the tracked source-of-truth directory only contains the
+    `.kicad_sch` files. The exports are intermediates consumed by
+    `consolidate.py`.
     """
-    out = sch.with_suffix(f'.{fmt}')
+    out = out_dir / f'{sch.stem}.{fmt}'
     cmd = [kicad_cli, 'sch', 'export', fmt, '-o', str(out), str(sch)]
     try:
         subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=60)
@@ -263,7 +297,7 @@ def export_image(kicad_cli: str, sch: Path, fmt: str) -> Path | None:
     if not out.exists():
         # kicad-cli's svg export pluralises the output for multi-sheet files;
         # match whichever it produced last.
-        candidates = sorted(out.parent.glob(f'{sch.stem}*.{fmt}'),
+        candidates = sorted(out_dir.glob(f'{sch.stem}*.{fmt}'),
                             key=lambda p: p.stat().st_mtime,
                             reverse=True)
         return candidates[0] if candidates else None
@@ -276,14 +310,15 @@ def main() -> None:
     Usage:
         python -m pets_tag.per_section_schematic                # all sections
         python -m pets_tag.per_section_schematic supply mcu     # subset
-        python -m pets_tag.per_section_schematic --force        # ignore curated_sections/
+        python -m pets_tag.per_section_schematic --force        # regen over tracked files
         python -m pets_tag.per_section_schematic --force supply # both
 
-    By default, sections present in `curated_sections/<name>.kicad_sch`
-    use the curated file (auto-render skipped). `--force` bypasses
-    that and re-runs the auto-router for every selected section —
-    handy when the Python source has changed and the curated file is
-    out of date.
+    Sections live tracked at `hardware/eda/sections/<name>.kicad_sch`.
+    By default the auto-router only runs for sections whose file
+    doesn't exist yet (initial seeding). `--force` re-runs the
+    auto-router and overwrites the tracked file — handy when the
+    Python source has changed substantially and you'd rather restart
+    from a fresh seed than hand-edit.
     """
     args = sys.argv[1:]
     force_auto = False
@@ -305,8 +340,9 @@ def main() -> None:
         sch = render_section(name, build_dir, force_auto=force_auto)
         if sch is None or kicad_cli is None:
             continue
+        sec_workdir = section_workdir(build_dir, name)
         for fmt in ('svg', 'pdf'):
-            out = export_image(kicad_cli, sch, fmt)
+            out = export_image(kicad_cli, sch, fmt, sec_workdir)
             if out:
                 print(f'wrote  {out}')
 

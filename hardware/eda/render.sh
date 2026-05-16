@@ -34,7 +34,7 @@ case "$mode" in
   *) echo "usage: $0 [tag|pilot] [flat|sections]"; exit 2 ;;
 esac
 
-clustered_src="build/${base}_clustered.dot"
+clustered_src="build/.intermediates/${base}_clustered.dot"
 if [[ ! -f "$clustered_src" ]]; then
   echo "missing $clustered_src — run 'uv run python ${target}.py' first"
   exit 1
