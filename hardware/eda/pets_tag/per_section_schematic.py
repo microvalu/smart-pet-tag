@@ -98,14 +98,24 @@ def _render_one(name: str, section_dir: str) -> None:
       and prevents the "label bubble on top of a component" overlap.
       SKiDL's docs explicitly recommend this for any subcircuit with
       power nets touching most parts.
+    - `pt_to_pt_mult=2` — multiplier on inter-component distance in
+      the force-directed placer. Default 1 packs parts tightly; 2
+      gives roughly double the breathing room between components and
+      labels. Tried 3 — too sparse, page ballooned to A0 and the
+      decoupling cap row broke apart into vertical scatter. 2 is the
+      sweet spot we found empirically.
+    - `auto_stub_max_wire_dist=4000` — let the placer keep slightly
+      longer wires before converting them to floating labels. Default
+      2000 (mils) was triggering label-promotion for short, easily
+      routable connections inside a cluster of caps.
     - `flatness=1.0` — flatten this single subcircuit into one sheet
       (no nested wrapping `.kicad_sch`).
     - `retries=3` — extra routing attempts; SKiDL's internal expansion
-      ladder (1.0 → 1.5 → 2.25) gives more space on each retry, so
-      successful routes after retries are also less cramped.
+      ladder (1.0 → 1.5 → 2.25) gives more space on each retry.
 
     Note: `expansion_factor` is NOT a passable kwarg — SKiDL's own loop
     passes it positionally to `node.place()` and would double-bind.
+    `pt_to_pt_mult` is the supported substitute for "make it wider".
     """
     from skidl import Circuit  # local — subprocess imports fresh
     from . import make_nets
@@ -121,6 +131,8 @@ def _render_one(name: str, section_dir: str) -> None:
         sections[name](n)
         c.generate_schematic(
             auto_stub=True,
+            pt_to_pt_mult=2,
+            auto_stub_max_wire_dist=4000,
             flatness=1.0,
             retries=3,
         )
