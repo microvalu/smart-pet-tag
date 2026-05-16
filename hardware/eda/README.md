@@ -80,11 +80,10 @@ Outputs (all under `build/`, gitignored — regenerate from source):
 | Path | Purpose |
 |------|---------|
 | `build/kicad/<name>.net` | KiCad netlist — import into KiCad for layout. |
-| `build/kicad/sections/<name>/<name>.kicad_sch` | Per-section schematics — open in KiCad Eeschema. |
-| `build/kicad/sections/<name>/<name>.{svg,pdf}` | Exports of each section's schematic. |
+| `build/kicad/sections/<name>/<name>.kicad_sch` | Per-section schematics — open in KiCad Eeschema. **Only file in each section dir.** |
 | `build/diagram_clustered.{png,svg}` | Rendered topology overview, EasyEDA-style boxed sections (from `render.sh`). |
 | `build/smart_pet_tag_consolidated.pdf` | **Main review deliverable** — 10-page document, one section per page with engineer title block. |
-| `build/.intermediates/` | Hidden: SKiDL's `*.erc`, `*.log`, `*_sklib.py`, Graphviz `.dot` source. Safe to delete. |
+| `build/.intermediates/` | Hidden: SKiDL's `*.erc`, `*.log`, `*_sklib.py`, Graphviz `.dot` source, kicad-cli per-section `.pdf`/`.svg` exports (inputs to consolidate). Safe to delete. |
 
 Point KiCad at `build/kicad/`; share `build/smart_pet_tag_consolidated.pdf`
 or `build/diagram_clustered.png` with reviewers. Everything else under

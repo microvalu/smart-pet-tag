@@ -160,45 +160,70 @@ def _find_kicad_cli() -> str | None:
     return None
 
 
+def section_workdir(build_dir: Path, name: str) -> Path:
+    """Per-section scratch directory under `build/.intermediates/sections/<name>/`.
+
+    SKiDL writes its `.kicad_sch` + `.rpt` + `_sklib.py` here when the
+    subprocess chdir's in; `kicad-cli sch export` writes the per-section
+    SVG/PDF here too. The final `.kicad_sch` (the only file the engineer
+    cares about per section) is moved out to `build/kicad/sections/<name>/`
+    by `render_section`; everything left in here is noise consumed by
+    `consolidate.py` and otherwise ignored.
+    """
+    from .intermediates import intermediates_dir
+    d = intermediates_dir(build_dir) / 'sections' / name
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> Path | None:
     """Render one section with a hard timeout.
 
     Returns the path to `<build>/kicad/sections/<name>/<name>.kicad_sch`
     on success, or None on timeout / routing failure.
 
+    The auto-render does its work in `section_workdir(build_dir, name)`
+    (so SKiDL's `.rpt`/`_sklib.py`/etc. stay out of the user-facing tree)
+    and then moves only the `.kicad_sch` into `kicad/sections/<name>/`.
+    The subsequent SVG/PDF export in `main()` writes back into the
+    workdir, where `consolidate.py` picks them up.
+
     If a curated version exists at `curated_sections/<name>.kicad_sch`,
-    the auto-render is **skipped** and the curated file is copied into
-    `build_dir/kicad/sections/<name>/` so the rest of the pipeline
-    (PDF/SVG export, consolidation) works unchanged. Pass
-    `force_auto=True` to bypass curation and always run the auto-router.
+    the auto-render is **skipped** and the curated file is copied
+    straight into the final directory. Pass `force_auto=True` to bypass
+    curation and always run the auto-router.
     """
     from .build import kicad_dir
-    section_dir = kicad_dir(build_dir) / 'sections' / name
-    section_dir.mkdir(parents=True, exist_ok=True)
+    final_dir = kicad_dir(build_dir) / 'sections' / name
+    final_dir.mkdir(parents=True, exist_ok=True)
+    target = final_dir / f'{name}.kicad_sch'
 
     # --- Curated override -------------------------------------------------
     curated = CURATED_DIR / f'{name}.kicad_sch'
     if curated.is_file() and not force_auto:
-        target = section_dir / f'{name}.kicad_sch'
         if target.exists():
             target.unlink()
-        # Copy rather than symlink so kicad-cli writes its outputs
-        # alongside the file in build_dir, keeping curated_sections/ pure.
+        # Copy rather than symlink so a user editing the build artifact
+        # doesn't accidentally rewrite the source-of-truth file.
         shutil.copy2(curated, target)
         print(f'using  {curated}  (curated; auto-render skipped)')
         return target
 
+    workdir = section_workdir(build_dir, name)
+
     # Wipe any prior attempt so we don't pick up a stale file by mtime.
-    for old in section_dir.glob('*'):
+    for old in workdir.glob('*'):
         if old.is_file():
             old.unlink()
+    if target.exists():
+        target.unlink()
 
     # `fork` lets the worker inherit the parent's interpreter state. We
     # noticed SKiDL's router occasionally hits a `KeyError: 'pop from an
     # empty set'` in a fresh `spawn` interpreter on small sections that
     # route cleanly in-process; fork avoids that edge case.
     ctx = mp.get_context('fork')
-    proc = ctx.Process(target=_render_one, args=(name, str(section_dir)))
+    proc = ctx.Process(target=_render_one, args=(name, str(workdir)))
     proc.start()
     proc.join(timeout=PER_SECTION_TIMEOUT_S)
 
@@ -217,13 +242,13 @@ def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> P
     # the whole section in one sheet. Without flatness it would split
     # into `<script>.kicad_sch` (wrapping sheet) + `<script>_<sub>1.kicad_sch`
     # (drawing). Prefer the subcircuit drawing when present, otherwise
-    # use the flat sheet. Either way we rename to `<section>.kicad_sch`.
-    drawings = list(section_dir.glob(f'*_{name}1.kicad_sch'))
+    # use the flat sheet. Either way we move to `kicad/sections/<name>/<name>.kicad_sch`.
+    drawings = list(workdir.glob(f'*_{name}1.kicad_sch'))
     if drawings:
         source = drawings[0]
     else:
         # Find the freshest top-level .kicad_sch that we just produced.
-        flats = sorted(section_dir.glob('*.kicad_sch'),
+        flats = sorted(workdir.glob('*.kicad_sch'),
                        key=lambda p: p.stat().st_mtime,
                        reverse=True)
         flats = [p for p in flats if not p.name.endswith(f'_{name}1.kicad_sch')]
@@ -232,11 +257,7 @@ def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> P
             return None
         source = flats[0]
 
-    target = section_dir / f'{name}.kicad_sch'
-    if source != target:
-        if target.exists():
-            target.unlink()
-        source.rename(target)
+    source.rename(target)
 
     # Rewrite the title block with engineer-facing metadata (Title, Date,
     # Rev, Company, ECO description). Skipped on curated files — the user
@@ -248,11 +269,18 @@ def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> P
     return target
 
 
-def export_image(kicad_cli: str, sch: Path, fmt: str) -> Path | None:
+def export_image(kicad_cli: str, sch: Path, fmt: str, out_dir: Path) -> Path | None:
     """Run `kicad-cli sch export <fmt>` with -o pointed at the OUTPUT file
     (not a directory — that path syntax produces silently-wrong filenames).
+
+    The export lands in `out_dir`, which is the per-section workdir under
+    `build/.intermediates/sections/<name>/`. We deliberately do *not*
+    drop SVG/PDF next to the `.kicad_sch` in `build/kicad/sections/<name>/`
+    so that user-facing section directories stay single-file (just the
+    `.kicad_sch`). The exports are intermediates consumed by
+    `consolidate.py`.
     """
-    out = sch.with_suffix(f'.{fmt}')
+    out = out_dir / f'{sch.stem}.{fmt}'
     cmd = [kicad_cli, 'sch', 'export', fmt, '-o', str(out), str(sch)]
     try:
         subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=60)
@@ -265,7 +293,7 @@ def export_image(kicad_cli: str, sch: Path, fmt: str) -> Path | None:
     if not out.exists():
         # kicad-cli's svg export pluralises the output for multi-sheet files;
         # match whichever it produced last.
-        candidates = sorted(out.parent.glob(f'{sch.stem}*.{fmt}'),
+        candidates = sorted(out_dir.glob(f'{sch.stem}*.{fmt}'),
                             key=lambda p: p.stat().st_mtime,
                             reverse=True)
         return candidates[0] if candidates else None
@@ -307,8 +335,9 @@ def main() -> None:
         sch = render_section(name, build_dir, force_auto=force_auto)
         if sch is None or kicad_cli is None:
             continue
+        sec_workdir = section_workdir(build_dir, name)
         for fmt in ('svg', 'pdf'):
-            out = export_image(kicad_cli, sch, fmt)
+            out = export_image(kicad_cli, sch, fmt, sec_workdir)
             if out:
                 print(f'wrote  {out}')
 

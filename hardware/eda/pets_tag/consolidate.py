@@ -1,7 +1,10 @@
 """Consolidate per-section PDFs into one multi-page review document.
 
 Run after `per_section_schematic.py` has populated
-`build/kicad/sections/<name>/<name>.pdf`.
+`build/.intermediates/sections/<name>/<name>.pdf` (kicad-cli exports).
+The per-section PDFs are intermediates — user-facing `kicad/sections/<name>/`
+only holds the `.kicad_sch` itself; the rendered PDF is consumed here
+and not surfaced separately.
 
 The consolidated PDF is one page per schematic section (each section's
 title block makes it self-contained), preceded by a one-page overview
@@ -68,10 +71,9 @@ def _overview_to_pdf(build_dir: Path) -> Path | None:
 
 def consolidate(build_dir: Path) -> Path | None:
     """Merge per-section PDFs (+ optional overview) into one multi-page PDF."""
-    from .build import kicad_dir
-    sections_dir = kicad_dir(build_dir) / 'sections'
-    if not sections_dir.is_dir():
-        print('skip  consolidate (no build/kicad/sections/ yet — run per_section_schematic first)')
+    sections_pdf_dir = intermediates_dir(build_dir) / 'sections'
+    if not sections_pdf_dir.is_dir():
+        print('skip  consolidate (no build/.intermediates/sections/ yet — run per_section_schematic first)')
         return None
 
     writer = PdfWriter()
@@ -82,7 +84,7 @@ def consolidate(build_dir: Path) -> Path | None:
 
     found_any = False
     for name in SECTION_ORDER:
-        sect_pdf = sections_dir / name / f'{name}.pdf'
+        sect_pdf = sections_pdf_dir / name / f'{name}.pdf'
         if not sect_pdf.is_file():
             print(f'skip  {name} (no {sect_pdf.name})')
             continue
