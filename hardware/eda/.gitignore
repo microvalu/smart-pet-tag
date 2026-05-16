@@ -1,0 +1,20 @@
+build/
+.venv/
+.DS_Store
+__pycache__/
+*.pyc
+*.net
+*.kicad_sch
+*.kicad_pcb
+*.erc
+*.rpt
+*.log
+*.dot
+*.svg
+*.svg.json
+*.png
+*_sklib.py
+
+# Curated sections are explicitly tracked despite the *.kicad_sch ignore above.
+!curated_sections/*.kicad_sch
+!curated_sections/.gitkeep
