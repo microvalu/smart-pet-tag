@@ -1,0 +1,23 @@
+[project]
+name = "smart-pet-tag-eda"
+version = "0.1.0"
+description = "SKiDL pilot for the smart-pet-tag v2 board revision (SUPPLY + battery-sense)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "pypdf>=6.11.0",
+    "skidl>=2.0",
+]
+
+[tool.uv]
+# Script-style project — no library build, just a managed venv for the
+# pilot scripts under this directory.
+package = false
+
+[dependency-groups]
+dev = [
+    "lsprotocol>=2025.0.0",
+    "mcp>=1.27.1",
+    "pygls>=2.1.1",
+]
