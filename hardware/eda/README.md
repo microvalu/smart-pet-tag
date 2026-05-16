@@ -70,20 +70,25 @@ then:
 ```bash
 cd hardware/eda
 uv sync                                  # creates .venv/, installs from uv.lock
-uv run python tag.py             # full board → build/smart_pet_tag.*
+uv run python tag.py             # full board → build/kicad/smart_pet_tag.net
 # or, for the smaller SUPPLY+sense smoke test:
 uv run python pilot.py
 ```
 
 Outputs (all under `build/`, gitignored — regenerate from source):
 
-| File | Purpose |
+| Path | Purpose |
 |------|---------|
-| `smart_pet_tag.net` | KiCad netlist — import into KiCad for layout. |
-| `smart_pet_tag_clustered.dot` | Graphviz source for the topology overview (input to `render.sh`). |
-| `diagram_clustered.{png,svg}` | Rendered topology overview, EasyEDA-style boxed sections. |
-| `smart_pet_tag_consolidated.pdf` | **Main deliverable** — 10-page review document, one section per page with engineer title block. |
-| `sections/<name>/<name>.{kicad_sch,svg,pdf}` | Per-section schematics. |
+| `build/kicad/<name>.net` | KiCad netlist — import into KiCad for layout. |
+| `build/kicad/sections/<name>/<name>.kicad_sch` | Per-section schematics — open in KiCad Eeschema. |
+| `build/kicad/sections/<name>/<name>.{svg,pdf}` | Exports of each section's schematic. |
+| `build/diagram_clustered.{png,svg}` | Rendered topology overview, EasyEDA-style boxed sections (from `render.sh`). |
+| `build/smart_pet_tag_consolidated.pdf` | **Main review deliverable** — 10-page document, one section per page with engineer title block. |
+| `build/.intermediates/` | Hidden: SKiDL's `*.erc`, `*.log`, `*_sklib.py`, Graphviz `.dot` source. Safe to delete. |
+
+Point KiCad at `build/kicad/`; share `build/smart_pet_tag_consolidated.pdf`
+or `build/diagram_clustered.png` with reviewers. Everything else under
+`build/` is transient.
 
 Earlier revisions also emitted `generate_svg()`'s netlistsvg output
 (plus its `*.svg_skin.svg` + `*.svg.json` palette files), `generate_dot()`'s
@@ -134,7 +139,7 @@ curated files and skips the auto-render for them.
 ```bash
 # Auto-render seeds the layout
 uv run python -m pets_tag.per_section_schematic antenna
-# Edit build/sections/antenna/antenna.kicad_sch in KiCad
+# Edit build/kicad/sections/antenna/antenna.kicad_sch in KiCad
 # File → Save As → curated_sections/antenna.kicad_sch
 # Subsequent renders use the curated file; force re-seed with `--force`
 uv run python -m pets_tag.per_section_schematic --force antenna
@@ -154,24 +159,19 @@ uv run python -m pets_tag.per_section_schematic
 uv run python -m pets_tag.per_section_schematic supply
 ```
 
-Outputs land at `build/sections/<name>/<name>.{kicad_sch,svg,pdf}` —
+Outputs land at `build/kicad/sections/<name>/<name>.{kicad_sch,svg,pdf}` —
 one set per subcircuit. About 7 of 9 sections route cleanly with a
 90 s budget each; **`mcu` and `imu` typically fail or time out**
 because SKiDL's auto-router struggles past ~15 parts. For those
 sections, fall back to:
 
 - the clustered diagram from `render.sh` (topology only), or
-- importing `build/smart_pet_tag.net` into KiCad Eeschema and laying
-  the section out by hand (gold-standard fab-quality path; one-time
-  cost per board revision).
+- importing `build/kicad/smart_pet_tag.net` into KiCad Eeschema and
+  laying the section out by hand (gold-standard fab-quality path;
+  one-time cost per board revision).
 
 Each successful per-section render is a real KiCad schematic — you
 can open the `.kicad_sch` directly in Eeschema, edit it, re-export.
-
-> ⚠️ **Don't open `build/smart_pet_tag.svg_skin.svg`** — that's the
-> SVG symbol palette SKiDL drops as a side-effect. It's not your
-> circuit; it's a soup of disconnected resistors / caps / etc. Use
-> `./render.sh` instead.
 
 ### Prerequisite: KiCad symbol libraries
 

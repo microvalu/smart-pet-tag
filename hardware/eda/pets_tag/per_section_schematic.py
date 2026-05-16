@@ -15,8 +15,9 @@ Why this is not part of the default `tag.py` flow:
 - Output quality, when it succeeds, is not fab-grade — engineers
   reviewing for production should treat it as a connectivity sketch.
 
-For real schematics: import `build/smart_pet_tag.net` into KiCad and
-arrange manually (the standard EE workflow for an ECO-driven revision).
+For real schematics: import `build/kicad/smart_pet_tag.net` into KiCad
+and arrange manually (the standard EE workflow for an ECO-driven
+revision).
 
 Usage:
 
@@ -24,9 +25,9 @@ Usage:
     uv run python -m pets_tag.per_section_schematic         # all sections
     uv run python -m pets_tag.per_section_schematic supply  # one section
 
-Outputs land in `build/sections/<name>/` (one directory per section,
-because SKiDL writes the schematic file using the script name and we
-need each section to have its own cwd to avoid collisions).
+Outputs land in `build/kicad/sections/<name>/` (one directory per
+section, because SKiDL writes the schematic file using the script
+name and we need each section to have its own cwd to avoid collisions).
 """
 
 from __future__ import annotations
@@ -162,16 +163,17 @@ def _find_kicad_cli() -> str | None:
 def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> Path | None:
     """Render one section with a hard timeout.
 
-    Returns the path to `<build>/sections/<name>/<name>.kicad_sch` on
-    success, or None on timeout / routing failure.
+    Returns the path to `<build>/kicad/sections/<name>/<name>.kicad_sch`
+    on success, or None on timeout / routing failure.
 
     If a curated version exists at `curated_sections/<name>.kicad_sch`,
     the auto-render is **skipped** and the curated file is copied into
-    `build_dir/sections/<name>/` so the rest of the pipeline (PDF/SVG
-    export, consolidation) works unchanged. Pass `force_auto=True` to
-    bypass curation and always run the auto-router.
+    `build_dir/kicad/sections/<name>/` so the rest of the pipeline
+    (PDF/SVG export, consolidation) works unchanged. Pass
+    `force_auto=True` to bypass curation and always run the auto-router.
     """
-    section_dir = build_dir / 'sections' / name
+    from .build import kicad_dir
+    section_dir = kicad_dir(build_dir) / 'sections' / name
     section_dir.mkdir(parents=True, exist_ok=True)
 
     # --- Curated override -------------------------------------------------

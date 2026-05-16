@@ -1,13 +1,16 @@
 """Consolidate per-section PDFs into one multi-page review document.
 
-Run after `per_section_schematic.py` has populated `build/sections/<name>/<name>.pdf`.
+Run after `per_section_schematic.py` has populated
+`build/kicad/sections/<name>/<name>.pdf`.
 
 The consolidated PDF is one page per schematic section (each section's
 title block makes it self-contained), preceded by a one-page overview
 showing the clustered topology diagram. Engineers can scroll through
 the whole design as a single document instead of opening 9 files.
 
-Output: `build/smart_pet_tag_consolidated.pdf`.
+Output: `build/smart_pet_tag_consolidated.pdf` (top of `build/`, not
+inside `kicad/`, because the consolidated PDF is a review artifact
+and not something you'd import back into KiCad).
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from pathlib import Path
 
 from pypdf import PdfWriter
 
+from .intermediates import intermediates_dir
 from .title_block import SECTION_TITLES
 
 
@@ -41,11 +45,16 @@ OUTPUT_NAME = 'smart_pet_tag_consolidated.pdf'
 
 
 def _overview_to_pdf(build_dir: Path) -> Path | None:
-    """Convert the clustered-diagram PNG into a single-page PDF for the cover."""
+    """Convert the clustered-diagram PNG into a single-page PDF for the cover.
+
+    The intermediate PDF lands in `build/.intermediates/` so the
+    final `smart_pet_tag_consolidated.pdf` is the only PDF the user
+    sees at the top of `build/`.
+    """
     png = build_dir / OVERVIEW_SOURCE
     if not png.is_file():
         return None
-    pdf = build_dir / 'diagram_clustered.pdf'
+    pdf = intermediates_dir(build_dir) / 'diagram_clustered.pdf'
     # macOS `sips` ships system-wide; cross-platform fallback below.
     try:
         subprocess.run(
@@ -59,9 +68,10 @@ def _overview_to_pdf(build_dir: Path) -> Path | None:
 
 def consolidate(build_dir: Path) -> Path | None:
     """Merge per-section PDFs (+ optional overview) into one multi-page PDF."""
-    sections_dir = build_dir / 'sections'
+    from .build import kicad_dir
+    sections_dir = kicad_dir(build_dir) / 'sections'
     if not sections_dir.is_dir():
-        print('skip  consolidate (no build/sections/ yet — run per_section_schematic first)')
+        print('skip  consolidate (no build/kicad/sections/ yet — run per_section_schematic first)')
         return None
 
     writer = PdfWriter()

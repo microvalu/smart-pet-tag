@@ -16,12 +16,12 @@ across regenerations.
    uv run python -m pets_tag.per_section_schematic antenna
    ```
 
-   This writes `build/sections/antenna/antenna.kicad_sch` (gitignored).
+   This writes `build/kicad/sections/antenna/antenna.kicad_sch` (gitignored).
 
 2. **Open in KiCad Eeschema** and drag things into place:
 
    ```bash
-   open build/sections/antenna/antenna.kicad_sch
+   open build/kicad/sections/antenna/antenna.kicad_sch
    ```
 
    Common edits: nudge global labels off component bodies, straighten
@@ -60,8 +60,8 @@ options:
 | Path | Source of truth? | Tracked? |
 |------|------------------|----------|
 | `curated_sections/<name>.kicad_sch` | **Yes**, when present | **Yes** |
-| `build/sections/<name>/<name>.kicad_sch` | Only when no curated file | No (build artifact) |
-| `build/sections/<name>/<name>.pdf` | Always derived from the source above | No |
+| `build/kicad/sections/<name>/<name>.kicad_sch` | Only when no curated file | No (build artifact) |
+| `build/kicad/sections/<name>/<name>.pdf` | Always derived from the source above | No |
 
 Engineers reviewing the design only need to read what's under
 `curated_sections/` (for hand-tuned sections) plus the Python sources
