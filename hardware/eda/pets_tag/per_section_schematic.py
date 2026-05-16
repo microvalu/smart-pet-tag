@@ -53,6 +53,11 @@ KICAD_CLI_CANDIDATES = [
 # fighting chance without locking the workflow.
 PER_SECTION_TIMEOUT_S = 90.0
 
+# Where the user keeps manually-laid-out schematics. When
+# `curated_sections/<name>.kicad_sch` exists, the auto-render is
+# skipped for that section and we use the curated file directly.
+CURATED_DIR = Path(__file__).resolve().parent.parent / 'curated_sections'
+
 
 def _sections() -> dict[str, Callable[[object], None]]:
     """Import the section subcircuits lazily so this module can be
@@ -154,14 +159,32 @@ def _find_kicad_cli() -> str | None:
     return None
 
 
-def render_section(name: str, build_dir: Path) -> Path | None:
+def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> Path | None:
     """Render one section with a hard timeout.
 
-    Returns the path to the renamed `<section>.kicad_sch` on success,
-    or None on timeout / routing failure.
+    Returns the path to `<build>/sections/<name>/<name>.kicad_sch` on
+    success, or None on timeout / routing failure.
+
+    If a curated version exists at `curated_sections/<name>.kicad_sch`,
+    the auto-render is **skipped** and the curated file is copied into
+    `build_dir/sections/<name>/` so the rest of the pipeline (PDF/SVG
+    export, consolidation) works unchanged. Pass `force_auto=True` to
+    bypass curation and always run the auto-router.
     """
     section_dir = build_dir / 'sections' / name
     section_dir.mkdir(parents=True, exist_ok=True)
+
+    # --- Curated override -------------------------------------------------
+    curated = CURATED_DIR / f'{name}.kicad_sch'
+    if curated.is_file() and not force_auto:
+        target = section_dir / f'{name}.kicad_sch'
+        if target.exists():
+            target.unlink()
+        # Copy rather than symlink so kicad-cli writes its outputs
+        # alongside the file in build_dir, keeping curated_sections/ pure.
+        shutil.copy2(curated, target)
+        print(f'using  {curated}  (curated; auto-render skipped)')
+        return target
 
     # Wipe any prior attempt so we don't pick up a stale file by mtime.
     for old in section_dir.glob('*'):
@@ -214,12 +237,12 @@ def render_section(name: str, build_dir: Path) -> Path | None:
         source.rename(target)
 
     # Rewrite the title block with engineer-facing metadata (Title, Date,
-    # Rev, Company, ECO description) so the exported PDF stops carrying
-    # generic SKiDL placeholders.
+    # Rev, Company, ECO description). Skipped on curated files — the user
+    # owns the title block once they've manually laid out the section.
     from .title_block import apply_engineer_title_block
     apply_engineer_title_block(target, name)
 
-    print(f'wrote {target}')
+    print(f'wrote  {target}')
     return target
 
 
@@ -248,13 +271,30 @@ def export_image(kicad_cli: str, sch: Path, fmt: str) -> Path | None:
 
 
 def main() -> None:
+    """CLI entry.
+
+    Usage:
+        python -m pets_tag.per_section_schematic                # all sections
+        python -m pets_tag.per_section_schematic supply mcu     # subset
+        python -m pets_tag.per_section_schematic --force        # ignore curated_sections/
+        python -m pets_tag.per_section_schematic --force supply # both
+
+    By default, sections present in `curated_sections/<name>.kicad_sch`
+    use the curated file (auto-render skipped). `--force` bypasses
+    that and re-runs the auto-router for every selected section —
+    handy when the Python source has changed and the curated file is
+    out of date.
+    """
+    args = sys.argv[1:]
+    force_auto = False
+    if '--force' in args:
+        args.remove('--force')
+        force_auto = True
+
     build_dir = Path(__file__).resolve().parent.parent / 'build'
     build_dir.mkdir(parents=True, exist_ok=True)
 
-    if len(sys.argv) > 1:
-        targets = sys.argv[1:]
-    else:
-        targets = list(_sections())
+    targets = args or list(_sections())
 
     kicad_cli = _find_kicad_cli()
     if kicad_cli is None:
@@ -262,13 +302,13 @@ def main() -> None:
               'produced but no SVG/PDF export will run.')
 
     for name in targets:
-        sch = render_section(name, build_dir)
+        sch = render_section(name, build_dir, force_auto=force_auto)
         if sch is None or kicad_cli is None:
             continue
         for fmt in ('svg', 'pdf'):
             out = export_image(kicad_cli, sch, fmt)
             if out:
-                print(f'wrote {out}')
+                print(f'wrote  {out}')
 
     # Once everything's rendered, glue per-section PDFs into one
     # consolidated review document (skips if pypdf or section files

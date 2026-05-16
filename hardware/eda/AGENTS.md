@@ -22,8 +22,11 @@ blocks without paying for the full board's ERC pass.
 
 1. **No auto-generated artifacts in Git.** `build/`, `__pycache__/`,
    `.venv/`, `*.log`, `*.erc`, and any `*.net` / `*.kicad_sch` outputs
-   are gitignored. Regenerate from source. **Exception**: `uv.lock` IS
-   committed (it's the lock file, not an artifact).
+   are gitignored. Regenerate from source. **Exceptions**:
+   - `uv.lock` (lock file, reproducibility)
+   - `curated_sections/*.kicad_sch` — manually laid-out schematics
+     that the auto-renderer should preserve. See
+     [curated_sections/README.md](curated_sections/README.md).
 2. **`uv` is the package manager.** Don't introduce `pip`, `poetry`,
    `pipenv`, or hand-edit `pyproject.toml`'s `dependencies` list. Use
    `uv add <pkg>` / `uv lock --upgrade-package <pkg>`. Commit

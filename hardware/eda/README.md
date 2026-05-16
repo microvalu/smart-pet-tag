@@ -120,6 +120,24 @@ per-cluster stubs so the signal nets stay legible.
 default SVG output gets cluttered and dark; the dot / fdp render via
 `render.sh` is much more readable.
 
+**Manually-laid-out sections (hand-edited, tracked, preserved across regen)**:
+
+If a section's auto-rendered layout needs hand-tuning (label nudging,
+component alignment), edit it in KiCad Eeschema and save the result
+to [curated_sections/](curated_sections/). See
+[curated_sections/README.md](curated_sections/README.md) for the
+seed-edit-save-commit workflow. The per-section pipeline detects
+curated files and skips the auto-render for them.
+
+```bash
+# Auto-render seeds the layout
+uv run python -m pets_tag.per_section_schematic antenna
+# Edit build/sections/antenna/antenna.kicad_sch in KiCad
+# File → Save As → curated_sections/antenna.kicad_sch
+# Subsequent renders use the curated file; force re-seed with `--force`
+uv run python -m pets_tag.per_section_schematic --force antenna
+```
+
 **Per-section KiCad schematics (engineer-reviewable, slow)**:
 
 For real schematic-style images per section — proper resistor /
