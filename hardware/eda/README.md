@@ -80,7 +80,7 @@ Outputs (all under `build/`, gitignored — regenerate from source):
 | Path | Purpose |
 |------|---------|
 | `build/kicad/<name>.net` | KiCad netlist — import into KiCad for layout. |
-| `build/kicad/sections/<name>.kicad_sch` | Per-section schematics — open in KiCad Eeschema. Flat layout, one `.kicad_sch` per section. |
+| `hardware/eda/sections/<name>.kicad_sch` | Per-section schematics — **tracked in git**. Open in Eeschema, edit, commit. The auto-router only seeds files that don't exist yet. See [sections/README.md](sections/README.md). |
 | `build/diagram_clustered.{png,svg}` | Rendered topology overview, EasyEDA-style boxed sections (from `render.sh`). |
 | `build/smart_pet_tag_consolidated.pdf` | **Main review deliverable** — 10-page document, one section per page with engineer title block. |
 | `build/.intermediates/` | Hidden: SKiDL's `*.erc`, `*.log`, `*_sklib.py`, Graphviz `.dot` source, kicad-cli per-section `.pdf`/`.svg` exports (inputs to consolidate). Safe to delete. |
@@ -126,24 +126,6 @@ per-cluster stubs so the signal nets stay legible.
 default SVG output gets cluttered and dark; the clustered render via
 `render.sh` is much more readable.
 
-**Manually-laid-out sections (hand-edited, tracked, preserved across regen)**:
-
-If a section's auto-rendered layout needs hand-tuning (label nudging,
-component alignment), edit it in KiCad Eeschema and save the result
-to [curated_sections/](curated_sections/). See
-[curated_sections/README.md](curated_sections/README.md) for the
-seed-edit-save-commit workflow. The per-section pipeline detects
-curated files and skips the auto-render for them.
-
-```bash
-# Auto-render seeds the layout
-uv run python -m pets_tag.per_section_schematic antenna
-# Edit build/kicad/sections/antenna.kicad_sch in KiCad
-# File → Save As → curated_sections/antenna.kicad_sch
-# Subsequent renders use the curated file; force re-seed with `--force`
-uv run python -m pets_tag.per_section_schematic --force antenna
-```
-
 **Per-section KiCad schematics (engineer-reviewable, slow)**:
 
 For real schematic-style images per section — proper resistor /
@@ -158,10 +140,13 @@ uv run python -m pets_tag.per_section_schematic
 uv run python -m pets_tag.per_section_schematic supply
 ```
 
-Outputs land at `build/kicad/sections/<name>.kicad_sch` (one flat
-file per subcircuit; the kicad-cli `.svg`/`.pdf` exports are hidden
-under `build/.intermediates/sections/<name>/` since they feed
-consolidate, not the engineer). About 7 of 9 sections route cleanly with a
+Section schematics live tracked in the source tree at
+[hardware/eda/sections/](sections/) — see [sections/README.md](sections/README.md)
+for the edit-in-place workflow. The auto-router only fires for
+sections whose `.kicad_sch` is missing; tracked files are returned
+as-is. Pass `--force` to overwrite a tracked file with a fresh
+auto-render. The kicad-cli `.svg`/`.pdf` exports for consolidate
+are hidden under `build/.intermediates/sections/<name>/`. About 7 of 9 sections route cleanly with a
 90 s budget each; **`mcu` and `imu` typically fail or time out**
 because SKiDL's auto-router struggles past ~15 parts. For those
 sections, fall back to:

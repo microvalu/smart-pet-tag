@@ -15,6 +15,8 @@ __pycache__/
 *.png
 *_sklib.py
 
-# Curated sections are explicitly tracked despite the *.kicad_sch ignore above.
-!curated_sections/*.kicad_sch
-!curated_sections/.gitkeep
+# Tracked schematics — sections/<name>.kicad_sch is the engineer-editable
+# source of truth (despite the *.kicad_sch ignore above). Edit in KiCad
+# Eeschema and commit; the auto-render only fires when a file is missing.
+!sections/*.kicad_sch
+!sections/.gitkeep
