@@ -89,6 +89,23 @@ def _render_one(name: str, section_dir: str) -> None:
     chdir's into `section_dir`, and calls `Circuit.generate_schematic()`.
     SKiDL writes to `<cwd>/<script_name>.kicad_sch`; the dedicated
     section directory keeps section files from colliding.
+
+    Schematic options chosen for readability (avoiding the cramped /
+    overlapping output of the defaults):
+
+    - `auto_stub=True` — dense nets become labels and GND/VDDH/V_USB
+      get proper KiCad power symbols. Massively reduces wire spaghetti
+      and prevents the "label bubble on top of a component" overlap.
+      SKiDL's docs explicitly recommend this for any subcircuit with
+      power nets touching most parts.
+    - `flatness=1.0` — flatten this single subcircuit into one sheet
+      (no nested wrapping `.kicad_sch`).
+    - `retries=3` — extra routing attempts; SKiDL's internal expansion
+      ladder (1.0 → 1.5 → 2.25) gives more space on each retry, so
+      successful routes after retries are also less cramped.
+
+    Note: `expansion_factor` is NOT a passable kwarg — SKiDL's own loop
+    passes it positionally to `node.place()` and would double-bind.
     """
     from skidl import Circuit  # local — subprocess imports fresh
     from . import make_nets
@@ -102,7 +119,11 @@ def _render_one(name: str, section_dir: str) -> None:
     with c:
         n = make_nets()
         sections[name](n)
-        c.generate_schematic()
+        c.generate_schematic(
+            auto_stub=True,
+            flatness=1.0,
+            retries=3,
+        )
 
 
 def _find_kicad_cli() -> str | None:
@@ -145,18 +166,30 @@ def render_section(name: str, build_dir: Path) -> Path | None:
         print(f'skip  {name} (exit code {proc.exitcode})')
         return None
 
-    # SKiDL writes two files: a wrapping `<script>.kicad_sch` sheet and
-    # the actual `<script>_<sub>1.kicad_sch` drawing. The drawing is what
-    # engineers want to review; rename it to `<section>.kicad_sch`.
+    # With `flatness=1.0` SKiDL emits a single `<script>.kicad_sch` —
+    # the whole section in one sheet. Without flatness it would split
+    # into `<script>.kicad_sch` (wrapping sheet) + `<script>_<sub>1.kicad_sch`
+    # (drawing). Prefer the subcircuit drawing when present, otherwise
+    # use the flat sheet. Either way we rename to `<section>.kicad_sch`.
     drawings = list(section_dir.glob(f'*_{name}1.kicad_sch'))
-    if not drawings:
-        print(f'skip  {name} (no subcircuit .kicad_sch produced)')
-        return None
+    if drawings:
+        source = drawings[0]
+    else:
+        # Find the freshest top-level .kicad_sch that we just produced.
+        flats = sorted(section_dir.glob('*.kicad_sch'),
+                       key=lambda p: p.stat().st_mtime,
+                       reverse=True)
+        flats = [p for p in flats if not p.name.endswith(f'_{name}1.kicad_sch')]
+        if not flats:
+            print(f'skip  {name} (no .kicad_sch produced)')
+            return None
+        source = flats[0]
 
     target = section_dir / f'{name}.kicad_sch'
-    if target.exists():
-        target.unlink()
-    drawings[0].rename(target)
+    if source != target:
+        if target.exists():
+            target.unlink()
+        source.rename(target)
     print(f'wrote {target}')
     return target
 
