@@ -80,7 +80,7 @@ Outputs (all under `build/`, gitignored — regenerate from source):
 | Path | Purpose |
 |------|---------|
 | `build/kicad/<name>.net` | KiCad netlist — import into KiCad for layout. |
-| `build/kicad/sections/<name>/<name>.kicad_sch` | Per-section schematics — open in KiCad Eeschema. **Only file in each section dir.** |
+| `build/kicad/sections/<name>.kicad_sch` | Per-section schematics — open in KiCad Eeschema. Flat layout, one `.kicad_sch` per section. |
 | `build/diagram_clustered.{png,svg}` | Rendered topology overview, EasyEDA-style boxed sections (from `render.sh`). |
 | `build/smart_pet_tag_consolidated.pdf` | **Main review deliverable** — 10-page document, one section per page with engineer title block. |
 | `build/.intermediates/` | Hidden: SKiDL's `*.erc`, `*.log`, `*_sklib.py`, Graphviz `.dot` source, kicad-cli per-section `.pdf`/`.svg` exports (inputs to consolidate). Safe to delete. |
@@ -138,7 +138,7 @@ curated files and skips the auto-render for them.
 ```bash
 # Auto-render seeds the layout
 uv run python -m pets_tag.per_section_schematic antenna
-# Edit build/kicad/sections/antenna/antenna.kicad_sch in KiCad
+# Edit build/kicad/sections/antenna.kicad_sch in KiCad
 # File → Save As → curated_sections/antenna.kicad_sch
 # Subsequent renders use the curated file; force re-seed with `--force`
 uv run python -m pets_tag.per_section_schematic --force antenna
@@ -158,8 +158,10 @@ uv run python -m pets_tag.per_section_schematic
 uv run python -m pets_tag.per_section_schematic supply
 ```
 
-Outputs land at `build/kicad/sections/<name>/<name>.{kicad_sch,svg,pdf}` —
-one set per subcircuit. About 7 of 9 sections route cleanly with a
+Outputs land at `build/kicad/sections/<name>.kicad_sch` (one flat
+file per subcircuit; the kicad-cli `.svg`/`.pdf` exports are hidden
+under `build/.intermediates/sections/<name>/` since they feed
+consolidate, not the engineer). About 7 of 9 sections route cleanly with a
 90 s budget each; **`mcu` and `imu` typically fail or time out**
 because SKiDL's auto-router struggles past ~15 parts. For those
 sections, fall back to:

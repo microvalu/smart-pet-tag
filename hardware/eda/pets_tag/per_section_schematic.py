@@ -25,9 +25,12 @@ Usage:
     uv run python -m pets_tag.per_section_schematic         # all sections
     uv run python -m pets_tag.per_section_schematic supply  # one section
 
-Outputs land in `build/kicad/sections/<name>/` (one directory per
-section, because SKiDL writes the schematic file using the script
-name and we need each section to have its own cwd to avoid collisions).
+Final outputs land flat in `build/kicad/sections/<name>.kicad_sch`.
+The auto-router runs in a per-section workdir under
+`build/.intermediates/sections/<name>/` (SKiDL writes its schematic
+using the script name, so each section gets its own cwd to avoid
+collisions); only the renamed `.kicad_sch` is moved up to the flat
+final directory.
 """
 
 from __future__ import annotations
@@ -166,9 +169,10 @@ def section_workdir(build_dir: Path, name: str) -> Path:
     SKiDL writes its `.kicad_sch` + `.rpt` + `_sklib.py` here when the
     subprocess chdir's in; `kicad-cli sch export` writes the per-section
     SVG/PDF here too. The final `.kicad_sch` (the only file the engineer
-    cares about per section) is moved out to `build/kicad/sections/<name>/`
-    by `render_section`; everything left in here is noise consumed by
-    `consolidate.py` and otherwise ignored.
+    cares about per section) is moved out to
+    `build/kicad/sections/<name>.kicad_sch` by `render_section`;
+    everything left in here is noise consumed by `consolidate.py` and
+    otherwise ignored.
     """
     from .intermediates import intermediates_dir
     d = intermediates_dir(build_dir) / 'sections' / name
@@ -179,14 +183,14 @@ def section_workdir(build_dir: Path, name: str) -> Path:
 def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> Path | None:
     """Render one section with a hard timeout.
 
-    Returns the path to `<build>/kicad/sections/<name>/<name>.kicad_sch`
-    on success, or None on timeout / routing failure.
+    Returns the path to `<build>/kicad/sections/<name>.kicad_sch` on
+    success, or None on timeout / routing failure.
 
     The auto-render does its work in `section_workdir(build_dir, name)`
     (so SKiDL's `.rpt`/`_sklib.py`/etc. stay out of the user-facing tree)
-    and then moves only the `.kicad_sch` into `kicad/sections/<name>/`.
-    The subsequent SVG/PDF export in `main()` writes back into the
-    workdir, where `consolidate.py` picks them up.
+    and then moves only the `.kicad_sch` into the flat `kicad/sections/`
+    directory. The subsequent SVG/PDF export in `main()` writes back
+    into the workdir, where `consolidate.py` picks them up.
 
     If a curated version exists at `curated_sections/<name>.kicad_sch`,
     the auto-render is **skipped** and the curated file is copied
@@ -194,7 +198,7 @@ def render_section(name: str, build_dir: Path, *, force_auto: bool = False) -> P
     curation and always run the auto-router.
     """
     from .build import kicad_dir
-    final_dir = kicad_dir(build_dir) / 'sections' / name
+    final_dir = kicad_dir(build_dir) / 'sections'
     final_dir.mkdir(parents=True, exist_ok=True)
     target = final_dir / f'{name}.kicad_sch'
 
