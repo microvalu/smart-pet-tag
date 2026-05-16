@@ -150,7 +150,11 @@ def render_section(name: str, build_dir: Path) -> Path | None:
         if old.is_file():
             old.unlink()
 
-    ctx = mp.get_context('spawn')   # clean SKiDL state per worker
+    # `fork` lets the worker inherit the parent's interpreter state. We
+    # noticed SKiDL's router occasionally hits a `KeyError: 'pop from an
+    # empty set'` in a fresh `spawn` interpreter on small sections that
+    # route cleanly in-process; fork avoids that edge case.
+    ctx = mp.get_context('fork')
     proc = ctx.Process(target=_render_one, args=(name, str(section_dir)))
     proc.start()
     proc.join(timeout=PER_SECTION_TIMEOUT_S)
