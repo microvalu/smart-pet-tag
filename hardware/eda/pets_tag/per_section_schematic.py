@@ -133,6 +133,8 @@ def _render_one(name: str, section_dir: str) -> None:
             auto_stub=True,
             pt_to_pt_mult=2,
             auto_stub_max_wire_dist=4000,
+            compress_before_place=False,  # don't squeeze parts on tiny sections (LED, swd_header)
+            # rotate_parts=True regressed supply; leaving it default (off).
             flatness=1.0,
             retries=3,
         )
