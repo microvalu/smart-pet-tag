@@ -58,6 +58,9 @@ If `gh` is not authenticated, stop and tell the user to run `gh auth login`.
    - `hardware/firmware/types.h`, `hardware/firmware/config.h`,
      `hardware/firmware/ble_handler.cpp`, `hardware/firmware/firmware.ino`,
      `hardware/firmware/storage.cpp`.
+   - `hardware/eda/pets_tag/nets.py` — EDA pin map; cross-checked against
+     `hardware/firmware/config.h` `CUSTOM_PCB_*_PIN` macros under Check 3
+     when the PR touches either side.
 
 ## Mission — six checks, in order
 
@@ -70,7 +73,7 @@ expensive class of bug to catch post-merge.
 |---|-------|------------------------|
 | 1 | **Cross-stack contract** | A field added to `types.h` with no parser/fixture update; a UUID or command-byte change on one side only; a time-sync length other than 7. |
 | 2 | **LittleFS partition budget** | A new `/...bin` file or larger record that pushes total firmware-managed LittleFS usage past **28 KB** (7 × 4096 — Adafruit BSP partition). |
-| 3 | **Pin map vs schematic** | A pin remap that the schematic comment in [hardware/firmware/config.h](../../hardware/firmware/config.h) doesn't justify, or a SAADC pin that isn't AIN0–7 (P0.02–05, P0.28–31). |
+| 3 | **Pin map vs schematic / EDA** | A pin remap that the schematic comment in [hardware/firmware/config.h](../../hardware/firmware/config.h) doesn't justify, a SAADC pin that isn't AIN0–7 (P0.02–05, P0.28–31), or a `CUSTOM_PCB_*_PIN` macro that disagrees with the corresponding net in [hardware/eda/pets_tag/nets.py](../../hardware/eda/pets_tag/nets.py) (excluding the known in-flight ECO-1 battery-sense gap). |
 | 4 | **`mounted` checks after async** | `setState` / `Navigator.of(context)` / `ScaffoldMessenger.of(context)` after `await` without a preceding `if (!mounted) return;` — the recurring P1 in this repo. |
 | 5 | **Test coverage gate** | New firmware constant or new wire-format byte without a matching assertion in `test/firmware/firmware_config_test.dart` or `test/protocol/`. |
 | 6 | **Format + analyze drift** | CI's `dart format --set-exit-if-changed .` or `flutter analyze --no-fatal-infos` already failing — point at the file, do not paste a re-formatted blob. |

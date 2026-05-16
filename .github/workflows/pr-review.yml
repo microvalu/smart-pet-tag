@@ -33,6 +33,7 @@ on:
     paths:
       - 'lib/**'
       - 'hardware/firmware/**'
+      - 'hardware/eda/**'
       - 'test/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
