@@ -56,11 +56,31 @@ Two ways forward:
   commit again. Use this when the delta is large enough that hand-edits
   aren't worth it.
 
+## `pettag_all_sections.kicad_sch` — one-page view of everything
+
+`pettag_all_sections.kicad_sch` is a **derived** consolidated schematic
+that merges every per-section file onto a single large page. Each
+section sits in its own grid cell with a labelled box around it; nets
+that cross between sections connect via same-named global labels (no
+wires are drawn between cells — that's the "wrapping point" KiCad
+gives us for free). The merger is purely textual — it never invokes
+SKiDL — so edits to per-section files flow through on regeneration.
+
+Regenerate:
+
+```bash
+cd hardware/eda
+uv run python -m pets_tag.consolidate_sections
+```
+
+Tracked alongside the per-section files so reviewers can diff it.
+
 ## What lives here vs elsewhere
 
 | Path | Source of truth? | Tracked? |
 |------|------------------|----------|
 | `hardware/eda/sections/<name>.kicad_sch` | **Yes** | **Yes** |
+| `hardware/eda/sections/pettag_all_sections.kicad_sch` | No (derived) | **Yes** |
 | `hardware/eda/pets_tag/<name>.py` | **Yes** (connectivity) | **Yes** |
 | `build/.intermediates/sections/<name>/<name>.pdf` | Derived (consolidate input) | No |
 | `build/smart_pet_tag_consolidated.pdf` | Derived (review doc) | No |
