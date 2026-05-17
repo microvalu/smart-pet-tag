@@ -21,6 +21,11 @@ Bluetooth Low Energy communication service.
 - `syncActivityData()` - Stream of activity data
 - `sendSyncCommand()` - Send commands to device
 - `disconnect()` - Disconnect from device
+- `readSoftwareRevision()` - Read `FW_VERSION_STR` from DIS (0x2A28); used
+  by the OTA flow to show the current version and verify post-flash.
+- `startDfu({deviceAddress, zipPath})` - Trigger Adafruit BLEDfu via
+  `nordic_dfu`; returns a `Stream<DfuProgress>` of connecting → uploading
+  (percent) → completed events. See `firmware_update_screen.dart`.
 
 **Streams:**
 - `scanResultsStream` - Filtered scan results

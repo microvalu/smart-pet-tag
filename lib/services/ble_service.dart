@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:nordic_dfu/nordic_dfu.dart';
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
 import 'package:smart_pet_tag/services/hour_record_parser.dart';
@@ -68,6 +69,11 @@ class BleService {
   /// battery percentage on demand. Falls back to `null` if the tag's GATT
   /// table doesn't expose the Battery Service for any reason. See #45.
   BluetoothCharacteristic? _batteryLevelCharacteristic;
+
+  /// Standard Software Revision String characteristic (`0x2A28`) under the
+  /// Device Information Service. Firmware writes `FW_VERSION_STR` here via
+  /// Bluefruit's `BLEDis::setSoftwareRev`. Used by the OTA flow.
+  BluetoothCharacteristic? _softwareRevisionCharacteristic;
 
   /// Last successful live battery read (0..100) and the wall time it was
   /// captured at. Survives disconnect so a screen that opens *after* the
@@ -371,6 +377,9 @@ class BleService {
     final batterySvcLower = BleConfig.batteryServiceUuid.toLowerCase();
     final batteryCharLower = BleConfig.batteryLevelCharacteristicUuid
         .toLowerCase();
+    final disSvcLower = BleConfig.disServiceUuid.toLowerCase();
+    final swRevCharLower = BleConfig.softwareRevisionCharacteristicUuid
+        .toLowerCase();
 
     // Standard 16-bit UUIDs are sometimes returned in their short form
     // ("180f", "2a19") and sometimes as the full 128-bit form. Match both.
@@ -386,7 +395,8 @@ class BleService {
       final su = service.uuid.toString().toLowerCase();
       final isRomService = su == romSvcLower;
       final isBatteryService = uuidMatchesStandard(batterySvcLower, su);
-      if (!isRomService && !isBatteryService) continue;
+      final isDisService = uuidMatchesStandard(disSvcLower, su);
+      if (!isRomService && !isBatteryService && !isDisService) continue;
 
       for (final characteristic in service.characteristics) {
         final cu = characteristic.uuid.toString().toLowerCase();
@@ -406,6 +416,8 @@ class BleService {
         } else if (isBatteryService &&
             uuidMatchesStandard(batteryCharLower, cu)) {
           _batteryLevelCharacteristic = characteristic;
+        } else if (isDisService && uuidMatchesStandard(swRevCharLower, cu)) {
+          _softwareRevisionCharacteristic = characteristic;
         }
       }
     }
@@ -671,6 +683,90 @@ class BleService {
     }
   }
 
+  /// Reads the firmware version string the tag exposes via the Software
+  /// Revision String characteristic (`0x2A28`) under DIS. Firmware writes
+  /// `FW_VERSION_STR` (e.g. `"3.0.0"`) here at boot via Bluefruit's
+  /// `BLEDis::setSoftwareRev`. Returns `null` if the characteristic isn't
+  /// present, the read fails, or the bytes don't decode as UTF-8.
+  ///
+  /// Used by the OTA flow to:
+  ///   1. Show the current version before flashing.
+  ///   2. Verify the new version after the tag reboots into the application
+  ///      following a successful DFU.
+  Future<String?> readSoftwareRevision() async {
+    final chr = _softwareRevisionCharacteristic;
+    if (chr == null) return null;
+    try {
+      final bytes = await chr.read();
+      if (bytes.isEmpty) return null;
+      final s = String.fromCharCodes(bytes).trim();
+      return s.isEmpty ? null : s;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Starts a Device Firmware Update via Adafruit's BLEDfu service.
+  ///
+  /// [zipPath] points at a Nordic-format DFU `.zip` produced by
+  /// `adafruit-nrfutil dfu genpkg` (or our `scripts/publish-firmware.sh`).
+  /// [deviceAddress] is the BLE remote ID of the tag — pass the value from
+  /// `connectedDevice?.remoteId.str`.
+  ///
+  /// Returns a [Stream] of [DfuProgress] events: connecting → uploading →
+  /// completed. The stream closes on completion or error. **Caller is
+  /// responsible** for disconnecting from the application session BEFORE
+  /// calling this — the bootloader advertises under a different name and
+  /// `nordic_dfu` reconnects internally.
+  ///
+  /// The DFU flow used by Adafruit Bluefruit nRF52 firmware is the standard
+  /// Nordic Secure DFU protocol; `nordic_dfu` handles the bootloader-mode
+  /// handshake, packet windowing, and CRC verification.
+  Stream<DfuProgress> startDfu({
+    required String deviceAddress,
+    required String zipPath,
+  }) {
+    final controller = StreamController<DfuProgress>();
+
+    final handler = DfuEventHandler(
+      onDeviceConnecting: (_) => controller.add(const DfuConnecting()),
+      onDfuProcessStarted: (_) =>
+          controller.add(const DfuUploading(percent: 0)),
+      onProgressChanged: (_, percent, _, _, _, _) =>
+          controller.add(DfuUploading(percent: percent)),
+      onDfuCompleted: (_) {
+        controller.add(const DfuCompleted());
+        controller.close();
+      },
+      onDfuAborted: (_) {
+        controller.addError(const DfuAbortedException());
+        controller.close();
+      },
+      onError: (_, error, errorType, message) {
+        controller.addError(
+          DfuFailedException(
+            error: error,
+            errorType: errorType,
+            message: message,
+          ),
+        );
+        controller.close();
+      },
+    );
+
+    // Fire-and-forget: the package drives the flow via the event handler.
+    NordicDfu().startDfu(
+      deviceAddress,
+      zipPath,
+      dfuEventHandler: handler,
+      androidParameters: const AndroidParameters(
+        packetReceiptNotificationsEnabled: false,
+      ),
+    );
+
+    return controller.stream;
+  }
+
   /// Returns the last cached live battery percent if it was captured within
   /// [maxAge]. Useful for screens that open *after* a disconnect (e.g. the
   /// pet detail screen on return from SyncScreen): the live read happened
@@ -754,4 +850,52 @@ class BleService {
     _syncProgressController.close();
     _tagDataDebugController.close();
   }
+}
+
+/// UI-facing progress event for an in-progress DFU.
+///
+/// Three states:
+///   - [DfuConnecting] — opening the bootloader-mode link.
+///   - [DfuUploading]  — image transfer, with [DfuUploading.percent] 0..100.
+///   - [DfuCompleted]  — final image validated, tag rebooting.
+///
+/// Errors arrive via the stream's `addError` channel as
+/// [DfuFailedException] or [DfuAbortedException].
+sealed class DfuProgress {
+  const DfuProgress();
+}
+
+class DfuConnecting extends DfuProgress {
+  const DfuConnecting();
+}
+
+class DfuUploading extends DfuProgress {
+  const DfuUploading({required this.percent});
+  final int percent;
+}
+
+class DfuCompleted extends DfuProgress {
+  const DfuCompleted();
+}
+
+class DfuFailedException implements Exception {
+  const DfuFailedException({
+    required this.error,
+    required this.errorType,
+    required this.message,
+  });
+  final int error;
+  final int errorType;
+  final String message;
+
+  @override
+  String toString() =>
+      'DfuFailedException(error=$error, errorType=$errorType, message=$message)';
+}
+
+class DfuAbortedException implements Exception {
+  const DfuAbortedException();
+
+  @override
+  String toString() => 'DfuAbortedException()';
 }
