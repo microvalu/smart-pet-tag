@@ -13,6 +13,9 @@ documentation that runs.
     `BleService.awaitFirstMatch` scan-window semantics (see #95),
     `RomSyncException` shape (the ROM-sync failure contract from #85/#86).
 - `widget/` — widget tests for `lib/screens/` and `lib/widgets/`.
+  - `widget/screens/` — per-screen smoke + state-machine tests. Current
+    coverage: `firmware_update_screen_test.dart` (OTA idle, no-update,
+    update-available paths via a `_StubBleService` extending `BleService`).
 - `protocol/` — **the firmware-app wire contract**.
   - `hour_record_protocol_test.dart` — parses `HourRecordParser` against
     fixture vectors.

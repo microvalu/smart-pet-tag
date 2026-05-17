@@ -1,0 +1,38 @@
+rules_version = '2';
+
+// Smart Pet Tag — Firestore security rules.
+//
+// What lives here today:
+//   /firmware/prod, /firmware/dev   — OTA manifests (see #73).
+//     World-read so unauthenticated clients can check for updates before
+//     sign-in. Writes are denied to all client tokens; the publish script
+//     uses a service account via `firebase` CLI which bypasses these rules.
+//
+// Reserved for Phase 2 (#74) — not yet written from the app:
+//   /users/{uid}/**                  — per-user activity backup.
+//     A user can read/write only their own subtree once a sign-in establishes
+//     `request.auth.uid`. No cross-user reads.
+//
+// All other reads/writes are denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // OTA manifests — world-read, no client writes.
+    match /firmware/{channel} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Per-user activity backup (Phase 2). Off by default for the user — the
+    // app gates writes on BETA + consent; rules just enforce auth + isolation.
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Default deny.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
