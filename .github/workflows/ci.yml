@@ -284,6 +284,18 @@ jobs:
             --fqbn adafruit:nrf52:pca10056 \
             hardware/firmware/firmware.ino
 
+  # TODO(ios): re-enable when we head back to iOS.
+  #
+  # Disabled 2026-05-18 — macOS runners are billed at 10× the Linux rate
+  # and this single job was consuming ~80% of our Actions budget while
+  # iOS isn't on the active testing path (phone-side bench is Android
+  # right now). Re-enabling is a one-flag flip:
+  #     replace `if: false` with `if: needs.changes.outputs.ios == 'true'`
+  # The ios/ directory, Xcode project, Podfile, and `flutter build ios`
+  # path are all unchanged — bringing this back has zero refactor cost.
+  # The only risk while it's off is iOS-specific build regressions
+  # (Info.plist, AppDelegate.swift, plugin pod versions, etc.) — those
+  # surface on the next `flutter build ios` locally, not silently in CI.
   build-ios:
     name: Build iOS
     runs-on: macos-latest
@@ -292,7 +304,7 @@ jobs:
     # build, and the rebuild produces no signal we don't already get
     # from `Code Quality` (which runs on every PR regardless).
     needs: [quality, changes]
-    if: needs.changes.outputs.ios == 'true'
+    if: false # TODO(ios): swap back to `needs.changes.outputs.ios == 'true'`
     steps:
       - uses: actions/checkout@v4
 
