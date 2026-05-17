@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash $CLAUDE_PROJECT_DIR/scripts/check-agents-md-drift.sh --mode=claude-stop",
+            "statusMessage": "Checking scoped AGENTS.md drift"
+          }
+        ]
+      }
+    ]
+  }
+}

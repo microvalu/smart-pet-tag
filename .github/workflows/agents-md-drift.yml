@@ -1,0 +1,44 @@
+name: AGENTS.md drift check
+
+# Hard CI gate: PRs that add, delete, or rename files in a directory with a
+# scoped AGENTS.md must also touch that AGENTS.md. Cross-agent enforcement
+# — works for Claude Code, Cursor, Codex, Gemini Code Assist, or any
+# human-only PR. Detection logic lives in scripts/check-agents-md-drift.sh
+# (the same script the Claude Code Stop hook calls in .claude/settings.json).
+#
+# Companion: rule in the root AGENTS.md "Default rules for any agent in
+# this repo" tells humans and agents what to do.
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      # Anywhere a scoped AGENTS.md exists today. Keep in sync with the
+      # "Scoped AGENTS.md catalog" in root AGENTS.md.
+      - "lib/**"
+      - "hardware/firmware/**"
+      - "hardware/eda/**"
+      - "test/**"
+      - "scripts/check-agents-md-drift.sh"
+      - ".github/workflows/agents-md-drift.yml"
+
+jobs:
+  drift-check:
+    name: Scoped AGENTS.md drift
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout PR (full history so BASE...HEAD diff works)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run drift detector
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+        run: |
+          # Ensure origin/<base> is reachable.
+          git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF}"
+          bash scripts/check-agents-md-drift.sh --mode=ci

@@ -121,6 +121,7 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 6. **No `print` in production paths.** Use `debugPrint`/`DBG_*` macros gated by debug level.
 7. **Don't regenerate `*.g.dart` / `*.freezed.dart` by hand.** Use `dart run build_runner build`.
 8. **Plans live in `.cursor/plans/`.** When given a multi-step task, follow the existing plan file rather than re-deriving it.
+9. **Update scoped AGENTS.md / README.md when the file inventory of a scoped directory changes.** If you add, delete, or rename files in any directory listed in the "Scoped AGENTS.md catalog" above ([lib/services/](lib/services/AGENTS.md), [lib/config/](lib/config/AGENTS.md), [lib/models/](lib/models/AGENTS.md), [lib/screens/](lib/screens/AGENTS.md), [lib/widgets/](lib/widgets/AGENTS.md), [lib/database/](lib/database/AGENTS.md), [hardware/firmware/](hardware/firmware/AGENTS.md), [test/](test/AGENTS.md)), update that directory's `AGENTS.md` (and `README.md` if present) in the same change so the "Hot files" / responsibilities reflect what now exists. Pure modifications don't require a doc update — only adds, deletes, and renames do. Enforcement: a hard CI check ([.github/workflows/agents-md-drift.yml](.github/workflows/agents-md-drift.yml)) fails the PR if drift is detected, and the Claude Code Stop hook nudges in-session ([.claude/settings.json](.claude/settings.json)). Both call the same detector at [scripts/check-agents-md-drift.sh](scripts/check-agents-md-drift.sh).
 
 ## Local commands
 
