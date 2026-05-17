@@ -1,0 +1,25 @@
+rules_version = '2';
+
+// Smart Pet Tag — Firebase Storage security rules.
+//
+// What lives here today:
+//   /firmware/prod/**, /firmware/dev/**  — OTA firmware images (.zip
+//     produced by scripts/publish-firmware.sh). World-read so any client
+//     can pull an update without auth. No client writes — uploads go
+//     through the publish script using a service account.
+//
+// All other paths are denied by default.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    match /firmware/{channel}/{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -11,6 +11,9 @@ documentation that runs.
   - `unit/services/` — service-level tests. Current coverage: storage,
     firmware channel selection, firmware release fetch + sha256 verify.
 - `widget/` — widget tests for `lib/screens/` and `lib/widgets/`.
+  - `widget/screens/` — per-screen smoke + state-machine tests. Current
+    coverage: `firmware_update_screen_test.dart` (OTA idle, no-update,
+    update-available paths via a `_StubBleService` extending `BleService`).
 - `protocol/` — **the firmware-app wire contract**.
   - `hour_record_protocol_test.dart` — parses `HourRecordParser` against
     fixture vectors.
