@@ -167,13 +167,49 @@ manifest=$(jq -n \
 manifest_file="$out_dir/manifest-${CHANNEL}.json"
 echo "$manifest" > "$manifest_file"
 
-# ── Upload (gsutil if present, else print manual steps) ───────────────────
-if command -v gsutil >/dev/null 2>&1; then
-  echo "→ uploading to ${bucket}/${storage_path}"
+# ── Auto-publish via firebase-admin Node helper (preferred path) ──────────
+# Three preconditions:
+#   1. scripts/firebase/node_modules exists (one-time `npm install`).
+#   2. A service account JSON is reachable via --service-account /
+#      $GOOGLE_APPLICATION_CREDENTIALS / .firebase/service-account.json.
+#   3. `node` is on PATH.
+# If any of these is missing, fall back to the gsutil path; if gsutil is
+# also missing, print console instructions for fully-manual upload.
+
+auto_publish() {
+  local helper_dir="${repo_root}/scripts/firebase"
+  if [ ! -d "${helper_dir}/node_modules" ]; then
+    return 1
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    return 1
+  fi
+  # Probe service account locations (matches publish.mjs default).
+  if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ -f "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
+    :
+  elif [ -f "${repo_root}/.firebase/service-account.json" ]; then
+    :
+  else
+    return 1
+  fi
+  echo "→ auto-publishing via scripts/firebase/publish.mjs"
+  node "${helper_dir}/publish.mjs" \
+    --zip "$zip_path" \
+    --storage-path "$storage_path" \
+    --manifest "$manifest_file" \
+    --manifest-doc "firmware/${CHANNEL}"
+}
+
+upload_done=0
+manifest_written=0
+
+if auto_publish; then
+  upload_done=1
+  manifest_written=1
+elif command -v gsutil >/dev/null 2>&1; then
+  echo "→ uploading via gsutil (manifest write still manual)"
   gsutil cp "$zip_path" "${bucket}/${storage_path}" >/dev/null
   upload_done=1
-else
-  upload_done=0
 fi
 
 # ── Final summary ─────────────────────────────────────────────────────────
@@ -188,21 +224,25 @@ echo "Manifest doc:  firmware/${CHANNEL}"
 echo "Manifest JSON: $manifest_file"
 echo "================================================================"
 
-if [ "$upload_done" = "1" ]; then
-  echo "✓ Zip uploaded via gsutil."
-else
-  echo
-  echo "NEXT — Storage upload (no gsutil; doing it via console):"
+if [ "$upload_done" = "1" ] && [ "$manifest_written" = "1" ]; then
+  echo "✓ Fully published — Storage upload + Firestore manifest both done."
+  echo "  The app's '$CHANNEL' channel 'Check for update' should surface this build."
+  exit 0
+fi
+
+echo
+if [ "$upload_done" = "0" ]; then
+  echo "NEXT — Storage upload (no auto-publish / no gsutil; do it via console):"
   echo "  1. Open https://console.firebase.google.com/project/${project_id}/storage"
   echo "  2. Navigate into the 'firmware/${CHANNEL}/' folder (create it if missing)."
   echo "  3. Click 'Upload file' and pick:"
   echo "       $zip_path"
   echo "  4. Rename the uploaded file to:  petrom.zip"
   echo "     (final path must be exactly: ${storage_path})"
+  echo
 fi
 
-echo
-echo "NEXT — Firestore manifest doc (always manual until we wire admin SDK):"
+echo "NEXT — Firestore manifest doc (no auto-publish; do it via console):"
 echo "  1. Open https://console.firebase.google.com/project/${project_id}/firestore"
 echo "  2. Add or update document at path:  firmware/${CHANNEL}"
 echo "  3. Set the fields exactly per:"
@@ -211,5 +251,7 @@ echo
 echo "Manifest preview:"
 jq . "$manifest_file"
 echo
-echo "Once both steps are done, the app's dev-channel 'Check for update'"
-echo "should surface this build."
+echo "Tip: to make this fully automatic next time, set up the Node helper:"
+echo "  cd scripts/firebase && npm install"
+echo "  Then download a service account JSON to .firebase/service-account.json"
+echo "  (see scripts/firebase/README.md)."
