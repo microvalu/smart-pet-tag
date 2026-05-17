@@ -2,7 +2,7 @@
 # Run / build the dev-flavor app with APP_ENV=dev set in lockstep with
 # the Android product flavor. The two MUST stay paired:
 #   - --flavor dev          picks the Android app variant
-#                           (applicationId com.example.smart_pet_tag.dev)
+#                           (applicationId com.example.smart_pet_tag.dev_env)
 #   - --dart-define=APP_ENV=dev drives lib/config/app_env.dart::AppEnv
 #
 # All extra args are forwarded:
