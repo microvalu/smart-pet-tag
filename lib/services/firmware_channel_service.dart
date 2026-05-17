@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_pet_tag/config/app_env.dart';
 import 'package:smart_pet_tag/config/firmware_channel.dart';
@@ -43,14 +42,20 @@ class FirmwareChannelService {
 
   /// True if the dev channel switch should be visible to the user.
   /// Visible when any of:
-  ///   - Running a dev-flavor build (`AppEnv.dev` — most common path).
-  ///   - Debug compile (`kDebugMode`).
+  ///   - Running a dev-flavor build (`AppEnv.current.isDev`) — the
+  ///     normal engineer path. `scripts/run-dev.sh` sets this.
   ///   - Explicit override via `--dart-define=DEV_CHANNEL=true` on a
-  ///     prod-flavor build (rare, for field debugging).
-  ///   - The user has unlocked it at runtime via the long-press gesture.
+  ///     prod-flavor build (rare, for field debugging — gives an
+  ///     escape hatch when you can't ship a new dev build).
+  ///   - The user has unlocked it at runtime via the 7-tap long-press
+  ///     gesture on the version label.
+  ///
+  /// Deliberately NOT gated on `kDebugMode` alone — a prod-flavor debug
+  /// build (e.g. `scripts/run-prod.sh` during dev work) is still the
+  /// user-facing product, and engineering surfaces must stay off there
+  /// to match what a release build looks like.
   Future<bool> isDevToggleVisible() async {
     if (AppEnv.current.isDev) return true;
-    if (kDebugMode) return true;
     if (FirmwareChannelConfig.devChannelDefine) return true;
     final prefs = await _ensure();
     return prefs.getBool(FirmwareChannelConfig.prefsDevUnlocked) ?? false;

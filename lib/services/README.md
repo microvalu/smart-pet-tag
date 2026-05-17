@@ -42,8 +42,10 @@ Runtime state for the OTA firmware-update channel.
 
 **Responsibilities:**
 - Persist the currently-selected channel (`prod` default).
-- Track the hidden dev-toggle unlock (7-tap gesture on version label,
-  `--dart-define=DEV_CHANNEL=true`, or `kDebugMode`).
+- Track the hidden dev-toggle unlock — visible when running the dev
+  flavor (`AppEnv.current.isDev`), when `--dart-define=DEV_CHANNEL=true`,
+  or when the user has done the 7-tap long-press on the version label.
+  Prod flavor stays clean even in debug builds.
 - Backed by `SharedPreferences`.
 
 **Const config**: [`lib/config/firmware_channel.dart`](../config/firmware_channel.dart).
