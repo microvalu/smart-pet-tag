@@ -12,6 +12,7 @@ import 'package:smart_pet_tag/services/postmortem_log_service.dart';
 import 'package:smart_pet_tag/utils/battery_curve.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
+import 'package:smart_pet_tag/widgets/app_env_chip.dart';
 import 'package:smart_pet_tag/widgets/app_snackbars.dart';
 import 'package:smart_pet_tag/widgets/profile_photo_ring.dart';
 import 'package:smart_pet_tag/widgets/edit_profile_sheet.dart';
@@ -464,6 +465,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         ),
         centerTitle: true,
         actions: [
+          const AppEnvChip(),
           PopupMenuButton<_PetMenuAction>(
             icon: _isFetchingPostMortem
                 ? const SizedBox(

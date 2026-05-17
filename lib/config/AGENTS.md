@@ -22,6 +22,12 @@ the firmware**; treat those as a contract surface.
   dev-unlock threshold. Runtime state lives in
   [lib/services/firmware_channel_service.dart](../services/firmware_channel_service.dart);
   this file is `const`-only per the local invariant below.
+- `app_env.dart` — `AppEnv.current` (`prod`/`dev`), single source of
+  truth for "is this a dev build?". Read at compile time from
+  `--dart-define=APP_ENV`. The `scripts/run-dev.sh` / `scripts/run-prod.sh`
+  wrappers set it in lockstep with the matching Android product flavor.
+  Implies OTA dev-channel toggle visibility (see
+  `firmware_channel_service.dart::isDevToggleVisible`).
 
 ## Mirrored-with-firmware constants (P0 if drifted)
 

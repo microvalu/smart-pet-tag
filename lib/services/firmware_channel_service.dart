@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smart_pet_tag/config/app_env.dart';
 import 'package:smart_pet_tag/config/firmware_channel.dart';
 
 /// Runtime state for the firmware-update channel.
@@ -40,10 +41,15 @@ class FirmwareChannelService {
     );
   }
 
-  /// True if the dev channel switch should be visible to the user. Visible
-  /// when any of: debug build, `--dart-define=DEV_CHANNEL=true`, or the user
-  /// has unlocked it at runtime via the long-press gesture.
+  /// True if the dev channel switch should be visible to the user.
+  /// Visible when any of:
+  ///   - Running a dev-flavor build (`AppEnv.dev` — most common path).
+  ///   - Debug compile (`kDebugMode`).
+  ///   - Explicit override via `--dart-define=DEV_CHANNEL=true` on a
+  ///     prod-flavor build (rare, for field debugging).
+  ///   - The user has unlocked it at runtime via the long-press gesture.
   Future<bool> isDevToggleVisible() async {
+    if (AppEnv.current.isDev) return true;
     if (kDebugMode) return true;
     if (FirmwareChannelConfig.devChannelDefine) return true;
     final prefs = await _ensure();
