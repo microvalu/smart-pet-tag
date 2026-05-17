@@ -102,8 +102,7 @@ void main() {
   });
 
   group('downloadAndVerify', () {
-    test('writes the image to cache and the file matches the hash',
-        () async {
+    test('writes the image to cache and the file matches the hash', () async {
       final bytes = Uint8List.fromList([10, 20, 30, 40, 50]);
       final hash = _sha256Hex(bytes);
       final release = _makeRelease(

@@ -66,10 +66,7 @@ class FirmwareReleaseService {
   /// Validate a side-loaded `.zip` for the dev channel. If [expectedSha256]
   /// is provided, the file must match; otherwise the file is accepted as-is
   /// (dev-only convenience).
-  Future<File> validateSideLoad(
-    File zip, {
-    String? expectedSha256,
-  }) async {
+  Future<File> validateSideLoad(File zip, {String? expectedSha256}) async {
     if (!await zip.exists()) {
       throw ArgumentError('Side-load file does not exist: ${zip.path}');
     }

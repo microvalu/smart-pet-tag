@@ -33,28 +33,27 @@ void main() {
   });
 
   group('FirmwareChannelService - dev unlock', () {
-    test(
-      'release-build path: hidden until tap threshold reached',
-      () async {
-        // Note: kDebugMode is true in `flutter test` runs, so this test
-        // primarily exercises the persistence path; the gesture-counter
-        // behaviour itself is verified below.
-        for (var i = 1; i < FirmwareChannelConfig.devUnlockTapCount; i++) {
-          expect(await service.registerVersionTap(), isFalse);
-        }
-        expect(await service.registerVersionTap(), isTrue);
-      },
-    );
-
-    test('subsequent threshold-reaching taps return false (idempotent)',
-        () async {
-      for (var i = 0; i < FirmwareChannelConfig.devUnlockTapCount; i++) {
-        await service.registerVersionTap();
-      }
-      for (var i = 0; i < FirmwareChannelConfig.devUnlockTapCount; i++) {
+    test('release-build path: hidden until tap threshold reached', () async {
+      // Note: kDebugMode is true in `flutter test` runs, so this test
+      // primarily exercises the persistence path; the gesture-counter
+      // behaviour itself is verified below.
+      for (var i = 1; i < FirmwareChannelConfig.devUnlockTapCount; i++) {
         expect(await service.registerVersionTap(), isFalse);
       }
+      expect(await service.registerVersionTap(), isTrue);
     });
+
+    test(
+      'subsequent threshold-reaching taps return false (idempotent)',
+      () async {
+        for (var i = 0; i < FirmwareChannelConfig.devUnlockTapCount; i++) {
+          await service.registerVersionTap();
+        }
+        for (var i = 0; i < FirmwareChannelConfig.devUnlockTapCount; i++) {
+          expect(await service.registerVersionTap(), isFalse);
+        }
+      },
+    );
 
     test('relockDevToggle clears persistence and resets channel', () async {
       await service.setChannel(FirmwareChannel.dev);

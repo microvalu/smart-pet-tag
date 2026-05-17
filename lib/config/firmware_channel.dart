@@ -16,11 +16,8 @@ enum FirmwareChannel {
 
   String get wire => name;
 
-  static FirmwareChannel fromWire(String? s) =>
-      FirmwareChannel.values.firstWhere(
-        (c) => c.wire == s,
-        orElse: () => FirmwareChannel.prod,
-      );
+  static FirmwareChannel fromWire(String? s) => FirmwareChannel.values
+      .firstWhere((c) => c.wire == s, orElse: () => FirmwareChannel.prod);
 }
 
 abstract final class FirmwareChannelConfig {
