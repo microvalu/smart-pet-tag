@@ -11,6 +11,7 @@ export 'ble_config.dart';
 export 'build_config.dart';
 export 'database_config.dart';
 export 'firestore_config.dart';
+export 'firmware_channel.dart';
 export 'image_config.dart';
 export 'ui_config.dart';
 export 'validation_config.dart';

@@ -17,6 +17,11 @@ the firmware**; treat those as a contract surface.
 - `activity_config.dart`, `ui_config.dart`, `validation_config.dart` —
   thresholds and limits used by the UI / models.
 - `firestore_config.dart`, `image_config.dart` — cloud + asset config.
+- `firmware_channel.dart` — OTA channel enum (`prod`/`dev`), Firestore
+  manifest paths, Storage prefixes, prefs keys, and the long-press
+  dev-unlock threshold. Runtime state lives in
+  [lib/services/firmware_channel_service.dart](../services/firmware_channel_service.dart);
+  this file is `const`-only per the local invariant below.
 
 ## Mirrored-with-firmware constants (P0 if drifted)
 

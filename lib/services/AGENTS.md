@@ -13,6 +13,15 @@ that crosses BLE goes through here. Treat it as load-bearing.
   [hardware/firmware/types.h](../../hardware/firmware/types.h).
 - `storage_service.dart` — DB-facing CRUD, sync history, stats. The only
   service allowed to touch SQLite directly.
+- `firmware_channel_service.dart` — runtime state for the OTA channel
+  (current selection, dev-toggle unlock via 7-tap gesture). Const config
+  lives in [lib/config/firmware_channel.dart](../config/firmware_channel.dart).
+- `firmware_release_service.dart` — manifest read → Storage download →
+  sha256-verify → local cache. Also validates side-loaded `.zip`s for the
+  dev path. Does **not** flash a tag; that lives in `ble_service.dart`.
+- `firmware_release_source.dart` — abstract `FirmwareReleaseSource`
+  interface + `FirebaseFirmwareReleaseSource` impl. Lets the release
+  service stay unit-testable without `fake_cloud_firestore`.
 
 ## Local invariants
 

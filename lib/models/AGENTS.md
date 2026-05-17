@@ -12,6 +12,11 @@ the UI — touching them touches all three.
   `toMap()` / `fromMap()` for SQLite.
 - `pet_model.dart` — pet record (tagId, calibrated state, etc.).
 - `sync_progress.dart` — UI-side progress events.
+- `firmware_release.dart` — one published firmware image parsed from the
+  `firmware/{prod,dev}` Firestore manifest. Used only by
+  [lib/services/firmware_release_service.dart](../services/firmware_release_service.dart).
+  **Not** persisted to SQLite; lives outside the parser ↔ DB ↔ UI triangle
+  that constrains the rest of the models in this directory.
 
 ## Local invariants
 

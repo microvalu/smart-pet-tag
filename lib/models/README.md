@@ -18,6 +18,16 @@ Hourly activity data for a pet (MLP). One record = one wall-clock hour.
 - Walk, run, step, and sleep fields are intentionally absent — see
   `docs/mlp-spec.md`.
 
+### `firmware_release.dart`
+A published firmware image parsed from the `firmware/{prod,dev}` Firestore
+manifest.
+- Fields: `channel`, `version`, `storagePath`, `sha256`, `publishedAt`,
+  optional `minVersion`, `releaseNotes`, and dev-channel-only `gitSha`,
+  `builtBy`, `expiresAt`.
+- Helpers: `fromManifest()` parser (returns `null` on malformed input),
+  `toManifest()` for the publish script, `isExpired`.
+- Not persisted to SQLite; lives outside the parser ↔ DB ↔ UI triangle.
+
 ### `sync_progress.dart`
 Sync operation state tracking.
 - Status enum: `idle`, `connecting`, `syncing`, `completed`, `error`, `cancelled`
