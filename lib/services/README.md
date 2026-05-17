@@ -37,6 +37,33 @@ bleService.scanResultsStream.listen((results) {
 });
 ```
 
+### `firmware_channel_service.dart`
+Runtime state for the OTA firmware-update channel.
+
+**Responsibilities:**
+- Persist the currently-selected channel (`prod` default).
+- Track the hidden dev-toggle unlock (7-tap gesture on version label,
+  `--dart-define=DEV_CHANNEL=true`, or `kDebugMode`).
+- Backed by `SharedPreferences`.
+
+**Const config**: [`lib/config/firmware_channel.dart`](../config/firmware_channel.dart).
+
+### `firmware_release_service.dart`
+Cloud-side firmware release fetch + verify + cache.
+
+**Responsibilities:**
+- Pick the right channel via `FirmwareChannelService`.
+- Read the manifest doc (`firmware/{prod,dev}` in Firestore).
+- Download the `.zip` from Firebase Storage, sha256-verify, cache by hash.
+- Validate side-loaded `.zip`s for the dev path.
+
+Does **not** flash a tag — that lives in `ble_service.dart` (PR 2/3 of #73).
+
+### `firmware_release_source.dart`
+Abstract `FirmwareReleaseSource` + `FirebaseFirmwareReleaseSource` impl.
+Keeps `FirmwareReleaseService` unit-testable without `fake_cloud_firestore`
+or storage mocks.
+
 ### `storage_service.dart`
 Database operations service.
 
