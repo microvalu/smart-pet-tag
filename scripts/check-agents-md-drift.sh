@@ -64,9 +64,16 @@ git_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
 }
 cd "$git_root"
 
-# Stop hook receives JSON on stdin; consume it harmlessly.
+# Stop hook receives `{"session_id":"...", ...}` on stdin. Capture it so
+# the loop-guard sentinel can be scoped to this Claude session — a fresh
+# session should get a fresh nudge even if the same drift persists.
+SESSION_ID="anon"
 if [ "$MODE" = "claude-stop" ]; then
-  cat >/dev/null 2>&1 || true
+  hook_stdin=$(cat 2>/dev/null || true)
+  if [ -n "$hook_stdin" ]; then
+    sid=$(printf '%s' "$hook_stdin" | jq -r '.session_id // empty' 2>/dev/null || true)
+    [ -n "$sid" ] && SESSION_ID="$sid"
+  fi
 fi
 
 scoped_agents=$(git ls-files '*/AGENTS.md' 2>/dev/null || true)
@@ -184,7 +191,7 @@ EOF
     repo_key=$(printf '%s' "$git_root" | shasum -a 1 | awk '{print $1}')
     sentinel_dir="${TMPDIR:-/tmp}/claude-hooks/scoped-agents-md"
     mkdir -p "$sentinel_dir"
-    sentinel_file="$sentinel_dir/$repo_key"
+    sentinel_file="$sentinel_dir/${repo_key}-${SESSION_ID}"
     if [ -f "$sentinel_file" ] && grep -qxF "$hash" "$sentinel_file"; then
       exit 0
     fi

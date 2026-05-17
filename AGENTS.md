@@ -47,7 +47,7 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 
 ## Conventions
 
-- **Style is enforced.** `dart format` + `flutter analyze --no-fatal-infos` run on every PR via [.github/workflows/ci.yml](.github/workflows/ci.yml) and on every commit via [.githooks/pre-commit](.githooks/pre-commit). Do not hand-fix style; let the tools do it.
+- **Style is enforced.** `dart format` + `flutter analyze --no-fatal-infos` run on every PR via [.github/workflows/ci.yml](.github/workflows/ci.yml) and on every commit via [.githooks/pre-commit](.githooks/pre-commit). For Claude Code sessions, [.claude/settings.json](.claude/settings.json) also runs fast pre-stop checks (`dart format`, merge-conflict markers, scoped AGENTS.md drift) so issues get caught at end-of-turn before they hit the commit / CI gates. Do not hand-fix style; let the tools do it.
 - **Lints**: see [analysis_options.yaml](analysis_options.yaml) — strict-casts/inference/raw-types are on, `prefer_single_quotes`, `require_trailing_commas`, `cancel_subscriptions`, `close_sinks`, `prefer_const_*`.
 - **Imports**: `package:smart_pet_tag/...` only (relative imports are lint-banned).
 - **Coverage gate**: 50% line coverage minimum on PR ([.github/workflows/ci.yml](.github/workflows/ci.yml) line 77).
