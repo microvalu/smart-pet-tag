@@ -133,8 +133,9 @@ class _PetsListScreenState extends State<PetsListScreen> {
     await _requestPermissions();
 
     final adapterState = await FlutterBluePlus.adapterState.first;
+    if (!mounted) return;
     if (adapterState != BluetoothAdapterState.on) {
-      if (mounted) AppSnackBars.showError(context, 'Please turn on Bluetooth');
+      AppSnackBars.showError(context, 'Please turn on Bluetooth');
       return;
     }
 

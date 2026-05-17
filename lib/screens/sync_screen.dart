@@ -103,10 +103,9 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
         if (!ok) throw Exception('Connection failed');
       }
 
-      if (mounted) {
-        setState(() => _isConnected = true);
-        _setStatus('Syncing…');
-      }
+      if (!mounted) return;
+      setState(() => _isConnected = true);
+      _setStatus('Syncing…');
 
       await _syncData();
     } catch (e) {
@@ -120,6 +119,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
   }
 
   Future<void> _syncData() async {
+    if (!mounted) return;
     setState(() {
       _progress = SyncProgress.syncing(recordsSynced: 0, totalRecords: 0);
     });
@@ -204,6 +204,7 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
 
   Future<void> _cancel() async {
     await widget.bleService.disconnect();
+    if (!mounted) return;
     setState(
       () => _progress = SyncProgress.cancelled(startTime: _progress.startTime),
     );
