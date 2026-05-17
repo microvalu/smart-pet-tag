@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Dev-flavor override of the adaptive-icon background color.
+
+  Gradle merges resources from `src/dev/res/` on top of `src/main/res/`
+  when the `dev` product flavor is active. The `ic_launcher_background`
+  color defined here overrides the orange (#F59E0B) from
+  `src/main/res/values/colors.xml`, so the dev build's launcher icon
+  shows a gray ring instead of orange — visually distinct from the prod
+  install on the same phone. Foreground logo stays the same.
+
+  Gray = #6B7280 (matches AppColors.textSecondary in lib/theme/app_theme.dart).
+-->
+<resources>
+    <color name="ic_launcher_background">#6B7280</color>
+</resources>
