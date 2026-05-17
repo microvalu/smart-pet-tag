@@ -148,7 +148,8 @@ logs/
 **/test_native
 !**/test_native.c
 
-# Firebase publish helper — local credentials and npm install output
+# Firebase service account JSON — never commit; one per engineer.
 .firebase/
+# Node deps for the scripts/firebase/ auto-publish helper.
 scripts/firebase/node_modules/
 scripts/firebase/package-lock.json
