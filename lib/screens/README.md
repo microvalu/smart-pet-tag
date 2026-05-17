@@ -35,6 +35,23 @@ Activity visualization screen.
 - Date selector
 - Pull-to-refresh
 
+### `login_screen.dart`
+Google Sign-In + Firebase Auth entry point. Drives `AuthService.signInWithGoogle()`
+and routes signed-in users to `pets_list_screen.dart`.
+
+### `firmware_update_screen.dart`
+OTA firmware update flow (per #73). State machine:
+idle → fetching manifest → update available → downloading → flashing (DFU) →
+verifying → done. Reads channel state from `FirmwareChannelService`; pulls
+manifest + image via `FirmwareReleaseService`; flashes via
+`BleService.startDfu()` over the standard Nordic Secure DFU service that
+Adafruit's `BLEDfu` exposes on the tag. Dev channel adds a "Pick local .zip"
+side-load button so firmware iteration doesn't require a Firebase round-trip.
+
+### `postmortem_viewer_screen.dart`
+Read-only viewer for a parsed `postmortem.log` pulled from the tag via
+`BleService.readPostMortem()`. Used for #26 forensics.
+
 ## Pattern
 
 Screens are StatefulWidgets that:

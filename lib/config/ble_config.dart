@@ -21,6 +21,25 @@ abstract final class BleConfig {
   static const String batteryLevelCharacteristicUuid =
       '00002a19-0000-1000-8000-00805f9b34fb';
 
+  /// Standard BLE Device Information Service (`0x180A`). The firmware
+  /// exposes manufacturer + software revision here via Bluefruit's
+  /// `BLEDis` (see [hardware/firmware/ble_handler.cpp]). The app reads
+  /// the software revision on connect to surface the current firmware
+  /// version (used by the OTA UI to decide whether an update is needed).
+  static const String disServiceUuid = '0000180a-0000-1000-8000-00805f9b34fb';
+
+  /// Standard Software Revision String characteristic (`0x2A28`).
+  /// Firmware writes `FW_VERSION_STR` (semver, e.g. `"3.0.0"`) here at
+  /// `ble_init()` time. The firmware-update flow reads this both BEFORE
+  /// flashing (to display current version) and AFTER reconnect (to
+  /// verify the new image is running).
+  ///
+  /// We standardise on Software Revision (0x2A28) rather than Firmware
+  /// Revision (0x2A26) because Bluefruit's `BLEDis::setSoftwareRev` is
+  /// what the firmware actually populates today.
+  static const String softwareRevisionCharacteristicUuid =
+      '00002a28-0000-1000-8000-00805f9b34fb';
+
   /// Data characteristic: READ + NOTIFY, 15-byte `HourRecord` v4.
   static const String romDataCharacteristicUuid =
       'a9261b36-07ea-f5b7-8846-e1363e48b5be';

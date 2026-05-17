@@ -5,6 +5,20 @@ root cause is upstream.
 
 > Read first: root [AGENTS.md](../../AGENTS.md), then [README.md](README.md).
 
+## Hot files
+
+- `pets_list_screen.dart` — root after sign-in; the multi-pet list.
+- `pet_detail_screen.dart` — per-pet dashboard + entry point for sync,
+  calibration, firmware update, postmortem viewer.
+- `sync_screen.dart` — BLE scan + connect + ROM sync orchestration.
+- `activity_dashboard.dart` — charts + trend/routine.
+- `login_screen.dart` — Google Sign-In via `AuthService`.
+- `firmware_update_screen.dart` — OTA flow (manifest fetch → download →
+  sha256 → DFU). Reads channel state from `FirmwareChannelService`, uses
+  `FirmwareReleaseService` for cloud + `BleService.startDfu()` for flash.
+- `postmortem_viewer_screen.dart` — read-only viewer for `postmortem.log`
+  pulled via `BleService.readPostMortem`.
+
 ## Local invariants
 
 - **`mounted` checks after every `await` in `State`** that subsequently
