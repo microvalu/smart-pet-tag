@@ -32,7 +32,12 @@ enum _UpdateStage {
 /// Flow (prod channel, default):
 ///   1. Read current version from the tag via DIS Software Revision.
 ///   2. Pull `firmware/prod` manifest from Firestore.
-///   3. If `manifest.version > current`, offer "Install".
+///   3. If `manifest.version != current`, offer "Install". Note: this is a
+///      plain string inequality, not a semver-greater-than. The dev channel
+///      intentionally allows downgrades (test images, rollbacks), and the
+///      prod channel relies on the publisher to monotonically bump the
+///      manifest. A semver-newer guard for the prod channel is tracked as a
+///      follow-up (see #73).
 ///   4. Download the `.zip` from Firebase Storage, sha256-verify.
 ///   5. Disconnect, then run Adafruit BLEDfu via `nordic_dfu`.
 ///   6. After reboot, reconnect and confirm the new version.
@@ -77,6 +82,13 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
   FirmwareChannel _channel = FirmwareChannel.prod;
   bool _devToggleVisible = false;
   StreamSubscription<DfuProgress>? _dfuSub;
+  Completer<void>? _dfuCompleter;
+
+  /// Hard cap on the DFU phase. Adafruit Bluefruit DFU at MTU 247 typically
+  /// finishes a 150 KB image in well under 60 s. 5 minutes leaves plenty of
+  /// headroom for retries / slow links and bounds the case where the
+  /// bootloader never replies (e.g. RF death, dead battery during transfer).
+  static const Duration _dfuTimeout = Duration(minutes: 5);
 
   @override
   void initState() {
@@ -99,6 +111,13 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
   @override
   void dispose() {
     _dfuSub?.cancel();
+    final pending = _dfuCompleter;
+    if (pending != null && !pending.isCompleted) {
+      // Unblock any in-flight `await _dfuCompleter.future` so the awaiter
+      // doesn't hang after the screen is gone. Use completeError with a
+      // synthetic disposal exception so the caller's onError path runs.
+      pending.completeError(const _DfuDisposedException());
+    }
     super.dispose();
   }
 
@@ -198,6 +217,7 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
     if (!mounted) return;
 
     final completer = Completer<void>();
+    _dfuCompleter = completer;
     _dfuSub?.cancel();
     _dfuSub = widget.bleService
         .startDfu(deviceAddress: widget.deviceAddress, zipPath: zip.path)
@@ -227,7 +247,23 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
           },
         );
 
-    await completer.future;
+    try {
+      await completer.future.timeout(_dfuTimeout);
+    } on TimeoutException {
+      if (!mounted) return;
+      setState(() {
+        _stage = _UpdateStage.error;
+        _errorMessage =
+            'DFU timed out after ${_dfuTimeout.inMinutes} minutes. '
+            'Move closer to the tag and try again.';
+      });
+      return;
+    } on _DfuDisposedException {
+      // Screen was popped mid-flash. Don't touch state.
+      return;
+    } finally {
+      _dfuCompleter = null;
+    }
     if (!mounted) return;
     if (_stage == _UpdateStage.verifying) {
       // We can't reliably re-read DIS without a re-connect, which is out
@@ -548,4 +584,10 @@ class _ErrorBody extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Sentinel completed into `_dfuCompleter` from `dispose()` so an awaiting
+/// `_runDfu` returns cleanly when the user pops the screen mid-flash.
+class _DfuDisposedException implements Exception {
+  const _DfuDisposedException();
 }
