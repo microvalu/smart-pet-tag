@@ -67,3 +67,27 @@ Service Agent") has the roles needed:
 If you generated a narrower-scope key, ensure it has:
 - `roles/storage.objectAdmin` on `<project>.appspot.com`
 - `roles/datastore.user` on the Firestore database
+
+## GitHub Actions publish (.github/workflows/publish-firmware.yml)
+
+Same Node helper, same service account, just running in CI.
+
+One-time secret setup:
+1. Download a service account JSON (see "One-time setup" above).
+2. Open the entire `.json` file in your editor; copy the full content.
+3. In GitHub: **Settings → Secrets and variables → Actions → New
+   repository secret**.
+4. Name: `FIREBASE_SERVICE_ACCOUNT_JSON`. Value: paste the JSON content.
+
+Optional but recommended for the prod channel:
+5. **Settings → Environments → New environment → "production"** with
+   "Required reviewers" set to the team members who can approve a prod
+   firmware push. The workflow gates prod publishes on this
+   environment, so a button-click triggers an approval request instead
+   of an immediate publish.
+
+To trigger:
+1. Go to the **Actions** tab → "Publish firmware (OTA)" → **Run workflow**.
+2. Pick channel + (for prod) version + notes.
+3. The workflow builds firmware, runs `scripts/publish-firmware.sh`,
+   and the Node helper does the Storage + Firestore writes. Done.

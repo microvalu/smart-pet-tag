@@ -79,12 +79,15 @@ need() {
   command -v "$1" >/dev/null 2>&1 \
     || { echo "error: '$1' not on PATH. See header for prerequisites." >&2; exit 2; }
 }
-need firebase
 need shasum
 need jq
-# gsutil is OPTIONAL — script falls back to console upload instructions.
-# adafruit-nrfutil is no longer required — we reuse the .zip that
-# arduino-cli's Adafruit post-build hook already produces.
+# firebase, gsutil, and adafruit-nrfutil are all OPTIONAL:
+#   - firebase CLI is only needed for `firebase use` if we can't read
+#     project_id from .firebaserc (which we can on this repo).
+#   - gsutil triggers the legacy upload path; with the firebase-admin
+#     Node helper set up we don't need it.
+#   - adafruit-nrfutil is replaced by arduino-cli's own post-build hook
+#     which already produces a Nordic DFU zip at firmware.ino.zip.
 
 # ── Resolve repo root + paths ─────────────────────────────────────────────
 repo_root=$(git rev-parse --show-toplevel)
@@ -141,7 +144,20 @@ case "$CHANNEL" in
 esac
 storage_path="${storage_dir}/petrom.zip"
 
-project_id=$(firebase use 2>/dev/null | head -1 | awk '{print $NF}')
+# Resolve the Firebase project id. Prefer .firebaserc (committed, stable);
+# fall back to `firebase use` if the CLI is around. The Node helper does
+# the same lookup independently when writing the manifest.
+project_id=""
+if [ -f "${repo_root}/.firebaserc" ]; then
+  project_id=$(jq -r '.projects.default // empty' "${repo_root}/.firebaserc" 2>/dev/null || true)
+fi
+if [ -z "$project_id" ] && command -v firebase >/dev/null 2>&1; then
+  project_id=$(firebase use 2>/dev/null | head -1 | awk '{print $NF}')
+fi
+if [ -z "$project_id" ]; then
+  echo "error: could not resolve Firebase project id (no .firebaserc + no firebase CLI)" >&2
+  exit 2
+fi
 bucket="gs://${project_id}.appspot.com"
 
 published_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
