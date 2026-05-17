@@ -487,25 +487,32 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                   break;
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: _PetMenuAction.fetchPostMortem,
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.bug_report_outlined),
-                  title: Text('Get tag logs'),
-                  subtitle: Text('Pull post-mortem from the tag now'),
+            itemBuilder: (_) => [
+              // Post-mortem (#26 forensics) is an engineering surface —
+              // useful on the bench, noisy and confusing in a real user's
+              // menu. Gated to the dev flavor; tech-support flows that
+              // want a "Send logs" path on prod should be rebuilt with
+              // user-friendly framing rather than re-exposing this.
+              if (AppEnv.current.isDev) ...const [
+                PopupMenuItem(
+                  value: _PetMenuAction.fetchPostMortem,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.bug_report_outlined),
+                    title: Text('Get tag logs'),
+                    subtitle: Text('Pull post-mortem from the tag now'),
+                  ),
                 ),
-              ),
-              PopupMenuItem(
-                value: _PetMenuAction.viewSavedPostMortem,
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.history_rounded),
-                  title: Text('Saved logs'),
-                  subtitle: Text('Open a previously fetched log'),
+                PopupMenuItem(
+                  value: _PetMenuAction.viewSavedPostMortem,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.history_rounded),
+                    title: Text('Saved logs'),
+                    subtitle: Text('Open a previously fetched log'),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
           Padding(
