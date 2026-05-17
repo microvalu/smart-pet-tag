@@ -21,8 +21,9 @@
 #     untracked). If drift is found AND we haven't already nudged the agent
 #     for this exact drift set this session, print a single JSON object
 #     {"decision":"block","reason":"..."} for the Claude Code Stop hook.
-#     Otherwise print nothing. Always exits 0 — a Stop hook that errors
-#     would spam the user.
+#     Otherwise print nothing. Best-effort silent: a Stop hook that errors
+#     would spam the user, so missing dependencies (`jq`) or non-git roots
+#     no-op cleanly. Required tools: bash, awk, sed, grep, git, shasum, jq.
 #
 # This script is intentionally agent-agnostic. CI calls it; the Claude
 # Code Stop hook calls it; any other agent's pre-commit / pre-stop logic
@@ -47,6 +48,15 @@ case "$MODE" in
   ci|claude-stop) ;;
   *) echo "error: --mode must be 'ci' or 'claude-stop'" >&2; exit 2 ;;
 esac
+
+# Soft-fail dependencies in claude-stop mode so a missing tool doesn't
+# turn the soft reminder into a spammy hook error. CI mode keeps the
+# strict failure so missing tools surface in the workflow log.
+if [ "$MODE" = "claude-stop" ]; then
+  command -v jq >/dev/null 2>&1     || exit 0
+  command -v git >/dev/null 2>&1    || exit 0
+  command -v shasum >/dev/null 2>&1 || exit 0
+fi
 
 git_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
   [ "$MODE" = "claude-stop" ] && exit 0
