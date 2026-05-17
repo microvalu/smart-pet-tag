@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash $CLAUDE_PROJECT_DIR/scripts/check-agents-md-drift.sh --mode=claude-stop",
+            "statusMessage": "Checking scoped AGENTS.md drift"
+          },
+          {
+            "type": "command",
+            "command": "bash $CLAUDE_PROJECT_DIR/scripts/check-dart-format.sh --mode=claude-stop",
+            "statusMessage": "Checking dart format"
+          },
+          {
+            "type": "command",
+            "command": "bash $CLAUDE_PROJECT_DIR/scripts/check-merge-conflicts.sh --mode=claude-stop",
+            "statusMessage": "Checking for merge-conflict markers"
+          }
+        ]
+      }
+    ]
+  }
+}
