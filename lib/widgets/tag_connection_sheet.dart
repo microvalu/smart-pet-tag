@@ -79,6 +79,7 @@ class _TagConnectionSheetState extends State<TagConnectionSheet>
         await widget.bleService.disconnect();
       }
 
+      if (!mounted) return;
       setState(() {
         _state = _ConnState.scanning;
         _statusText = 'Scanning for tag…';
