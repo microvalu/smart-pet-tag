@@ -4,29 +4,36 @@
 # Firestore manifest the app reads on the dev or prod channel.
 #
 # Usage:
-#   scripts/publish-firmware.sh --channel dev   [--hex <path>] [--notes "..."]
+#   # Build firmware first, then run:
+#   arduino-cli compile --fqbn adafruit:nrf52:pca10056 \
+#     --output-dir build/firmware-publish hardware/firmware
+#
+#   scripts/publish-firmware.sh --channel dev   [--zip <path>] [--notes "..."]
 #   scripts/publish-firmware.sh --channel prod  --version 0.2.0 \
-#                               [--hex <path>] [--notes "..."]
+#                               [--zip <path>] [--notes "..."]
 #
 # Prerequisites (one-time):
-#   pip install adafruit-nrfutil
 #   npm install -g firebase-tools         # for `firebase` CLI
 #   firebase login                        # browser auth
 #   firebase use <project-id>             # set the default Firebase project
+#   (Optional) install Google Cloud SDK for `gsutil`. Without it the
+#   script falls back to printing console-upload instructions.
 #
 # Flow:
-#   1. Resolve the .hex to package. Default: the most recent build under
-#      hardware/firmware/build/. Override with --hex.
-#   2. Wrap it as a Nordic Secure DFU zip via `adafruit-nrfutil dfu genpkg`.
-#      Adafruit Bluefruit nRF52 boards ship with this exact bootloader.
-#   3. Compute sha256 of the zip.
-#   4. Determine the version:
+#   1. Resolve the DFU `.zip` to upload. Default: the most recent
+#      `firmware.ino.zip` produced by `arduino-cli compile` (the Adafruit
+#      post-build hook already packages it in Nordic DFU format — we do
+#      NOT re-package). Override with --zip <path>.
+#   2. Compute sha256 of the zip.
+#   3. Determine the version:
 #        prod  → --version is required; must match an annotated git tag.
 #        dev   → derived as `{FW_VERSION_STR}-dev-{utc-ts}-{shortsha}`.
-#   5. Upload to gs://<bucket>/firmware/<channel>/<storage-path>/petrom.zip
-#      via `gsutil cp` or `firebase storage:upload`.
-#   6. Write the Firestore manifest at firmware/<channel> via `firebase
-#      firestore:set`.
+#   4. Upload to gs://<bucket>/firmware/<channel>/<storage-path>/petrom.zip
+#      via `gsutil cp` if available, or fall back to a console-upload
+#      walkthrough printed at the end.
+#   5. Print the Firestore manifest doc (paste into the console at
+#      firmware/<channel>). The firebase CLI has no `firestore:set`, so
+#      manifest writes are manual until we wire a Node helper.
 #
 # Channel rules (see firestore.rules + storage.rules):
 #   - World-readable for both channels (anyone with the app can pull).
@@ -38,7 +45,7 @@ set -euo pipefail
 # ── Args ──────────────────────────────────────────────────────────────────
 CHANNEL=""
 VERSION=""
-HEX_PATH=""
+ZIP_PATH=""
 NOTES=""
 
 while [ $# -gt 0 ]; do
@@ -47,8 +54,8 @@ while [ $# -gt 0 ]; do
     --channel=*) CHANNEL="${1#--channel=}"; shift ;;
     --version) VERSION="${2:-}"; shift 2 ;;
     --version=*) VERSION="${1#--version=}"; shift ;;
-    --hex) HEX_PATH="${2:-}"; shift 2 ;;
-    --hex=*) HEX_PATH="${1#--hex=}"; shift ;;
+    --zip) ZIP_PATH="${2:-}"; shift 2 ;;
+    --zip=*) ZIP_PATH="${1#--zip=}"; shift ;;
     --notes) NOTES="${2:-}"; shift 2 ;;
     --notes=*) NOTES="${1#--notes=}"; shift ;;
     -h|--help)
@@ -72,20 +79,26 @@ need() {
   command -v "$1" >/dev/null 2>&1 \
     || { echo "error: '$1' not on PATH. See header for prerequisites." >&2; exit 2; }
 }
-need adafruit-nrfutil
 need firebase
 need shasum
 need jq
+# gsutil is OPTIONAL — script falls back to console upload instructions.
+# adafruit-nrfutil is no longer required — we reuse the .zip that
+# arduino-cli's Adafruit post-build hook already produces.
 
 # ── Resolve repo root + paths ─────────────────────────────────────────────
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
-if [ -z "$HEX_PATH" ]; then
-  HEX_PATH=$(ls -1t hardware/firmware/build/**/firmware.ino.hex 2>/dev/null | head -n1 || true)
+if [ -z "$ZIP_PATH" ]; then
+  # Most recently-built Nordic DFU zip from arduino-cli output dir.
+  ZIP_PATH=$(ls -1t build/firmware-publish/firmware.ino.zip 2>/dev/null | head -n1 || true)
 fi
-if [ -z "$HEX_PATH" ] || [ ! -f "$HEX_PATH" ]; then
-  echo "error: no .hex found. Pass --hex <path> or run scripts/compile-production-firmware.sh first." >&2
+if [ -z "$ZIP_PATH" ] || [ ! -f "$ZIP_PATH" ]; then
+  echo "error: no DFU zip found. Build firmware first:" >&2
+  echo "  arduino-cli compile --fqbn adafruit:nrf52:pca10056 \\" >&2
+  echo "    --output-dir build/firmware-publish hardware/firmware" >&2
+  echo "Or pass --zip <path>." >&2
   exit 2
 fi
 
@@ -106,45 +119,31 @@ if [ "$CHANNEL" = "prod" ]; then
   fi
 fi
 
-# ── Build DFU zip ─────────────────────────────────────────────────────────
-out_dir=$(mktemp -d)
-trap 'rm -rf "$out_dir"' EXIT
-zip_path="$out_dir/petrom.zip"
+# ── Stage the DFU zip under a versioned name ──────────────────────────────
+# Persistent path (not mktemp) so the file survives for manual upload when
+# automated upload isn't available. Copy the input zip to a versioned name
+# so multiple builds don't clobber each other.
+out_dir="${repo_root}/build/firmware-publish"
+mkdir -p "$out_dir"
+zip_path="$out_dir/petrom-${CHANNEL}-${VERSION}.zip"
 
-echo "→ packaging $HEX_PATH → $zip_path"
-adafruit-nrfutil dfu genpkg \
-  --dev-type 0x0052 \
-  --application "$HEX_PATH" \
-  --application-version 1 \
-  "$zip_path" >/dev/null
+cp "$ZIP_PATH" "$zip_path"
+echo "→ staged $ZIP_PATH → $zip_path"
 
 # ── sha256 ────────────────────────────────────────────────────────────────
 sha256=$(shasum -a 256 "$zip_path" | awk '{print $1}')
 echo "→ sha256 $sha256"
 
-# ── Upload to Storage ─────────────────────────────────────────────────────
+# ── Compute storage path + Firestore manifest ─────────────────────────────
 case "$CHANNEL" in
   prod) storage_dir="firmware/prod/v${VERSION}" ;;
   dev)  storage_dir="firmware/dev/${VERSION}" ;;
 esac
 storage_path="${storage_dir}/petrom.zip"
 
-# `gsutil` is the most robust, but it requires gcloud; fall back to a
-# direct firebase upload via the REST API. Most engineers will have one
-# or the other.
 project_id=$(firebase use 2>/dev/null | head -1 | awk '{print $NF}')
 bucket="gs://${project_id}.appspot.com"
 
-if command -v gsutil >/dev/null 2>&1; then
-  echo "→ uploading to ${bucket}/${storage_path}"
-  gsutil cp "$zip_path" "${bucket}/${storage_path}" >/dev/null
-else
-  echo "error: gsutil not on PATH. Install gcloud SDK or upload manually:" >&2
-  echo "       firebase storage  in the console; copy file to ${storage_path}" >&2
-  exit 2
-fi
-
-# ── Write Firestore manifest ──────────────────────────────────────────────
 published_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 manifest=$(jq -n \
   --arg version       "$VERSION" \
@@ -161,27 +160,56 @@ manifest=$(jq -n \
     sha256: $sha256,
     publishedAt: $publishedAt,
     releaseNotes: ($releaseNotes | select(length > 0)),
-    gitSha: ($gitSha | select($channel == "dev")),
-    builtBy: ($builtBy | select($channel == "dev")),
+    gitSha: (if $channel == "dev" then $gitSha else null end),
+    builtBy: (if $channel == "dev" then $builtBy else null end),
   } | with_entries(select(.value != null))')
 
-manifest_doc="firmware/${CHANNEL}"
-echo "→ writing manifest to $manifest_doc:"
-echo "$manifest" | jq .
-
-manifest_file="$out_dir/manifest.json"
+manifest_file="$out_dir/manifest-${CHANNEL}.json"
 echo "$manifest" > "$manifest_file"
 
-# firestore:set wants gcloud or a service account; if not available, fall
-# back to printing the doc body for manual paste in the Firebase console.
-if command -v firebase >/dev/null 2>&1; then
-  if firebase firestore:databases:list >/dev/null 2>&1; then
-    firebase firestore:set --data "$(cat "$manifest_file")" "$manifest_doc"
-    echo "✓ published $CHANNEL channel @ $VERSION"
-  else
-    echo "warn: firebase CLI cannot reach Firestore; paste this JSON into" >&2
-    echo "      the firebase console at $manifest_doc manually:" >&2
-    cat "$manifest_file" >&2
-    echo >&2
-  fi
+# ── Upload (gsutil if present, else print manual steps) ───────────────────
+if command -v gsutil >/dev/null 2>&1; then
+  echo "→ uploading to ${bucket}/${storage_path}"
+  gsutil cp "$zip_path" "${bucket}/${storage_path}" >/dev/null
+  upload_done=1
+else
+  upload_done=0
 fi
+
+# ── Final summary ─────────────────────────────────────────────────────────
+echo
+echo "================================================================"
+echo "Channel:       $CHANNEL"
+echo "Version:       $VERSION"
+echo "sha256:        $sha256"
+echo "Zip:           $zip_path"
+echo "Storage path:  ${bucket}/${storage_path}"
+echo "Manifest doc:  firmware/${CHANNEL}"
+echo "Manifest JSON: $manifest_file"
+echo "================================================================"
+
+if [ "$upload_done" = "1" ]; then
+  echo "✓ Zip uploaded via gsutil."
+else
+  echo
+  echo "NEXT — Storage upload (no gsutil; doing it via console):"
+  echo "  1. Open https://console.firebase.google.com/project/${project_id}/storage"
+  echo "  2. Navigate into the 'firmware/${CHANNEL}/' folder (create it if missing)."
+  echo "  3. Click 'Upload file' and pick:"
+  echo "       $zip_path"
+  echo "  4. Rename the uploaded file to:  petrom.zip"
+  echo "     (final path must be exactly: ${storage_path})"
+fi
+
+echo
+echo "NEXT — Firestore manifest doc (always manual until we wire admin SDK):"
+echo "  1. Open https://console.firebase.google.com/project/${project_id}/firestore"
+echo "  2. Add or update document at path:  firmware/${CHANNEL}"
+echo "  3. Set the fields exactly per:"
+echo "       $manifest_file"
+echo
+echo "Manifest preview:"
+jq . "$manifest_file"
+echo
+echo "Once both steps are done, the app's dev-channel 'Check for update'"
+echo "should surface this build."
