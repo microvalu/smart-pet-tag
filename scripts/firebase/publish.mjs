@@ -105,7 +105,11 @@ if (!credentials.project_id) {
 }
 
 const projectId  = credentials.project_id;
-const bucketName = `${projectId}.appspot.com`;
+// Newer Firebase projects (created 2024+) get a default bucket at
+// <project>.firebasestorage.app; older projects use <project>.appspot.com.
+// Allow an explicit override via env so the helper works for both.
+const bucketName = process.env.FIREBASE_STORAGE_BUCKET
+  ?? `${projectId}.firebasestorage.app`;
 const manifestData = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
 if (values['dry-run']) {
