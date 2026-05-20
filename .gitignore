@@ -147,3 +147,8 @@ logs/
 # Firmware test binary
 **/test_native
 !**/test_native.c
+
+# Firebase publish helper — local credentials and npm install output
+.firebase/
+scripts/firebase/node_modules/
+scripts/firebase/package-lock.json
