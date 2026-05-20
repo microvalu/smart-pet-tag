@@ -16,6 +16,10 @@ import 'package:smart_pet_tag/widgets/app_snackbars.dart';
 /// Most transitions are one-way: a fresh tap re-enters [idle] and re-runs
 /// the pipeline. Errors land in [error]; the user can retry from there.
 enum _UpdateStage {
+  /// Pre-flight: the screen was entered without an active BLE session
+  /// (typical when launched from the home screen or settings sheet). Scan
+  /// for the tag and connect before reading the current firmware version.
+  connecting,
   idle,
   fetchingManifest,
   noUpdateAvailable,
@@ -55,7 +59,7 @@ class FirmwareUpdateScreen extends StatefulWidget {
     required this.bleService,
     required this.releaseService,
     required this.channelService,
-    required this.deviceAddress,
+    required this.tagId,
     super.key,
   });
 
@@ -63,9 +67,11 @@ class FirmwareUpdateScreen extends StatefulWidget {
   final FirmwareReleaseService releaseService;
   final FirmwareChannelService channelService;
 
-  /// BLE remote-id of the currently-connected tag. `nordic_dfu` reconnects
-  /// to this address after the bootloader handoff.
-  final String deviceAddress;
+  /// BLE remote-id of the pet's tag (MAC string). The screen owns the
+  /// connection lifecycle: if not already connected on entry, it scans by
+  /// this id and connects before reading the current firmware version.
+  /// `nordic_dfu` reconnects to this address after the bootloader handoff.
+  final String tagId;
 
   @override
   State<FirmwareUpdateScreen> createState() => _FirmwareUpdateScreenState();
@@ -99,12 +105,45 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
   Future<void> _loadInitialState() async {
     final channel = await widget.channelService.currentChannel();
     final devVisible = await widget.channelService.isDevToggleVisible();
-    final current = await widget.bleService.readSoftwareRevision();
     if (!mounted) return;
     setState(() {
       _channel = channel;
       _devToggleVisible = devVisible;
+    });
+
+    // Ensure the tag is connected before we try to read its version. Entry
+    // points at the home/settings level don't carry a live session, so the
+    // screen owns the scan + connect step. Surfaces as the "Be near the tag"
+    // stage so the user knows to keep proximity.
+    if (!widget.bleService.isPetTagConnected(widget.tagId)) {
+      setState(() => _stage = _UpdateStage.connecting);
+      final scanResult = await widget.bleService.scanForTag(widget.tagId);
+      if (!mounted) return;
+      if (scanResult == null) {
+        setState(() {
+          _stage = _UpdateStage.error;
+          _errorMessage =
+              "Couldn't find the tag. Bring it close and try again.";
+        });
+        return;
+      }
+      final ok = await widget.bleService.connectToDevice(scanResult.device);
+      if (!mounted) return;
+      if (!ok) {
+        setState(() {
+          _stage = _UpdateStage.error;
+          _errorMessage =
+              "Couldn't connect to the tag. Bring it close and try again.";
+        });
+        return;
+      }
+    }
+
+    final current = await widget.bleService.readSoftwareRevision();
+    if (!mounted) return;
+    setState(() {
       _currentVersion = current ?? 'unknown';
+      _stage = _UpdateStage.idle;
     });
   }
 
@@ -220,7 +259,7 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
     _dfuCompleter = completer;
     _dfuSub?.cancel();
     _dfuSub = widget.bleService
-        .startDfu(deviceAddress: widget.deviceAddress, zipPath: zip.path)
+        .startDfu(deviceAddress: widget.tagId, zipPath: zip.path)
         .listen(
           (event) {
             if (!mounted) return;
@@ -401,6 +440,8 @@ class _StageBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     switch (state._stage) {
+      case _UpdateStage.connecting:
+        return const _ConnectingBody();
       case _UpdateStage.idle:
       case _UpdateStage.noUpdateAvailable:
         return _IdleBody(state: state);
@@ -425,6 +466,35 @@ class _StageBody extends StatelessWidget {
       case _UpdateStage.error:
         return _ErrorBody(state: state);
     }
+  }
+}
+
+class _ConnectingBody extends StatelessWidget {
+  const _ConnectingBody();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const CircularProgressIndicator(),
+          const SizedBox(height: UiConfig.paddingLarge),
+          const Text('Connecting to the tag', style: AppTextStyles.heading3),
+          const SizedBox(height: UiConfig.paddingSmall),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: UiConfig.paddingLarge,
+            ),
+            child: Text(
+              'Bring the tag close to your phone and keep it nearby.',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodyMedium.copyWith(height: 1.4),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -470,23 +540,158 @@ class _UpdateAvailableBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final release = state._release!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('New version: ${release.version}', style: AppTextStyles.heading2),
-        if (release.releaseNotes != null) ...[
-          const SizedBox(height: UiConfig.paddingSmall),
-          Text(release.releaseNotes!, style: AppTextStyles.bodyMedium),
-        ],
-        const Spacer(),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: state._installRelease,
-            child: const Text('Install'),
+    final from = state._currentVersion ?? 'unknown';
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 96,
+              height: 96,
+              decoration: const BoxDecoration(
+                color: AppColors.primaryLight,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.system_update_alt_rounded,
+                size: 56,
+                color: AppColors.primary,
+              ),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: UiConfig.paddingLarge),
+          const Text(
+            'Software update available',
+            style: AppTextStyles.heading2,
+          ),
+          if (release.releaseNotes != null) ...[
+            const SizedBox(height: UiConfig.paddingSmall),
+            Text(
+              release.releaseNotes!,
+              style: AppTextStyles.bodyMedium.copyWith(height: 1.4),
+            ),
+          ],
+          const SizedBox(height: UiConfig.paddingLarge),
+          _InfoCard(
+            title: 'Update information',
+            rows: [('Version', release.version), ('From', from)],
+          ),
+          const SizedBox(height: UiConfig.paddingMedium),
+          const _CautionCard(
+            text:
+                'Stay close to the tag during the update. Interrupting the '
+                'flash may require a manual recovery.',
+          ),
+          const SizedBox(height: UiConfig.paddingLarge),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: state._installRelease,
+              child: const Text('Install'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.title, required this.rows});
+
+  final String title;
+  final List<(String, String)> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(UiConfig.paddingMedium),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+        border: Border.all(color: AppColors.textMuted.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: AppTextStyles.bodyMedium.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: UiConfig.paddingSmall),
+          for (final (label, value) in rows)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$label: ',
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  Expanded(child: Text(value, style: AppTextStyles.bodySmall)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CautionCard extends StatelessWidget {
+  const _CautionCard({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(UiConfig.paddingMedium),
+      decoration: BoxDecoration(
+        color: AppColors.errorLight,
+        borderRadius: BorderRadius.circular(UiConfig.radiusMedium),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            color: AppColors.error,
+            size: 20,
+          ),
+          const SizedBox(width: UiConfig.paddingSmall),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Caution',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.error,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  text,
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.error,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

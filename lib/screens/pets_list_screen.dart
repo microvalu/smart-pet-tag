@@ -6,12 +6,17 @@ import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/auth_service.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
+import 'package:smart_pet_tag/services/firmware_channel_service.dart';
+import 'package:smart_pet_tag/services/firmware_release_service.dart';
+import 'package:smart_pet_tag/services/firmware_release_source.dart';
+import 'package:smart_pet_tag/services/firmware_version_cache_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/widgets/app_snackbars.dart';
 import 'package:smart_pet_tag/widgets/add_pet_sheet.dart';
 import 'package:smart_pet_tag/widgets/scan_card.dart';
 import 'package:smart_pet_tag/widgets/pet_list_card.dart';
+import 'package:smart_pet_tag/screens/firmware_update_screen.dart';
 import 'package:smart_pet_tag/screens/pet_detail_screen.dart';
 import 'package:smart_pet_tag/widgets/tag_connection_sheet.dart';
 import 'package:smart_pet_tag/widgets/calibration_sheet.dart';
@@ -23,11 +28,13 @@ class PetsListScreen extends StatefulWidget {
   final BleService bleService;
   final StorageService storageService;
   final AuthService authService;
+  final FirmwareVersionCacheService cacheService;
 
   const PetsListScreen({
     required this.bleService,
     required this.storageService,
     required this.authService,
+    required this.cacheService,
     super.key,
   });
 
@@ -43,6 +50,21 @@ class _PetsListScreenState extends State<PetsListScreen> {
   bool _isLoading = true;
   StreamSubscription<bool>? _connSub;
   StreamSubscription<List<ScanResult>>? _scanSub;
+
+  // OTA: pets whose cached firmware version is stale relative to the latest
+  // Firestore manifest. Computed on mount and after returning from a pet
+  // detail screen (where a successful update would refresh the per-pet
+  // cache via BleService.softwareRevisionStream).
+  List<Pet> _stalePets = [];
+  bool get _updateAvailable => _stalePets.isNotEmpty;
+
+  // Channel + release services are reused across the settings tap and the
+  // home-screen CTA. Constructed lazily so app start isn't blocked.
+  late final FirmwareChannelService _channelService = FirmwareChannelService();
+  late final FirmwareReleaseService _releaseService = FirmwareReleaseService(
+    source: FirebaseFirmwareReleaseSource(),
+    channelService: _channelService,
+  );
 
   @override
   void initState() {
@@ -99,9 +121,62 @@ class _PetsListScreenState extends State<PetsListScreen> {
         _lastSyncTimes = syncTimes;
         _isLoading = false;
       });
+      // Re-evaluate after pets are in place; failures (offline, etc.) are
+      // benign — we simply don't surface a CTA in that case.
+      unawaited(_refreshUpdateAvailable());
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  /// Fetches the latest manifest for the active channel and cross-checks
+  /// every registered pet's cached firmware version against it. Pets without
+  /// any cached version are *not* treated as stale — we can't know their
+  /// installed version until the first connect populates the cache.
+  Future<void> _refreshUpdateAvailable() async {
+    try {
+      final release = await _releaseService.fetchLatest();
+      final cached = await widget.cacheService.getAll();
+      if (!mounted) return;
+      final stale = <Pet>[];
+      if (release != null) {
+        for (final pet in _pets) {
+          final v = cached[pet.tagId];
+          if (v != null && v != release.version) stale.add(pet);
+        }
+      }
+      setState(() => _stalePets = stale);
+    } catch (_) {
+      // Offline / Firestore unreachable: don't pollute the UI with errors.
+      // The CTA simply won't appear until the next refresh succeeds.
+    }
+  }
+
+  /// Opens the OTA flow. Picks the first stale pet when one exists; falls
+  /// back to the only registered pet when there's exactly one. No-op when
+  /// neither applies (button is hidden in that case).
+  Future<void> _openFirmwareUpdate() async {
+    final Pet? pet = _stalePets.isNotEmpty
+        ? _stalePets.first
+        : (_pets.length == 1 ? _pets.first : null);
+    if (pet == null) {
+      AppSnackBars.showError(context, 'No tag to update.');
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) => FirmwareUpdateScreen(
+          bleService: widget.bleService,
+          channelService: _channelService,
+          releaseService: _releaseService,
+          tagId: pet.tagId,
+        ),
+      ),
+    );
+    // Refresh on return: the user may have just installed an update, which
+    // would have flipped the cached version through the stream subscription
+    // wired in `main.dart`.
+    if (mounted) unawaited(_refreshUpdateAvailable());
   }
 
   String _getGreeting() {
@@ -318,6 +393,27 @@ class _PetsListScreenState extends State<PetsListScreen> {
               ],
               ListTile(
                 leading: const Icon(
+                  Icons.system_update_alt_rounded,
+                  color: AppColors.textSecondary,
+                ),
+                title: const Text('Software update'),
+                trailing: _updateAvailable
+                    ? Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      )
+                    : null,
+                onTap: () {
+                  Navigator.pop(context);
+                  _openFirmwareUpdate();
+                },
+              ),
+              ListTile(
+                leading: const Icon(
                   Icons.logout,
                   color: AppColors.textSecondary,
                 ),
@@ -488,7 +584,9 @@ class _PetsListScreenState extends State<PetsListScreen> {
         UiConfig.paddingLarge,
         UiConfig.paddingMedium,
       ),
-      child: AddTagButton(onTap: _startScan, isScanning: _isScanning),
+      child: _updateAvailable
+          ? SoftwareUpdateButton(onTap: _openFirmwareUpdate)
+          : AddTagButton(onTap: _startScan, isScanning: _isScanning),
     );
   }
 
