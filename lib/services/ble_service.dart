@@ -66,6 +66,8 @@ class BleService {
       StreamController<Map<String, dynamic>>.broadcast();
   final _tagDataDebugController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final _softwareRevisionController =
+      StreamController<({String tagId, String version})>.broadcast();
 
   static const int _maxTagDataDebugEntries = 200;
   final List<Map<String, dynamic>> _lastTagDataDebug = [];
@@ -74,6 +76,13 @@ class BleService {
 
   /// Stream of activity records received during sync.
   Stream<ActivityHour> get activityDataStream => _activityDataController.stream;
+
+  /// Emits `(tagId, version)` after every successful [readSoftwareRevision]
+  /// call. Subscribed at app start to keep the per-tag firmware version
+  /// cache fresh so the home screen can compare against the OTA manifest
+  /// without a live BLE connection.
+  Stream<({String tagId, String version})> get softwareRevisionStream =>
+      _softwareRevisionController.stream;
 
   /// Stream of raw payloads received from the tag (for debug UI).
   Stream<Map<String, dynamic>> get tagDataDebugStream =>
@@ -645,7 +654,12 @@ class BleService {
       final bytes = await chr.read();
       if (bytes.isEmpty) return null;
       final s = String.fromCharCodes(bytes).trim();
-      return s.isEmpty ? null : s;
+      if (s.isEmpty) return null;
+      final tagId = _connectedDevice?.remoteId.str;
+      if (tagId != null) {
+        _softwareRevisionController.add((tagId: tagId, version: s));
+      }
+      return s;
     } catch (_) {
       return null;
     }

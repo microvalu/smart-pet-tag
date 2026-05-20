@@ -20,12 +20,8 @@ import 'package:smart_pet_tag/widgets/day_header_strip.dart';
 import 'package:smart_pet_tag/widgets/daily_goal_card.dart';
 import 'package:smart_pet_tag/widgets/activity_rhythm_chart.dart';
 import 'package:smart_pet_tag/widgets/persistent_sync_bar.dart';
-import 'package:smart_pet_tag/screens/firmware_update_screen.dart';
 import 'package:smart_pet_tag/screens/sync_screen.dart';
 import 'package:smart_pet_tag/screens/postmortem_viewer_screen.dart';
-import 'package:smart_pet_tag/services/firmware_channel_service.dart';
-import 'package:smart_pet_tag/services/firmware_release_service.dart';
-import 'package:smart_pet_tag/services/firmware_release_source.dart';
 import 'package:smart_pet_tag/widgets/tag_connection_sheet.dart';
 import 'package:smart_pet_tag/widgets/calibration_sheet.dart';
 
@@ -327,35 +323,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     }
   }
 
-  /// Opens the OTA firmware update flow. Requires an active BLE
-  /// connection — the screen reads the current firmware version from the
-  /// tag's DIS and uses the connected device's remote-id as the DFU
-  /// target. Services are instantiated lazily here rather than threaded
-  /// down from `main.dart` because OTA is a leaf flow with no callers.
-  Future<void> _openFirmwareUpdate() async {
-    final device = widget.bleService.connectedDevice;
-    if (device == null) {
-      AppSnackBars.showError(
-        context,
-        'Connect to the tag first, then try again.',
-      );
-      return;
-    }
-    await Navigator.of(context).push(
-      MaterialPageRoute<bool>(
-        builder: (_) => FirmwareUpdateScreen(
-          bleService: widget.bleService,
-          channelService: FirmwareChannelService(),
-          releaseService: FirmwareReleaseService(
-            source: FirebaseFirmwareReleaseSource(),
-            channelService: FirmwareChannelService(),
-          ),
-          deviceAddress: device.remoteId.str,
-        ),
-      ),
-    );
-  }
-
   /// Lists previously saved post-mortem logs for this pet (newest first)
   /// and pushes the viewer for whichever the user picks. No BLE traffic.
   Future<void> _viewSavedPostMortems() async {
@@ -518,9 +485,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                 case _PetMenuAction.viewSavedPostMortem:
                   _viewSavedPostMortems();
                   break;
-                case _PetMenuAction.firmwareUpdate:
-                  _openFirmwareUpdate();
-                  break;
               }
             },
             itemBuilder: (_) => [
@@ -547,15 +511,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     title: Text('Saved logs'),
                     subtitle: Text('Open a previously fetched log'),
                   ),
-                ),
-              ),
-              PopupMenuItem(
-                value: _PetMenuAction.firmwareUpdate,
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.system_update_alt_rounded),
-                  title: Text('Firmware update'),
-                  subtitle: Text('Flash a new image to the tag (OTA)'),
                 ),
               ),
             ],
@@ -880,7 +835,7 @@ class _BatteryPill extends StatelessWidget {
   }
 }
 
-enum _PetMenuAction { fetchPostMortem, viewSavedPostMortem, firmwareUpdate }
+enum _PetMenuAction { fetchPostMortem, viewSavedPostMortem }
 
 /// Minimal viewer for an already-rendered .log file on disk. Used when the
 /// user picks a previously-saved log: we don't keep the raw bytes around,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smart_pet_tag/config/firmware_channel.dart';
@@ -18,10 +19,31 @@ import 'package:smart_pet_tag/services/firmware_release_source.dart';
 /// `null`, etc.). We deliberately avoid mocking the whole BLE surface;
 /// hardware-faithful coverage lives in PR 3/3's bench verification.
 class _StubBleService extends BleService {
-  _StubBleService({this.softwareRevision});
+  _StubBleService({this.softwareRevision, this.alreadyConnected = true});
 
   final String? softwareRevision;
+
+  /// When `true` (default), [isPetTagConnected] reports the tag is already
+  /// connected so the screen skips its new `connecting` pre-stage. The
+  /// connecting-path tests flip this to `false`.
+  final bool alreadyConnected;
+
   final List<String> calls = [];
+
+  @override
+  bool isPetTagConnected(String tagId) {
+    calls.add('isPetTagConnected:$tagId');
+    return alreadyConnected;
+  }
+
+  @override
+  Future<ScanResult?> scanForTag(String tagId) {
+    calls.add('scanForTag:$tagId');
+    // Never completes — keeps the screen sitting in the connecting stage
+    // so tests can assert that body's UI without racing into a fake scan
+    // result. The screen still aborts the future on dispose.
+    return Completer<ScanResult?>().future;
+  }
 
   @override
   Future<String?> readSoftwareRevision() async {
@@ -82,7 +104,7 @@ void main() {
       bleService: ble,
       releaseService: releaseService,
       channelService: channelService,
-      deviceAddress: 'AA:BB:CC:DD:EE:FF',
+      tagId: 'AA:BB:CC:DD:EE:FF',
     ),
   );
 
@@ -144,10 +166,31 @@ void main() {
     await tester.tap(find.text('Check for update'));
     await tester.pumpAndSettle();
 
-    expect(find.text('New version: 3.1.0'), findsOneWidget);
+    expect(find.text('Software update available'), findsOneWidget);
+    expect(find.text('3.1.0'), findsOneWidget);
     expect(find.text('critical battery fix'), findsOneWidget);
+    expect(find.text('Caution'), findsOneWidget);
     expect(find.text('Install'), findsOneWidget);
   });
+
+  testWidgets(
+    'connecting stage: surfaces "Be near the tag" copy when not connected',
+    (tester) async {
+      ble = _StubBleService(softwareRevision: '3.0.0', alreadyConnected: false);
+      await tester.pumpWidget(host());
+      // Pump once for initState future + setState that flips to connecting.
+      // We don't pumpAndSettle because scanForTag on the un-stubbed base class
+      // would hang. Asserting the stage is sufficient.
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Connecting to the tag'), findsOneWidget);
+      expect(
+        find.text('Bring the tag close to your phone and keep it nearby.'),
+        findsOneWidget,
+      );
+    },
+  );
 
   test('FirmwareUpdateScreen does not regress: required params survive', () {
     // Smoke test that the public constructor signature hasn't drifted.
@@ -156,7 +199,7 @@ void main() {
       bleService: ble,
       releaseService: releaseService,
       channelService: channelService,
-      deviceAddress: 'AA:BB:CC:DD:EE:FF',
+      tagId: 'AA:BB:CC:DD:EE:FF',
     );
   });
 }
