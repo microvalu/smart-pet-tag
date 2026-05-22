@@ -22,13 +22,22 @@ class FirmwareChannelService {
   Future<SharedPreferences> _ensure() async =>
       _prefs ??= await SharedPreferences.getInstance();
 
-  /// Currently-selected channel. Returns `prod` until persisted state is
-  /// loaded.
+  /// Currently-selected channel.
+  ///
+  /// Default channel by build flavor (when nothing is persisted yet):
+  ///   - Dev-flavor build (`AppEnv.current.isDev`) → `dev`. Engineers
+  ///     running `scripts/run-dev.sh` expect to see the dev manifest by
+  ///     default; otherwise the dev build silently reads `firmware/prod`
+  ///     and looks like there's nothing published.
+  ///   - Prod-flavor build → `prod`.
+  ///
+  /// Explicit user selection (via the channel switcher) persists and
+  /// overrides the default on subsequent launches.
   Future<FirmwareChannel> currentChannel() async {
     final prefs = await _ensure();
-    return FirmwareChannel.fromWire(
-      prefs.getString(FirmwareChannelConfig.prefsCurrentChannel),
-    );
+    final stored = prefs.getString(FirmwareChannelConfig.prefsCurrentChannel);
+    if (stored != null) return FirmwareChannel.fromWire(stored);
+    return AppEnv.current.isDev ? FirmwareChannel.dev : FirmwareChannel.prod;
   }
 
   /// Persist a new selection.

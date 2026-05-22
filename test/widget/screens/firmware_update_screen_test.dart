@@ -12,6 +12,7 @@ import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/firmware_channel_service.dart';
 import 'package:smart_pet_tag/services/firmware_release_service.dart';
 import 'package:smart_pet_tag/services/firmware_release_source.dart';
+import 'package:smart_pet_tag/widgets/tag_connection_sheet.dart';
 
 /// Bare-minimum `BleService` stub. Only the three methods the screen
 /// actually calls are overridden; everything else inherits no-op behaviour
@@ -108,47 +109,69 @@ void main() {
     ),
   );
 
-  testWidgets('idle: renders current version after BLEDis read', (
+  testWidgets(
+    'idle (no manifest published): shows "No update available", button disabled',
+    (tester) async {
+      await tester.pumpWidget(host());
+      await tester.pumpAndSettle();
+
+      // Prefetch settles with no manifest → state should surface that
+      // explicitly and gray out the action button (nothing to do).
+      expect(find.text('No update available'), findsOneWidget);
+      final button = tester.widget<ElevatedButton>(
+        find.byType(ElevatedButton),
+      );
+      expect(button.onPressed, isNull, reason: 'button should be disabled');
+      // DIS is only read after the user explicitly taps the action button.
+      expect(ble.calls, isNot(contains('readSoftwareRevision')));
+    },
+  );
+
+  testWidgets(
+    'idle (manifest available): shows latest version and "Update" CTA',
+    (tester) async {
+      source.manifests[FirmwareChannel.prod] = FirmwareRelease(
+        channel: FirmwareChannel.prod,
+        version: '3.1.0',
+        storagePath: 'firmware/prod/v3.1.0/petrom.zip',
+        sha256: 'a' * 64,
+        publishedAt: DateTime.utc(2026, 5, 17),
+      );
+
+      await tester.pumpWidget(host());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Update available'), findsOneWidget);
+      expect(find.text('Latest version: 3.1.0'), findsOneWidget);
+      expect(find.text('Update'), findsOneWidget);
+      // No BLE work happens until the user taps Update.
+      expect(ble.calls, isNot(contains('readSoftwareRevision')));
+    },
+  );
+
+  testWidgets('update tap: surfaces "up to date" when no manifest differs', (
     tester,
   ) async {
-    await tester.pumpWidget(host());
-    await tester.pump(); // initState future
-    await tester.pump(); // setState
+    source.manifests[FirmwareChannel.prod] = FirmwareRelease(
+      channel: FirmwareChannel.prod,
+      version: '3.0.0',
+      storagePath: 'firmware/prod/v3.0.0/petrom.zip',
+      sha256: 'a' * 64,
+      publishedAt: DateTime.utc(2026, 5, 17),
+    );
 
-    expect(find.text('3.0.0'), findsOneWidget);
-    expect(find.text('Check for update'), findsOneWidget);
+    await tester.pumpWidget(host());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tag is up to date'), findsOneWidget);
+    expect(find.text('Check again'), findsOneWidget);
     expect(ble.calls, contains('readSoftwareRevision'));
   });
 
-  testWidgets('idle: dev toggle hidden until 7 long-press taps', (
-    tester,
-  ) async {
-    await tester.pumpWidget(host());
-    await tester.pumpAndSettle();
-
-    // Channel switcher should not be visible initially (in test build,
-    // `kDebugMode` is true so the dev toggle IS visible — assert based on
-    // the visible behaviour: the switcher uses SegmentedButton).
-    final segmentedFinder = find.byType(SegmentedButton<FirmwareChannel>);
-    // In debug mode, the toggle is auto-visible. This widget test runs
-    // under `flutter test` which sets kDebugMode=true, so we just verify
-    // the screen does render the switcher at all.
-    expect(segmentedFinder, findsOneWidget);
-  });
-
-  testWidgets('check for update: surfaces "no update" when no manifest', (
-    tester,
-  ) async {
-    await tester.pumpWidget(host());
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Check for update'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Tag is already on the latest version.'), findsOneWidget);
-  });
-
-  testWidgets('check for update: shows install when manifest version differs', (
+  testWidgets('update tap: shows install when manifest version differs', (
     tester,
   ) async {
     source.manifests[FirmwareChannel.prod] = FirmwareRelease(
@@ -163,32 +186,52 @@ void main() {
     await tester.pumpWidget(host());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Check for update'));
+    await tester.tap(find.text('Update'));
     await tester.pumpAndSettle();
 
     expect(find.text('Software update available'), findsOneWidget);
-    expect(find.text('3.1.0'), findsOneWidget);
+    // In updateAvailable the top version label is hidden; the version is
+    // surfaced inside the "Update information" bullet section instead.
+    expect(find.text('Version: 3.1.0'), findsOneWidget);
+    expect(find.text('Update information'), findsOneWidget);
     expect(find.text('critical battery fix'), findsOneWidget);
     expect(find.text('Caution'), findsOneWidget);
     expect(find.text('Install'), findsOneWidget);
   });
 
   testWidgets(
-    'connecting stage: surfaces "Be near the tag" copy when not connected',
+    'update tap: opens the TagConnectionSheet when not yet connected',
     (tester) async {
+      // Publish a manifest so the idle CTA reads "Update" (not the
+      // disabled "Update" stub shown when no manifest exists).
+      source.manifests[FirmwareChannel.prod] = FirmwareRelease(
+        channel: FirmwareChannel.prod,
+        version: '3.1.0',
+        storagePath: 'firmware/prod/v3.1.0/petrom.zip',
+        sha256: 'a' * 64,
+        publishedAt: DateTime.utc(2026, 5, 17),
+      );
       ble = _StubBleService(softwareRevision: '3.0.0', alreadyConnected: false);
+      // Bottom sheet wants ~600 logical height to render its illustration
+      // + status text + action button without overflowing; the default
+      // test surface is shorter. Bump it for this test only.
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(host());
-      // Pump once for initState future + setState that flips to connecting.
-      // We don't pumpAndSettle because scanForTag on the un-stubbed base class
-      // would hang. Asserting the stage is sufficient.
-      await tester.pump();
+      await tester.pumpAndSettle();
+
+      // Tapping Update now hands off to the shared TagConnectionSheet
+      // bottom sheet — the same UX every other connect flow uses. We
+      // can't pumpAndSettle (the stub's scanForTag never completes), so
+      // pump a frame and assert the sheet was opened by type. Avoids
+      // depending on the sheet's exact copy or its visual layout in the
+      // test viewport.
+      await tester.tap(find.text('Update'));
       await tester.pump();
 
-      expect(find.text('Connecting to the tag'), findsOneWidget);
-      expect(
-        find.text('Bring the tag close to your phone and keep it nearby.'),
-        findsOneWidget,
-      );
+      expect(find.byType(TagConnectionSheet), findsOneWidget);
     },
   );
 

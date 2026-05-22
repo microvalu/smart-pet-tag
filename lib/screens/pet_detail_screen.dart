@@ -512,7 +512,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     subtitle: Text('Open a previously fetched log'),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
           Padding(

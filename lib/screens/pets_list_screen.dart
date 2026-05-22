@@ -6,6 +6,7 @@ import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/auth_service.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
+import 'package:smart_pet_tag/models/firmware_release.dart';
 import 'package:smart_pet_tag/services/firmware_channel_service.dart';
 import 'package:smart_pet_tag/services/firmware_release_service.dart';
 import 'package:smart_pet_tag/services/firmware_release_source.dart';
@@ -51,12 +52,18 @@ class _PetsListScreenState extends State<PetsListScreen> {
   StreamSubscription<bool>? _connSub;
   StreamSubscription<List<ScanResult>>? _scanSub;
 
-  // OTA: pets whose cached firmware version is stale relative to the latest
-  // Firestore manifest. Computed on mount and after returning from a pet
-  // detail screen (where a successful update would refresh the per-pet
-  // cache via BleService.softwareRevisionStream).
+  // OTA: pets whose cached firmware version differs from — OR is unknown
+  // relative to — the latest Firestore manifest. A pet with no cached
+  // version is treated as potentially stale so the CTA can appear before
+  // the user has ever connected the tag; the OTA screen will read DIS and
+  // bail out gracefully if the tag turns out to already be current.
   List<Pet> _stalePets = [];
   bool get _updateAvailable => _stalePets.isNotEmpty;
+
+  // Latest release surfaced by the manifest (or null if the fetch hasn't
+  // succeeded yet / failed). Used to label the "Software update" tile in
+  // the settings sheet with the available version.
+  FirmwareRelease? _latestRelease;
 
   // Channel + release services are reused across the settings tap and the
   // home-screen CTA. Constructed lazily so app start isn't blocked.
@@ -131,8 +138,11 @@ class _PetsListScreenState extends State<PetsListScreen> {
 
   /// Fetches the latest manifest for the active channel and cross-checks
   /// every registered pet's cached firmware version against it. Pets without
-  /// any cached version are *not* treated as stale — we can't know their
-  /// installed version until the first connect populates the cache.
+  /// any cached version are *also* treated as stale so the CTA surfaces
+  /// before the user has ever connected the tag — we can't confirm staleness
+  /// until DIS is read, but assuming staleness is the safer default (the OTA
+  /// screen reads DIS on entry and degrades to "already up to date" if the
+  /// guess was wrong).
   Future<void> _refreshUpdateAvailable() async {
     try {
       final release = await _releaseService.fetchLatest();
@@ -142,10 +152,13 @@ class _PetsListScreenState extends State<PetsListScreen> {
       if (release != null) {
         for (final pet in _pets) {
           final v = cached[pet.tagId];
-          if (v != null && v != release.version) stale.add(pet);
+          if (v == null || v != release.version) stale.add(pet);
         }
       }
-      setState(() => _stalePets = stale);
+      setState(() {
+        _stalePets = stale;
+        _latestRelease = release;
+      });
     } catch (_) {
       // Offline / Firestore unreachable: don't pollute the UI with errors.
       // The CTA simply won't appear until the next refresh succeeds.
@@ -397,6 +410,14 @@ class _PetsListScreenState extends State<PetsListScreen> {
                   color: AppColors.textSecondary,
                 ),
                 title: const Text('Software update'),
+                subtitle: _latestRelease != null
+                    ? Text(
+                        _updateAvailable
+                            ? 'Version ${_latestRelease!.version} available'
+                            : 'Up to date · ${_latestRelease!.version}',
+                        style: AppTextStyles.bodySmall,
+                      )
+                    : null,
                 trailing: _updateAvailable
                     ? Container(
                         width: 8,
