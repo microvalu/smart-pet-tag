@@ -86,37 +86,34 @@ class _TagConnectionSheetState extends State<TagConnectionSheet>
       });
 
       final result = await widget.bleService.scanForTag(widget.tagId);
+      if (!mounted) return;
       if (result == null) {
-        if (mounted) {
-          setState(() {
-            _state = _ConnState.failed;
-            _statusText = 'Tag not found — make sure it\'s nearby';
-          });
-        }
+        setState(() {
+          _state = _ConnState.failed;
+          _statusText = 'Tag not found — make sure it\'s nearby';
+        });
         return;
       }
 
-      if (mounted) setState(() => _statusText = 'Connecting…');
+      setState(() => _statusText = 'Connecting…');
 
       final ok = await widget.bleService.connectToDevice(result.device);
+      if (!mounted) return;
       if (!ok) {
-        if (mounted) {
-          setState(() {
-            _state = _ConnState.failed;
-            _statusText = 'Connection failed';
-          });
-        }
+        setState(() {
+          _state = _ConnState.failed;
+          _statusText = 'Connection failed';
+        });
         return;
       }
 
       _onConnected();
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _state = _ConnState.failed;
-          _statusText = 'Error: $e';
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _state = _ConnState.failed;
+        _statusText = 'Error: $e';
+      });
     }
   }
 
