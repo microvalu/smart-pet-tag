@@ -6,6 +6,7 @@
 library;
 
 export 'activity_config.dart';
+export 'app_env.dart';
 export 'app_info_config.dart';
 export 'ble_config.dart';
 export 'build_config.dart';

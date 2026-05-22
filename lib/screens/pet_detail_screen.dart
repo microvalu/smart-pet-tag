@@ -12,6 +12,7 @@ import 'package:smart_pet_tag/services/postmortem_log_service.dart';
 import 'package:smart_pet_tag/utils/battery_curve.dart';
 import 'package:smart_pet_tag/models/pet_model.dart';
 import 'package:smart_pet_tag/models/activity_hour.dart';
+import 'package:smart_pet_tag/widgets/app_env_chip.dart';
 import 'package:smart_pet_tag/widgets/app_snackbars.dart';
 import 'package:smart_pet_tag/widgets/profile_photo_ring.dart';
 import 'package:smart_pet_tag/widgets/edit_profile_sheet.dart';
@@ -464,6 +465,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
         ),
         centerTitle: true,
         actions: [
+          const AppEnvChip(),
           PopupMenuButton<_PetMenuAction>(
             icon: _isFetchingPostMortem
                 ? const SizedBox(
@@ -485,25 +487,32 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                   break;
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: _PetMenuAction.fetchPostMortem,
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.bug_report_outlined),
-                  title: Text('Get tag logs'),
-                  subtitle: Text('Pull post-mortem from the tag now'),
+            itemBuilder: (_) => [
+              // Post-mortem (#26 forensics) is an engineering surface —
+              // useful on the bench, noisy and confusing in a real user's
+              // menu. Gated to the dev flavor; tech-support flows that
+              // want a "Send logs" path on prod should be rebuilt with
+              // user-friendly framing rather than re-exposing this.
+              if (AppEnv.current.isDev) ...const [
+                PopupMenuItem(
+                  value: _PetMenuAction.fetchPostMortem,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.bug_report_outlined),
+                    title: Text('Get tag logs'),
+                    subtitle: Text('Pull post-mortem from the tag now'),
+                  ),
                 ),
-              ),
-              PopupMenuItem(
-                value: _PetMenuAction.viewSavedPostMortem,
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.history_rounded),
-                  title: Text('Saved logs'),
-                  subtitle: Text('Open a previously fetched log'),
+                PopupMenuItem(
+                  value: _PetMenuAction.viewSavedPostMortem,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.history_rounded),
+                    title: Text('Saved logs'),
+                    subtitle: Text('Open a previously fetched log'),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
           Padding(

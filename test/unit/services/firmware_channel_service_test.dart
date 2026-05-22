@@ -33,10 +33,34 @@ void main() {
   });
 
   group('FirmwareChannelService - dev unlock', () {
-    test('release-build path: hidden until tap threshold reached', () async {
-      // Note: kDebugMode is true in `flutter test` runs, so this test
-      // primarily exercises the persistence path; the gesture-counter
-      // behaviour itself is verified below.
+    test('isDevToggleVisible is false by default on prod flavor', () async {
+      // AppEnv.current is `prod` under `flutter test` (no APP_ENV define
+      // set) and DEV_CHANNEL is not defined, so the toggle stays hidden
+      // until the user does the 7-tap unlock. This is the exact
+      // invariant prod-flavor users see — no engineering surfaces on a
+      // fresh install.
+      expect(await service.isDevToggleVisible(), isFalse);
+    });
+
+    test(
+      'isDevToggleVisible flips to true after 7 taps, stays true after relock+re-tap',
+      () async {
+        for (var i = 0; i < FirmwareChannelConfig.devUnlockTapCount; i++) {
+          await service.registerVersionTap();
+        }
+        expect(await service.isDevToggleVisible(), isTrue);
+
+        await service.relockDevToggle();
+        expect(await service.isDevToggleVisible(), isFalse);
+
+        for (var i = 0; i < FirmwareChannelConfig.devUnlockTapCount; i++) {
+          await service.registerVersionTap();
+        }
+        expect(await service.isDevToggleVisible(), isTrue);
+      },
+    );
+
+    test('release-flavor path: hidden until tap threshold reached', () async {
       for (var i = 1; i < FirmwareChannelConfig.devUnlockTapCount; i++) {
         expect(await service.registerVersionTap(), isFalse);
       }

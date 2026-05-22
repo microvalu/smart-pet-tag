@@ -5,6 +5,22 @@ the widget owns local interaction state (controllers, animations).
 
 > Read first: root [AGENTS.md](../../AGENTS.md), then [README.md](README.md).
 
+## Hot files
+
+- `persistent_sync_bar.dart` — bottom-pinned BLE sync status banner.
+- `app_snackbars.dart` — standardized success / info / error snackbars.
+- `app_env_chip.dart` — small "DEV" pill driven by `AppEnv.current`;
+  invisible on prod builds. Drop in AppBar `actions:` to surface which
+  app variant is running.
+- `activity_charts.dart`, `activity_rhythm_chart.dart`,
+  `daily_goal_card.dart` — the dashboard view-model layer.
+- `tag_connection_sheet.dart`, `calibration_sheet.dart`,
+  `add_pet_sheet.dart`, `edit_profile_sheet.dart` — modal sheets.
+- `scan_card.dart`, `pet_list_card.dart`, `pet_type_chip.dart`,
+  `status_badge.dart`, `profile_photo_ring.dart`, `pet_image_picker.dart`
+  — pet/identity presentation primitives.
+- `date_navigator.dart`, `day_header_strip.dart` — date scrubber pair.
+
 ## Local invariants
 
 - **No services, no DB, no BLE.** Widgets are pure UI. Receive data via
