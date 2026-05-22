@@ -48,6 +48,14 @@ class _TagConnectionSheetState extends State<TagConnectionSheet>
   late final AnimationController _pulseCtrl;
   late final Animation<double> _pulse;
 
+  // Reserve room for the tallest content each slot can hold, regardless
+  // of which state is active. Keeping these as constants (rather than
+  // measuring) is fine — they're scoped to one widget and tuned for a
+  // single bodyMedium line + a standard Material button.
+  static const double _secondaryTextSlotHeight =
+      UiConfig.paddingSmall + 20; // small gap + one line of bodyMedium
+  static const double _actionSlotHeight = 48; // ElevatedButton default height
+
   @override
   void initState() {
     super.initState();
@@ -197,30 +205,40 @@ class _TagConnectionSheetState extends State<TagConnectionSheet>
               ),
               textAlign: TextAlign.center,
             ),
-            if (_state == _ConnState.scanning) ...[
-              const SizedBox(height: UiConfig.paddingSmall),
-              const Text(
-                'Keep your phone near the tag',
-                style: AppTextStyles.bodyMedium,
-              ),
-            ],
+            // Fixed-height secondary-text slot. Reserved across all
+            // states so the sheet doesn't resize between scanning/
+            // connected/failed — only its content swaps.
+            SizedBox(
+              height: _secondaryTextSlotHeight,
+              child: _state == _ConnState.scanning
+                  ? const Padding(
+                      padding: EdgeInsets.only(top: UiConfig.paddingSmall),
+                      child: Text(
+                        'Keep your phone near the tag',
+                        style: AppTextStyles.bodyMedium,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
             const SizedBox(height: UiConfig.paddingLarge),
-            if (_state == _ConnState.failed)
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
+            // Fixed-height action slot, same idea — empty when there's
+            // no button for the current state (e.g. the brief connected
+            // moment before auto-dismiss).
+            SizedBox(
+              height: _actionSlotHeight,
+              width: double.infinity,
+              child: switch (_state) {
+                _ConnState.failed => ElevatedButton(
                   onPressed: _connect,
                   child: const Text('Try Again'),
                 ),
-              ),
-            if (_state == _ConnState.scanning)
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
+                _ConnState.scanning => TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Cancel'),
                 ),
-              ),
+                _ConnState.connected => const SizedBox.shrink(),
+              },
+            ),
           ],
         ),
       ),
