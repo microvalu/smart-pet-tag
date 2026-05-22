@@ -24,6 +24,39 @@ class BleSyncStalledPostMortemException implements Exception {
       '(${partial.lengthInBytes} B received).';
 }
 
+/// Thrown by [BleService.performRomSync] when the protocol pipeline aborts
+/// before the tag clears its buffer — either before any records were
+/// received (e.g. the time-set write failed) or after records were
+/// received but the post-marker time ACK didn't land.
+///
+/// The latter case (`partialRecords` non-empty) is the one #85 cares
+/// about: the records ARE real data the tag streamed, the tag just
+/// doesn't know we got them. The caller (sync screen) is expected to
+/// persist [partialRecords] anyway — storage uses
+/// `ConflictAlgorithm.replace`, so the tag re-sending the same hours on
+/// the next sync is idempotent — and log the sync as failed so the user
+/// sees the proximity warning instead of "synced".
+class RomSyncException implements Exception {
+  /// Short machine-readable cause: `time_ack_failed`, `write_failed`,
+  /// `presync_time_failed`. Surfaced verbatim in sync_history.status when
+  /// the storage schema lands a richer error column; today the UI just
+  /// uses [message] for the user-visible string.
+  final String code;
+  final String message;
+  final List<ActivityHour> partialRecords;
+
+  const RomSyncException(
+    this.code,
+    this.message, [
+    this.partialRecords = const [],
+  ]);
+
+  @override
+  String toString() =>
+      'RomSyncException($code): $message '
+      '(${partialRecords.length} partial record(s))';
+}
+
 /// Manages Bluetooth Low Energy communication with PET-TRACKER-ROM tags.
 ///
 /// MLP wire format only: 15-byte `HourRecord` v4 records over the ROM
@@ -449,7 +482,10 @@ class BleService {
       if (!await _syncTimeToTagWithRetry()) {
         await sub.cancel();
         timeout.cancel();
-        return [];
+        throw const RomSyncException(
+          'presync_time_failed',
+          'Pre-sync time write to the tag failed.',
+        );
       }
 
       await Future<void>.delayed(BleConfig.romPreSyncDelay);
@@ -467,7 +503,10 @@ class BleService {
       } catch (_) {
         await sub.cancel();
         timeout.cancel();
-        return [];
+        throw const RomSyncException(
+          'write_failed',
+          'Failed to write the ROM-sync command to the tag.',
+        );
       }
 
       final result = await completer.future;
@@ -481,7 +520,15 @@ class BleService {
             'message': 'time_ack_failed',
             'totalRecords': result.length,
           });
-          return [];
+          // #85: the records ARE real data; throw so the caller can
+          // persist them (storage uses ConflictAlgorithm.replace, so the
+          // tag's next-sync resend is idempotent) and log the sync as
+          // failed rather than silently dropping every received hour.
+          throw RomSyncException(
+            'time_ack_failed',
+            'The tag did not acknowledge the post-sync time write.',
+            List<ActivityHour>.unmodifiable(result),
+          );
         }
       }
 
