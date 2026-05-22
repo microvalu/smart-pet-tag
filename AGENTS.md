@@ -94,7 +94,7 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 - **issue-followup** — after a PR fixes GitHub issues, **in one pass**: add
   `fix attempted — not tested` **and** a **per-issue explanatory comment** for
   every touched issue (never label without commenting). Use `gh` /
-  [scripts/gh-issue-followup.sh](scripts/gh-issue-followup.sh).
+  [scripts/agents/gh-issue-followup.sh](scripts/agents/gh-issue-followup.sh).
   Prompts: [.cursor/agents/issue-followup.system.md](.cursor/agents/issue-followup.system.md),
   [.cursor/agents/issue-followup.task.md](.cursor/agents/issue-followup.task.md);
   operator notes: [docs/issue-followup/README.md](docs/issue-followup/README.md).
@@ -112,6 +112,21 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
   [.cursor/agents/pr-review.task.md](.cursor/agents/pr-review.task.md),
   [.cursor/agents/pr-review.checklist.md](.cursor/agents/pr-review.checklist.md);
   workflow: [.github/workflows/pr-review.yml](.github/workflows/pr-review.yml).
+- **efficiency-architect** — **bi-weekly** (1st + 15th of each month at
+  13:07 UTC) reflective sweep for long-horizon, cross-module concerns the
+  other three agents don't cover: architectural drift beyond the hard
+  contracts, duplication spread across modules, scaling-headroom risks
+  (LittleFS budget, SQLite migration ladder, label sprawl, test runtime),
+  and agent-productivity meta-review (signal/noise of bug-finder,
+  pr-review false-positive rate, prompt drift). Read-only on the worktree;
+  output is a **parent issue with a task list of child issues** (≤ 8
+  children per run, ≤ 3 per category). Phased rollout via repo var
+  `EFFICIENCY_ARCHITECT_MODE` (`shadow` → `p0` → `live`). See
+  [docs/efficiency-architect/README.md](docs/efficiency-architect/README.md).
+  Prompts: [.cursor/agents/efficiency-architect.system.md](.cursor/agents/efficiency-architect.system.md),
+  [.cursor/agents/efficiency-architect.task.md](.cursor/agents/efficiency-architect.task.md),
+  [.cursor/agents/efficiency-architect.checklist.md](.cursor/agents/efficiency-architect.checklist.md);
+  workflow: [.github/workflows/efficiency-architect.yml](.github/workflows/efficiency-architect.yml).
 
 ## Default rules for any agent in this repo
 
@@ -123,7 +138,7 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 6. **No `print` in production paths.** Use `debugPrint`/`DBG_*` macros gated by debug level.
 7. **Don't regenerate `*.g.dart` / `*.freezed.dart` by hand.** Use `dart run build_runner build`.
 8. **Plans live in `.cursor/plans/`.** When given a multi-step task, follow the existing plan file rather than re-deriving it.
-9. **Update scoped AGENTS.md / README.md when the file inventory of a scoped directory changes.** If you add, delete, or rename files in any directory listed in the "Scoped AGENTS.md catalog" above ([lib/services/](lib/services/AGENTS.md), [lib/config/](lib/config/AGENTS.md), [lib/models/](lib/models/AGENTS.md), [lib/screens/](lib/screens/AGENTS.md), [lib/widgets/](lib/widgets/AGENTS.md), [lib/database/](lib/database/AGENTS.md), [hardware/firmware/](hardware/firmware/AGENTS.md), [hardware/eda/](hardware/eda/AGENTS.md), [test/](test/AGENTS.md)), update that directory's `AGENTS.md` (and `README.md` if present) in the same change so the "Hot files" / responsibilities reflect what now exists. Pure modifications don't require a doc update — only adds, deletes, and renames do. Enforcement: a hard CI check ([.github/workflows/agents-md-drift.yml](.github/workflows/agents-md-drift.yml)) fails the PR if drift is detected, and the Claude Code Stop hook nudges in-session ([.claude/settings.json](.claude/settings.json)). Both call the same detector at [scripts/check-agents-md-drift.sh](scripts/check-agents-md-drift.sh).
+9. **Update scoped AGENTS.md / README.md when the file inventory of a scoped directory changes.** If you add, delete, or rename files in any directory listed in the "Scoped AGENTS.md catalog" above ([lib/services/](lib/services/AGENTS.md), [lib/config/](lib/config/AGENTS.md), [lib/models/](lib/models/AGENTS.md), [lib/screens/](lib/screens/AGENTS.md), [lib/widgets/](lib/widgets/AGENTS.md), [lib/database/](lib/database/AGENTS.md), [hardware/firmware/](hardware/firmware/AGENTS.md), [hardware/eda/](hardware/eda/AGENTS.md), [test/](test/AGENTS.md)), update that directory's `AGENTS.md` (and `README.md` if present) in the same change so the "Hot files" / responsibilities reflect what now exists. Pure modifications don't require a doc update — only adds, deletes, and renames do. Enforcement: a hard CI check ([.github/workflows/agents-md-drift.yml](.github/workflows/agents-md-drift.yml)) fails the PR if drift is detected, and the Claude Code Stop hook nudges in-session ([.claude/settings.json](.claude/settings.json)). Both call the same detector at [scripts/checks/check-agents-md-drift.sh](scripts/checks/check-agents-md-drift.sh).
 
 ## Local commands
 

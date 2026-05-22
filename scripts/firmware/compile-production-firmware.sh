@@ -3,11 +3,11 @@
 # production-safe defaults and per-flag overrides.
 #
 # Usage (from repo root or anywhere):
-#   scripts/compile-production-firmware.sh                              # compile only, custom PCB
-#   scripts/compile-production-firmware.sh -p PORT                       # compile + flash, custom PCB
-#   scripts/compile-production-firmware.sh feather -p PORT               # Feather dev board, flash
-#   scripts/compile-production-firmware.sh bench -p PORT                 # custom PCB + DEBUG_LEVEL=3
-#   scripts/compile-production-firmware.sh -p PORT --format-fs           # one-shot LittleFS recovery
+#   scripts/firmware/compile-production-firmware.sh                              # compile only, custom PCB
+#   scripts/firmware/compile-production-firmware.sh -p PORT                       # compile + flash, custom PCB
+#   scripts/firmware/compile-production-firmware.sh feather -p PORT               # Feather dev board, flash
+#   scripts/firmware/compile-production-firmware.sh bench -p PORT                 # custom PCB + DEBUG_LEVEL=3
+#   scripts/firmware/compile-production-firmware.sh -p PORT --format-fs           # one-shot LittleFS recovery
 #
 # DFU mode requirement (when -p is set):
 #   The FQBN `adafruit:nrf52:pca10056` has `use_1200bps_touch=false`, so the
@@ -50,17 +50,17 @@
 #
 # Examples:
 #   # Production flash to a custom PCB (manual double-tap RESET first)
-#   scripts/compile-production-firmware.sh -p /dev/cu.usbmodem11101
+#   scripts/firmware/compile-production-firmware.sh -p /dev/cu.usbmodem11101
 #
 #   # Bench with INFO-level serial logs
-#   scripts/compile-production-firmware.sh bench -p /dev/cu.usbmodem11101
+#   scripts/firmware/compile-production-firmware.sh bench -p /dev/cu.usbmodem11101
 #
 #   # LittleFS-corrupted-tag recovery (two-step: recover, then production)
-#   scripts/compile-production-firmware.sh -p /dev/cu.usbmodem11101 --format-fs
-#   scripts/compile-production-firmware.sh -p /dev/cu.usbmodem11101
+#   scripts/firmware/compile-production-firmware.sh -p /dev/cu.usbmodem11101 --format-fs
+#   scripts/firmware/compile-production-firmware.sh -p /dev/cu.usbmodem11101
 #
 #   # Diagnostic safe-mode build (everything risky disabled)
-#   scripts/compile-production-firmware.sh bench -p /dev/cu.usbmodem11101 \
+#   scripts/firmware/compile-production-firmware.sh bench -p /dev/cu.usbmodem11101 \
 #     --dc-dc off --imu-irq off --sleep off
 #
 # Prereqs: arduino-cli + Adafruit nRF52 core. One-time install:

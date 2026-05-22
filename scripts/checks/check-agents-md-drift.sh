@@ -181,7 +181,7 @@ Fix one of:
      the PR description explaining why, and a maintainer can override
      by re-running this workflow off.
 
-Enforcement: scripts/check-agents-md-drift.sh + .github/workflows/agents-md-drift.yml
+Enforcement: scripts/checks/check-agents-md-drift.sh + .github/workflows/agents-md-drift.yml
 Rule:        root AGENTS.md, "Default rules for any agent in this repo".
 EOF
     exit 1

@@ -285,5 +285,5 @@ The following are intentional in this codebase. Do not report them.
 - `try { ... } catch (_) {}` in `BleService.scanForTag` and the disconnect
   finalizer — intentional transport-noise swallow.
 - The two firmware compile/upload steps in
-  [scripts/compile-production-firmware.sh](../../scripts/compile-production-firmware.sh)
+  [scripts/firmware/compile-production-firmware.sh](../../scripts/firmware/compile-production-firmware.sh)
   — split deliberately to avoid a bootloader boot-loop timing collision.

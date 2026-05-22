@@ -127,7 +127,7 @@ EOF
 
 Run `dart format .` from the repo root and re-stage. If the changed files are not yours to touch, just acknowledge and stop again — this hook will not re-fire for the same file set this session.
 
-Enforcement: scripts/check-dart-format.sh (Stop hook) + the existing dart-format gate in .github/workflows/ci.yml.' "$file_list")
+Enforcement: scripts/checks/check-dart-format.sh (Stop hook) + the existing dart-format gate in .github/workflows/ci.yml.' "$file_list")
 
     jq -n --arg r "$reason" '{decision:"block", reason:$r}'
     exit 0

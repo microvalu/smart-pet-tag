@@ -7,9 +7,9 @@ Auto-reconnects when the port disappears (the tag's USB endpoint vanishes
 during a hang), so a single session can span the failure + recovery cycle.
 
 Usage:
-  scripts/monitor-serial.py /dev/cu.usbmodem11101
-  scripts/monitor-serial.py /dev/cu.usbmodem11101 --silent-after 60
-  scripts/monitor-serial.py /dev/cu.usbmodem11101 --log /tmp/my-bench.log
+  scripts/firmware/monitor-serial.py /dev/cu.usbmodem11101
+  scripts/firmware/monitor-serial.py /dev/cu.usbmodem11101 --silent-after 60
+  scripts/firmware/monitor-serial.py /dev/cu.usbmodem11101 --log /tmp/my-bench.log
 
 Requires: pyserial. Install via `pip install pyserial` or `pip3 install pyserial`.
 """

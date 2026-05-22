@@ -145,7 +145,7 @@ jobs:
           fi
 
           # Build the prompt with today's substitutions baked in.
-          PROMPT="$(BUG_FINDER_DATE='${BUG_FINDER_DATE}' BUG_FINDER_DOW='${BUG_FINDER_DOW}' \
+          PROMPT="$(BUG_FINDER_DATE="${BUG_FINDER_DATE}" BUG_FINDER_DOW="${BUG_FINDER_DOW}" \
             envsubst < .cursor/agents/bug-finder.task.md)"
 
           MODEL_ARG=()
@@ -208,7 +208,7 @@ jobs:
           BUG_FINDER_MODE: ${{ env.BUG_FINDER_MODE }}
           MAX_ISSUES_PER_RUN: ${{ env.MAX_ISSUES_PER_RUN }}
           REPORT_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-        run: bash scripts/bug-finder-open-issues.sh
+        run: bash scripts/agents/bug-finder-open-issues.sh
 
       - name: Upload report artifact
         if: always()
