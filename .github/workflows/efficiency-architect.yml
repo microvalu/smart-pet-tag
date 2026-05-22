@@ -190,8 +190,8 @@ jobs:
             exit 1
           fi
 
-          PROMPT="$(EFFICIENCY_ARCHITECT_DATE='${EFFICIENCY_ARCHITECT_DATE}' \
-            EFFICIENCY_ARCHITECT_WINDOW='${EFFICIENCY_ARCHITECT_WINDOW}' \
+          PROMPT="$(EFFICIENCY_ARCHITECT_DATE="${EFFICIENCY_ARCHITECT_DATE}" \
+            EFFICIENCY_ARCHITECT_WINDOW="${EFFICIENCY_ARCHITECT_WINDOW}" \
             envsubst < .cursor/agents/efficiency-architect.task.md)"
 
           MODEL_ARG=()

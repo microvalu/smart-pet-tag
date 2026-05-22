@@ -145,7 +145,7 @@ jobs:
           fi
 
           # Build the prompt with today's substitutions baked in.
-          PROMPT="$(BUG_FINDER_DATE='${BUG_FINDER_DATE}' BUG_FINDER_DOW='${BUG_FINDER_DOW}' \
+          PROMPT="$(BUG_FINDER_DATE="${BUG_FINDER_DATE}" BUG_FINDER_DOW="${BUG_FINDER_DOW}" \
             envsubst < .cursor/agents/bug-finder.task.md)"
 
           MODEL_ARG=()
