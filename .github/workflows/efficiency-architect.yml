@@ -1,0 +1,294 @@
+name: Efficiency Architect
+
+# Scheduled Cursor agent that performs a slow bi-weekly cross-module +
+# agent-productivity sweep. Read-only on the working tree; writes only a
+# report + findings JSON, which a downstream step turns into a parent
+# GitHub issue with a task list of child issues.
+#
+# Phased rollout (override via workflow_dispatch input or repo variable):
+#   shadow → no issues created (default for week 1)
+#   p0     → parent issue only, no children (week 2)
+#   live   → parent + children with the 8/run, 3/category caps (week 3+)
+#
+# Set the repo variable EFFICIENCY_ARCHITECT_MODE to flip phases without
+# code edits. Required repo secret: CURSOR_API_KEY.
+# Optional repo variable: EFFICIENCY_ARCHITECT_MODEL (defaults to 'auto').
+
+on:
+  schedule:
+    # 13:07 UTC ≈ 20:07 ICT on the 1st and 15th of each month — predictable
+    # calendar, off-peak, and uses an off-:00 minute to avoid the cron
+    # stampede (matches the convention used by bug-finder).
+    - cron: "7 13 1,15 * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Issue creation mode (overrides repo var EFFICIENCY_ARCHITECT_MODE)."
+        type: choice
+        required: false
+        default: ""
+        options:
+          - ""
+          - shadow
+          - p0
+          - live
+      window:
+        description: "Lookback window for diff/log context (e.g. '14 days', '30 days')."
+        type: string
+        required: false
+        default: "14 days"
+
+concurrency:
+  group: efficiency-architect
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+  # Required to list past bug-finder / pr-review runs for the
+  # agent-productivity category, and to download their artifacts.
+  actions: read
+
+jobs:
+  sweep:
+    name: Efficiency architect sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    env:
+      FLUTTER_VERSION: "3.41.0"
+      EFFICIENCY_ARCHITECT_MODE: ${{ github.event.inputs.mode != '' && github.event.inputs.mode || vars.EFFICIENCY_ARCHITECT_MODE || 'shadow' }}
+      EFFICIENCY_ARCHITECT_WINDOW: ${{ github.event.inputs.window != '' && github.event.inputs.window || '14 days' }}
+      CURSOR_AGENT_MODEL: ${{ vars.EFFICIENCY_ARCHITECT_MODEL || 'auto' }}
+      MAX_CHILDREN_PER_RUN: "8"
+      MAX_CHILDREN_PER_CATEGORY: "3"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Bi-weekly cadence needs deeper history for the diff lookback
+          # and for the agent-productivity beat to read run metadata.
+          fetch-depth: 200
+
+      - name: Compute run metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          mkdir -p .efficiency-architect
+          DATE="$(date -u +%F)"
+          echo "EFFICIENCY_ARCHITECT_DATE=$DATE" >> "$GITHUB_ENV"
+          echo "Date=$DATE Window=$EFFICIENCY_ARCHITECT_WINDOW Mode=$EFFICIENCY_ARCHITECT_MODE Model=$CURSOR_AGENT_MODEL"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Pre-collect signals — analyze
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos | tee .efficiency-architect/analyze.txt
+
+      - name: Pre-collect signals — tests
+        continue-on-error: true
+        run: flutter test --reporter compact | tee .efficiency-architect/tests.txt
+
+      - name: Pre-collect signals — lines of code
+        continue-on-error: true
+        run: |
+          find lib hardware/firmware \
+            \( -name '*.dart' -o -name '*.cpp' -o -name '*.h' -o -name '*.ino' \) \
+            -print0 | xargs -0 wc -l > .efficiency-architect/loc.txt || true
+          echo "----" >> .efficiency-architect/loc.txt
+          find test -name '*.dart' -print0 | xargs -0 wc -l >> .efficiency-architect/loc.txt || true
+
+      - name: Pre-collect signals — outdated deps
+        continue-on-error: true
+        run: flutter pub outdated --mode=null-safety | tee .efficiency-architect/outdated.txt
+
+      - name: Pre-collect signals — recent agent run metadata
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh run list --workflow=bug-finder.yml --limit 8 \
+            --json databaseId,conclusion,createdAt,durationMs,headSha \
+            > .efficiency-architect/bug-finder-runs.json || echo '[]' > .efficiency-architect/bug-finder-runs.json
+          gh run list --workflow=pr-review.yml --limit 16 \
+            --json databaseId,conclusion,createdAt,durationMs,headSha \
+            > .efficiency-architect/pr-review-runs.json || echo '[]' > .efficiency-architect/pr-review-runs.json
+
+      - name: Pre-collect signals — repo labels (sprawl check)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label list --limit 200 > .efficiency-architect/labels.txt || true
+
+      - name: Pre-collect signals — recent bug-finder findings
+        continue-on-error: true
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          name: bug-finder-report
+          path: .efficiency-architect/bug-finder-previous/
+          if_no_artifact_found: warn
+          workflow: bug-finder.yml
+
+      - name: Stage recent bug-finder findings
+        continue-on-error: true
+        run: |
+          if [[ -f .efficiency-architect/bug-finder-previous/bug-finder-findings.json ]]; then
+            cp .efficiency-architect/bug-finder-previous/bug-finder-findings.json \
+               .efficiency-architect/bug-finder-recent.json
+          else
+            echo '[]' > .efficiency-architect/bug-finder-recent.json
+          fi
+          # pr-review sidecars are per-PR — leave as a marker file the agent
+          # can read; the JSON merge across PRs is best-effort and may be
+          # empty on first runs.
+          echo '[]' > .efficiency-architect/pr-review-recent.json
+
+      - name: Download previous efficiency-architect report (for dedupe)
+        continue-on-error: true
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          name: efficiency-architect-report
+          path: .efficiency-architect/previous/
+          if_no_artifact_found: warn
+          workflow: efficiency-architect.yml
+
+      - name: Stage previous report
+        run: |
+          if [[ -f .efficiency-architect/previous/efficiency-architect-report.md ]]; then
+            cp .efficiency-architect/previous/efficiency-architect-report.md \
+               .efficiency-architect/previous-report.md
+            echo "Previous report staged."
+          else
+            echo "No previous report available (first run or expired artifact)."
+          fi
+
+      - name: Install Cursor CLI
+        run: |
+          set -euo pipefail
+          curl -fsSL https://cursor.com/install | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run Cursor efficiency-architect agent
+        id: agent
+        env:
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CURSOR_API_KEY:-}" ]]; then
+            echo "::error::CURSOR_API_KEY secret is not set; skipping agent run."
+            exit 1
+          fi
+
+          PROMPT="$(EFFICIENCY_ARCHITECT_DATE='${EFFICIENCY_ARCHITECT_DATE}' \
+            EFFICIENCY_ARCHITECT_WINDOW='${EFFICIENCY_ARCHITECT_WINDOW}' \
+            envsubst < .cursor/agents/efficiency-architect.task.md)"
+
+          MODEL_ARG=()
+          if [[ "$CURSOR_AGENT_MODEL" != "auto" && -n "$CURSOR_AGENT_MODEL" ]]; then
+            MODEL_ARG=(--model "$CURSOR_AGENT_MODEL")
+          fi
+
+          echo "Running cursor-agent (model=${CURSOR_AGENT_MODEL}, window=${EFFICIENCY_ARCHITECT_WINDOW})..."
+          cursor-agent "${MODEL_ARG[@]}" \
+            --force \
+            --output-format text \
+            -p "$PROMPT" \
+            > .efficiency-architect/agent-stdout.log 2>&1 || {
+              echo "::error::cursor-agent exited non-zero. See agent-stdout.log artifact."
+              tail -200 .efficiency-architect/agent-stdout.log || true
+              [[ -f efficiency-architect-findings.json ]] || \
+                echo '{"parent":null,"children":[]}' > efficiency-architect-findings.json
+              [[ -f efficiency-architect-report.md ]] || \
+                printf '# Efficiency-Architect Report — %s\n\n_Agent run failed._ See `agent-stdout.log` artifact.\n' \
+                  "$EFFICIENCY_ARCHITECT_DATE" > efficiency-architect-report.md
+              exit 1
+            }
+
+      - name: Validate findings JSON
+        id: validate
+        run: |
+          set -euo pipefail
+          if [[ ! -f efficiency-architect-findings.json ]]; then
+            echo "::warning::No efficiency-architect-findings.json produced; treating as empty."
+            echo '{"parent":null,"children":[]}' > efficiency-architect-findings.json
+          fi
+          if ! jq -e 'type == "object" and has("children") and (.children | type == "array")' \
+              efficiency-architect-findings.json >/dev/null; then
+            echo "::error::efficiency-architect-findings.json must be an object with a children array; refusing to publish."
+            mv efficiency-architect-findings.json efficiency-architect-findings.invalid.json
+            echo '{"parent":null,"children":[]}' > efficiency-architect-findings.json
+            exit 0
+          fi
+          jq -e '
+            (.parent == null) or (
+              ((.parent.title // "") != "") and
+              ((.parent.summary_md // "") != "") and
+              ((.parent.fingerprint // "") | length == 64)
+            )
+          ' efficiency-architect-findings.json >/dev/null || {
+            echo "::warning::parent object missing required fields; the issues script will refuse to publish."
+          }
+          jq -e '
+            all(.children[]?; (
+              (.category // "") | IN(
+                "suggestions","bugs","refactors","scaling","agent-productivity"
+              )
+            ) and ((.title // "") != "")
+              and ((.file // "") != "")
+              and ((.body_md // "") != ""))
+          ' efficiency-architect-findings.json >/dev/null || {
+            echo "::warning::Some children failed schema validation; the issues script will skip them."
+          }
+
+      - name: Open issues (phased rollout)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EFFICIENCY_ARCHITECT_MODE: ${{ env.EFFICIENCY_ARCHITECT_MODE }}
+          MAX_CHILDREN_PER_RUN: ${{ env.MAX_CHILDREN_PER_RUN }}
+          MAX_CHILDREN_PER_CATEGORY: ${{ env.MAX_CHILDREN_PER_CATEGORY }}
+          REPORT_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: bash scripts/agents/efficiency-architect-open-issues.sh
+
+      - name: Upload report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: efficiency-architect-report
+          path: |
+            efficiency-architect-report.md
+            efficiency-architect-findings.json
+            efficiency-architect-findings.invalid.json
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Upload signals artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: efficiency-architect-signals
+          path: |
+            .efficiency-architect/analyze.txt
+            .efficiency-architect/tests.txt
+            .efficiency-architect/loc.txt
+            .efficiency-architect/outdated.txt
+            .efficiency-architect/labels.txt
+            .efficiency-architect/bug-finder-runs.json
+            .efficiency-architect/pr-review-runs.json
+            .efficiency-architect/bug-finder-recent.json
+            .efficiency-architect/pr-review-recent.json
+            .efficiency-architect/previous-report.md
+            .efficiency-architect/agent-stdout.log
+          if-no-files-found: ignore
+          retention-days: 30

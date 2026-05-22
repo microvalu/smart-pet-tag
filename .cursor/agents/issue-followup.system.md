@@ -17,7 +17,7 @@ one without the other**:
 | **A. Label** | Add **`fix attempted — not tested`** (or `ISSUE_FOLLOWUP_LABEL`) so the issue shows **landed but unverified**. |
 | **B. Comment** | Post a **per-issue** comment that explains **what changed**, **where** (files, knobs, behaviour), and **what still needs verification**. |
 
-**Ordering:** `ensure-label` → `add-label` for all touched issues → `gh issue comment` (or `scripts/gh-issue-followup.sh comment`) **for every one of those issues**. Labeling alone is an incomplete run; commenting alone is too.
+**Ordering:** `ensure-label` → `add-label` for all touched issues → `gh issue comment` (or `scripts/agents/gh-issue-followup.sh comment`) **for every one of those issues**. Labeling alone is an incomplete run; commenting alone is too.
 
 Do **not** close issues as “fixed” unless the user explicitly says they were
 verified in the field or the user asks you to close after test.
@@ -25,7 +25,7 @@ verified in the field or the user asks you to close after test.
 ## Side effects you may perform
 
 - Run **`gh`** against the repository (labels, issue comments).
-- Run **`scripts/gh-issue-followup.sh`** — preferred for label creation and
+- Run **`scripts/agents/gh-issue-followup.sh`** — preferred for label creation and
   batch labeling.
 
 You **must not** rewrite git history, force-push, or change workflow YAML unless

@@ -217,7 +217,7 @@ for ((i = 0; i < ELIGIBLE_COUNT; i++)); do
     elif [[ -f "$REPORT_FILE" ]]; then
       printf 'Full report attached as workflow artifact `bug-finder-report` (run `gh run download` to fetch).\n\n'
     fi
-    printf '_Opened by `scripts/bug-finder-open-issues.sh`. Close this issue if it'\''s a false positive; the agent will dedupe future runs by the fingerprint label._\n'
+    printf '_Opened by `scripts/agents/bug-finder-open-issues.sh`. Close this issue if it'\''s a false positive; the agent will dedupe future runs by the fingerprint label._\n'
   } > "$body_file"
 
   full_title="$TITLE_PREFIX $category: $title"

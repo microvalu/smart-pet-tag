@@ -27,14 +27,14 @@ implements fixes that reference GitHub issues.
    - **How it was addressed** (bullets: files, behaviour, config knobs).
    - **What to verify** (devices, meters, flows) if non-obvious.
 4. **Labels (mandatory):** run  
-   `scripts/gh-issue-followup.sh ensure-label`  
+   `scripts/agents/gh-issue-followup.sh ensure-label`  
    then  
-   `scripts/gh-issue-followup.sh add-label N N N ...`  
+   `scripts/agents/gh-issue-followup.sh add-label N N N ...`  
    for **every** issue from step 2.
 5. **Comments (mandatory):** for **each** of those **same** issue numbers, post
    using either:
    - `gh issue comment N --body-file path/to/N.md`, or
-   - `scripts/gh-issue-followup.sh comment N - <<'EOF'` … `EOF`  
+   - `scripts/agents/gh-issue-followup.sh comment N - <<'EOF'` … `EOF`  
    **Do not** end the run after step 4 only — every labeled issue must have a
    matching explanatory comment.
 6. **PR description** (if open): add a line listing touched issues, the label

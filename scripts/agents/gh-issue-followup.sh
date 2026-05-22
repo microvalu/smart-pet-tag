@@ -4,11 +4,11 @@
 # Requires: GitHub CLI (`gh`) authenticated for the repo (`gh auth login`).
 #
 # Usage:
-#   scripts/gh-issue-followup.sh ensure-label
-#   scripts/gh-issue-followup.sh add-label 14 15 16
-#   scripts/gh-issue-followup.sh comment 14 path/to/body.md
-#   scripts/gh-issue-followup.sh comment 14 -        # body from stdin
-#   scripts/gh-issue-followup.sh repo                # print owner/repo
+#   scripts/agents/gh-issue-followup.sh ensure-label
+#   scripts/agents/gh-issue-followup.sh add-label 14 15 16
+#   scripts/agents/gh-issue-followup.sh comment 14 path/to/body.md
+#   scripts/agents/gh-issue-followup.sh comment 14 -        # body from stdin
+#   scripts/agents/gh-issue-followup.sh repo                # print owner/repo
 #
 # Env:
 #   GH_REPO                 Owner/repo (default: `gh repo view` from cwd).
