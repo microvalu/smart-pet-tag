@@ -40,12 +40,15 @@ jobs:
           GITHUB_BASE_REF: ${{ github.base_ref }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Ensure origin/<base> is reachable. Authenticate the fetch
-          # explicitly with GITHUB_TOKEN — relying on the auth header
-          # actions/checkout persisted in local git config has been
-          # flaky on PR-synchronize re-runs after the repo was
-          # transferred, surfacing as
-          #   fatal: could not read Username for 'https://github.com'
-          git -c http.https://github.com/.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" \
-              fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF}"
+          # Ensure origin/<base> is reachable. Re-write the auth header
+          # in the local git config so the fetch authenticates whether
+          # or not actions/checkout's persisted header survived to this
+          # step. `--replace-all` collapses any pre-existing entries
+          # (avoiding the "Duplicate header: Authorization" 400 we hit
+          # when both checkout's basic header and our bearer header
+          # were sent together).
+          git config --local --replace-all \
+              http.https://github.com/.extraheader \
+              "AUTHORIZATION: bearer ${GH_TOKEN}"
+          git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF}"
           bash scripts/checks/check-agents-md-drift.sh --mode=ci
