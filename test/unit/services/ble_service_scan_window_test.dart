@@ -58,8 +58,7 @@ void main() {
       await controller.close();
     });
 
-    test('ignores non-matching tag and resolves on the matching one',
-        () async {
+    test('ignores non-matching tag and resolves on the matching one', () async {
       final controller = StreamController<List<ScanResult>>();
       final fut = BleService.awaitFirstMatch(
         controller.stream,
