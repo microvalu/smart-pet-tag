@@ -61,9 +61,8 @@ fixtures in the same change**. CI will fail otherwise.
   previous subscription on rescan — `BleService.startScan` does this once;
   any second listener path needs to cancel the first.
 - Catching exceptions with `catch (_) {}` in service methods. There are a
-  few intentional swallows (e.g. timeout fallback in `scanForTag`,
-  disconnect finalizer); new occurrences should log via `debugPrint` and
-  be justified in a comment.
+  few intentional swallows (e.g. disconnect finalizer); new occurrences
+  should log via `debugPrint` and be justified in a comment.
 - Adding new services without a `dispose()` that closes every controller
   it owns.
 - Re-introducing walk / run / steps / sleep fields — these were removed for
