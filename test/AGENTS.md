@@ -10,7 +10,8 @@ documentation that runs.
 - `unit/` — Dart-only model, service, util, and DB tests.
   - `unit/services/` — service-level tests. Current coverage: storage,
     firmware channel selection, firmware release fetch + sha256 verify,
-    `BleService.awaitFirstMatch` scan-window semantics (see #95).
+    `BleService.awaitFirstMatch` scan-window semantics (see #95),
+    `RomSyncException` shape (the ROM-sync failure contract from #85/#86).
 - `widget/` — widget tests for `lib/screens/` and `lib/widgets/`.
 - `protocol/` — **the firmware-app wire contract**.
   - `hour_record_protocol_test.dart` — parses `HourRecordParser` against
