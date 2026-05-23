@@ -26,16 +26,16 @@ class BleSyncStalledPostMortemException implements Exception {
 
 /// Thrown by [BleService.performRomSync] when the protocol pipeline aborts
 /// before the tag clears its buffer — either before any records were
-/// received (e.g. the time-set write failed) or after records were
-/// received but the post-marker time ACK didn't land.
+/// received (e.g. the time-set write failed), the sync-command write
+/// failed, or after records were streamed but the post-marker time ACK
+/// didn't land.
 ///
-/// The latter case (`partialRecords` non-empty) is the one #85 cares
-/// about: the records ARE real data the tag streamed, the tag just
-/// doesn't know we got them. The caller (sync screen) is expected to
-/// persist [partialRecords] anyway — storage uses
-/// `ConflictAlgorithm.replace`, so the tag re-sending the same hours on
-/// the next sync is idempotent — and log the sync as failed so the user
-/// sees the proximity warning instead of "synced".
+/// In all three cases the tag still considers the buffered hours
+/// undelivered: it will resend them on the next successful sync. We
+/// deliberately do NOT persist any records the app received during a
+/// failed pipeline — keeping the local DB and the tag's buffer in lock-
+/// step means the user sees exactly one "Sync failed — try again" path
+/// instead of "we kind of saved some of it".
 class RomSyncException implements Exception {
   /// Short machine-readable cause: `time_ack_failed`, `write_failed`,
   /// `presync_time_failed`. Surfaced verbatim in sync_history.status when
@@ -43,18 +43,11 @@ class RomSyncException implements Exception {
   /// uses [message] for the user-visible string.
   final String code;
   final String message;
-  final List<ActivityHour> partialRecords;
 
-  const RomSyncException(
-    this.code,
-    this.message, [
-    this.partialRecords = const [],
-  ]);
+  const RomSyncException(this.code, this.message);
 
   @override
-  String toString() =>
-      'RomSyncException($code): $message '
-      '(${partialRecords.length} partial record(s))';
+  String toString() => 'RomSyncException($code): $message';
 }
 
 /// Manages Bluetooth Low Energy communication with PET-TRACKER-ROM tags.
@@ -520,14 +513,16 @@ class BleService {
             'message': 'time_ack_failed',
             'totalRecords': result.length,
           });
-          // #85: the records ARE real data; throw so the caller can
-          // persist them (storage uses ConflictAlgorithm.replace, so the
-          // tag's next-sync resend is idempotent) and log the sync as
-          // failed rather than silently dropping every received hour.
-          throw RomSyncException(
+          // #85 / #86: do NOT persist `result`. The tag still considers
+          // these hours undelivered (we never confirmed the time ACK), so
+          // it will resend them on the next sync. Saving partials here
+          // and then accepting the resend creates two paths to truth that
+          // can drift; throwing without records keeps "local DB == tag
+          // buffer state" simple, and the user gets one "try again"
+          // message instead of "we kind of saved some of it".
+          throw const RomSyncException(
             'time_ack_failed',
             'The tag did not acknowledge the post-sync time write.',
-            List<ActivityHour>.unmodifiable(result),
           );
         }
       }

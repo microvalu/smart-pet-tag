@@ -129,29 +129,18 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
         throw Exception('Tag does not expose the MLP data characteristic');
       }
       await _syncRom();
-    } on RomSyncException catch (e) {
-      // #85 / #86: BleService aborted the sync. If records came through
-      // before the abort (typical for the `time_ack_failed` case), save
-      // them locally — storage's ConflictAlgorithm.replace makes the
-      // tag's next-sync resend idempotent. Then log the sync as an
-      // error so we don't claim success when the tag still considers
-      // those hours undelivered.
-      if (e.partialRecords.isNotEmpty) {
-        try {
-          await widget.storageService.saveActivityDataBatch(e.partialRecords);
-        } catch (_) {
-          // Best-effort persistence; if it fails the tag will resend
-          // next sync. Don't escalate into the error UI.
-        }
-      }
+    } on RomSyncException catch (_) {
+      // #85 / #86: BleService aborted the sync mid-protocol — the tag's
+      // buffer is unchanged, so any records that streamed before the
+      // abort are deliberately NOT persisted (the tag will resend them
+      // on the next successful sync). Show a single proximity-prompt
+      // message; "try again later" is the only useful action here.
       if (mounted) {
         setState(() {
           _progress = SyncProgress.error(
-            errorMessage: e.partialRecords.isEmpty
-                ? e.message
-                : 'Saved ${e.partialRecords.length} hour'
-                      "${e.partialRecords.length == 1 ? '' : 's'} "
-                      "but the tag didn't acknowledge — will retry next sync.",
+            errorMessage:
+                "Sync didn't finish — keep your phone near the tag and try "
+                'again.',
             startTime: _progress.startTime,
           );
           _status = '';
