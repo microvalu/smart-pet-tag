@@ -53,6 +53,27 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 - **Coverage gate**: 50% line coverage minimum on PR ([.github/workflows/ci.yml](.github/workflows/ci.yml) line 77).
 - **Plans** live under [.cursor/plans/](.cursor/plans/) as `<slug>_<8hex>.plan.md` with YAML frontmatter (`name`, `overview`, `todos[]`, `isProject`).
 
+## Tracking field tests
+
+Field tests on physical hardware (a tag + a phone) live in **[GitHub Discussions](https://github.com/microvalu/smart-pet-tag/discussions)**, not in the issue tracker and not as comments on the merged PR. Issues track the bug; the PR tracks the fix; the discussion tracks "did it actually work on a real tag in the wild."
+
+Convention for every change that needs bench/field validation before it can be called done:
+
+1. **Open a discussion** in the **Field Test** category (or General with the `[Field Test]` title prefix if the category doesn't exist yet — categories can only be created via the web UI).
+2. **Title:** `[Field Test] PR #NN — short summary`.
+3. **Body** must include, in order:
+   - Link to the PR.
+   - Link to every related issue.
+   - Branch name.
+   - `Status: field-test:pending` (flip to `pass` or `fail` after the test).
+   - "What changed" — one paragraph the tester can read cold.
+   - "Field test plan" — a markdown checkbox list, one box per concrete scenario (golden path, the specific failure mode the PR fixes, the edge case you most expect to regress).
+   - "Result" section — left empty for the tester to fill in (device, build flavor, OS, observations).
+4. **Back-link from the PR:** `gh pr comment <PR> --body "Field-test tracking: <discussion URL>"`. This is what reviewers and future-you click on when asking "is this safe to merge / safe to ship?"
+5. **Don't duplicate the discussion's content in the PR description or the issue thread.** One source of truth per concern: bug in the issue, fix in the PR, field validation in the discussion.
+
+Seed examples: discussions [#91](https://github.com/microvalu/smart-pet-tag/discussions/91), [#92](https://github.com/microvalu/smart-pet-tag/discussions/92), [#93](https://github.com/microvalu/smart-pet-tag/discussions/93).
+
 ## How agents are organized in this repo
 
 - **Project-wide context (this file)** → general repo conventions, hard
