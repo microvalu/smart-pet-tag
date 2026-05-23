@@ -24,6 +24,32 @@ class BleSyncStalledPostMortemException implements Exception {
       '(${partial.lengthInBytes} B received).';
 }
 
+/// Thrown by [BleService.performRomSync] when the protocol pipeline aborts
+/// before the tag clears its buffer — either before any records were
+/// received (e.g. the time-set write failed), the sync-command write
+/// failed, or after records were streamed but the post-marker time ACK
+/// didn't land.
+///
+/// In all three cases the tag still considers the buffered hours
+/// undelivered: it will resend them on the next successful sync. We
+/// deliberately do NOT persist any records the app received during a
+/// failed pipeline — keeping the local DB and the tag's buffer in lock-
+/// step means the user sees exactly one "Sync failed — try again" path
+/// instead of "we kind of saved some of it".
+class RomSyncException implements Exception {
+  /// Short machine-readable cause: `time_ack_failed`, `write_failed`,
+  /// `presync_time_failed`. Surfaced verbatim in sync_history.status when
+  /// the storage schema lands a richer error column; today the UI just
+  /// uses [message] for the user-visible string.
+  final String code;
+  final String message;
+
+  const RomSyncException(this.code, this.message);
+
+  @override
+  String toString() => 'RomSyncException($code): $message';
+}
+
 /// Manages Bluetooth Low Energy communication with PET-TRACKER-ROM tags.
 ///
 /// MLP wire format only: 15-byte `HourRecord` v4 records over the ROM
@@ -449,7 +475,10 @@ class BleService {
       if (!await _syncTimeToTagWithRetry()) {
         await sub.cancel();
         timeout.cancel();
-        return [];
+        throw const RomSyncException(
+          'presync_time_failed',
+          'Pre-sync time write to the tag failed.',
+        );
       }
 
       await Future<void>.delayed(BleConfig.romPreSyncDelay);
@@ -467,7 +496,10 @@ class BleService {
       } catch (_) {
         await sub.cancel();
         timeout.cancel();
-        return [];
+        throw const RomSyncException(
+          'write_failed',
+          'Failed to write the ROM-sync command to the tag.',
+        );
       }
 
       final result = await completer.future;
@@ -481,7 +513,17 @@ class BleService {
             'message': 'time_ack_failed',
             'totalRecords': result.length,
           });
-          return [];
+          // #85 / #86: do NOT persist `result`. The tag still considers
+          // these hours undelivered (we never confirmed the time ACK), so
+          // it will resend them on the next sync. Saving partials here
+          // and then accepting the resend creates two paths to truth that
+          // can drift; throwing without records keeps "local DB == tag
+          // buffer state" simple, and the user gets one "try again"
+          // message instead of "we kind of saved some of it".
+          throw const RomSyncException(
+            'time_ack_failed',
+            'The tag did not acknowledge the post-sync time write.',
+          );
         }
       }
 

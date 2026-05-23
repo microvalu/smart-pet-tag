@@ -129,6 +129,24 @@ class _SyncScreenState extends State<SyncScreen> with TickerProviderStateMixin {
         throw Exception('Tag does not expose the MLP data characteristic');
       }
       await _syncRom();
+    } on RomSyncException catch (_) {
+      // #85 / #86: BleService aborted the sync mid-protocol — the tag's
+      // buffer is unchanged, so any records that streamed before the
+      // abort are deliberately NOT persisted (the tag will resend them
+      // on the next successful sync). Show a single proximity-prompt
+      // message; "try again later" is the only useful action here.
+      if (mounted) {
+        setState(() {
+          _progress = SyncProgress.error(
+            errorMessage:
+                "Sync didn't finish — keep your phone near the tag and try "
+                'again.',
+            startTime: _progress.startTime,
+          );
+          _status = '';
+        });
+        await _logSync(false);
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
