@@ -1,10 +1,10 @@
 name: Bug Finder
 
-# Scheduled Cursor agent that hunts real correctness bugs and firmware-app
-# contract drift. Runs twice weekly (Mon + Thu) — Monday is the weekly
-# deep sweep, Thursday is a focused mid-week catchup. Read-only on the
-# working tree; writes only the report and findings JSON, which a
-# downstream step turns into GitHub issues.
+# Scheduled Claude Code agent that hunts real correctness bugs and
+# firmware-app contract drift. Runs twice weekly (Mon + Thu) — Monday is
+# the weekly deep sweep, Thursday is a focused mid-week catchup.
+# Read-only on the working tree; writes only the report and findings
+# JSON, which a downstream step turns into GitHub issues.
 #
 # Phased rollout (override via workflow_dispatch input or repo variable):
 #   shadow → no issues created (default for week 1)
@@ -12,14 +12,15 @@ name: Bug Finder
 #   p0p1   → P0 and P1 issues with the 5/run cap (week 3+)
 #
 # Set the repo variable BUG_FINDER_MODE to flip phases without code edits.
-# Required repo secret: CURSOR_API_KEY.
-# Optional repo variable: CURSOR_AGENT_MODEL (defaults to a sensible pick).
+# Required repo secret: CLAUDE_CODE_OAUTH_TOKEN (generate via
+# `claude setup-token` locally and add as a repo secret).
+# Optional repo variable: CLAUDE_MODEL (defaults to claude-sonnet-4-6).
 
 on:
   schedule:
     # 13:00 UTC ≈ 20:00 ICT, off-peak. Mon = weekly deep sweep + deps,
     # Thu = focused diff sweep (last 96 h — see lookback note in
-    # .cursor/agents/bug-finder.task.md).
+    # .github/agents/bug-finder.task.md).
     - cron: "0 13 * * 1,4"
   workflow_dispatch:
     inputs:
@@ -59,7 +60,7 @@ jobs:
     env:
       FLUTTER_VERSION: "3.41.0"
       BUG_FINDER_MODE: ${{ github.event.inputs.mode != '' && github.event.inputs.mode || vars.BUG_FINDER_MODE || 'shadow' }}
-      CURSOR_AGENT_MODEL: ${{ vars.CURSOR_AGENT_MODEL || 'auto' }}
+      CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'claude-sonnet-4-6' }}
       MAX_ISSUES_PER_RUN: "5"
 
     steps:
@@ -84,7 +85,7 @@ jobs:
           echo "BUG_FINDER_DATE=$DATE" >> "$GITHUB_ENV"
           echo "BUG_FINDER_DOW=$DOW"   >> "$GITHUB_ENV"
           echo "BUG_FINDER_RUN_MODE=$RUN_MODE" >> "$GITHUB_ENV"
-          echo "Date=$DATE DOW=$DOW RunMode=$RUN_MODE IssueMode=$BUG_FINDER_MODE Model=$CURSOR_AGENT_MODEL"
+          echo "Date=$DATE DOW=$DOW RunMode=$RUN_MODE IssueMode=$BUG_FINDER_MODE Model=$CLAUDE_MODEL"
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -127,42 +128,40 @@ jobs:
             echo "No previous report available (first run or expired artifact)."
           fi
 
-      - name: Install Cursor CLI
+      - name: Install Claude Code CLI
         run: |
           set -euo pipefail
-          curl -fsSL https://cursor.com/install | bash
+          curl -fsSL https://claude.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Run Cursor bug-finder agent
+      - name: Run Claude bug-finder agent
         id: agent
         env:
-          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           set -euo pipefail
-          if [[ -z "${CURSOR_API_KEY:-}" ]]; then
-            echo "::error::CURSOR_API_KEY secret is not set; skipping agent run."
+          if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
+            echo "::error::CLAUDE_CODE_OAUTH_TOKEN secret is not set; skipping agent run."
             exit 1
           fi
 
           # Build the prompt with today's substitutions baked in.
           PROMPT="$(BUG_FINDER_DATE="${BUG_FINDER_DATE}" BUG_FINDER_DOW="${BUG_FINDER_DOW}" \
-            envsubst < .cursor/agents/bug-finder.task.md)"
+            envsubst < .github/agents/bug-finder.task.md)"
 
-          MODEL_ARG=()
-          if [[ "$CURSOR_AGENT_MODEL" != "auto" && -n "$CURSOR_AGENT_MODEL" ]]; then
-            MODEL_ARG=(--model "$CURSOR_AGENT_MODEL")
-          fi
-
-          # --force trusts the workspace non-interactively; the agent is
-          # already constrained to read-only behavior by its system prompt
-          # and the workflow runs against a checked-out copy of main.
-          echo "Running cursor-agent (model=${CURSOR_AGENT_MODEL})..."
-          cursor-agent "${MODEL_ARG[@]}" \
-            --force \
+          # bypassPermissions trusts the workspace non-interactively; the
+          # agent is already constrained to read-only behaviour by its
+          # system prompt (write only to bug-finder-report.md +
+          # bug-finder-findings.json) and the workflow runs against a
+          # checked-out copy of main.
+          echo "Running claude (model=${CLAUDE_MODEL})..."
+          claude -p "$PROMPT" \
+            --model "${CLAUDE_MODEL}" \
+            --permission-mode bypassPermissions \
+            --max-turns 40 \
             --output-format text \
-            -p "$PROMPT" \
             > .bug-finder/agent-stdout.log 2>&1 || {
-              echo "::error::cursor-agent exited non-zero. See agent-stdout.log artifact."
+              echo "::error::claude exited non-zero. See agent-stdout.log artifact."
               tail -200 .bug-finder/agent-stdout.log || true
               # Ensure downstream steps see a deterministic empty result rather
               # than guessing — the script will skip issue creation cleanly.

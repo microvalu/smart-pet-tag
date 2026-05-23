@@ -59,4 +59,4 @@ specific test commands. "CI" alone is not a test plan. -->
 
 ## Linked work
 
-<!-- Plan in .cursor/plans/, ADR in docs/adr/, issue, or related PR. -->
+<!-- Linked issue, ADR in docs/adr/, related PR, or plan reference. -->

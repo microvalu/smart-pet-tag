@@ -6,8 +6,8 @@ has happened.
 
 This is **separate** from the scheduled [bug-finder](../bug-finder/README.md)
 agent (which opens findings). The **issue-followup** agent prompts live in
-[`.cursor/agents/issue-followup.system.md`](../../.cursor/agents/issue-followup.system.md)
-and [`.cursor/agents/issue-followup.task.md`](../../.cursor/agents/issue-followup.task.md).
+[`.github/agents/issue-followup.system.md`](../../.github/agents/issue-followup.system.md)
+and [`.github/agents/issue-followup.task.md`](../../.github/agents/issue-followup.task.md).
 
 ## Prerequisites
 
@@ -35,8 +35,8 @@ touched issue in the **same** pass:
    still needs field or bench proof. No issue should be labeled without a comment, and
    comments without the label are incomplete for this workflow.
 
-Agent prompts that encode this: [`.cursor/agents/issue-followup.system.md`](../../.cursor/agents/issue-followup.system.md)
-and [`.cursor/agents/issue-followup.task.md`](../../.cursor/agents/issue-followup.task.md).
+Agent prompts that encode this: [`.github/agents/issue-followup.system.md`](../../.github/agents/issue-followup.system.md)
+and [`.github/agents/issue-followup.task.md`](../../.github/agents/issue-followup.task.md).
 
 ## Script helper
 
@@ -63,9 +63,9 @@ Dry run:
 DRY_RUN=1 scripts/agents/gh-issue-followup.sh add-label 14 15
 ```
 
-## Invoking the Cursor agent
+## Invoking the Claude Code agent
 
-1. Open **Cursor agent** with the **issue-followup** task file pasted or referenced.
+1. Open **Claude Code agent** with the **issue-followup** task file pasted or referenced.
 2. Supply: branch name, PR link, and issue numbers (or ask the agent to parse the
    latest commit message).
 3. Confirm the agent completes **label + comment** for every issue (see **Required flow**).

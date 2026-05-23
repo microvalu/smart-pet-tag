@@ -1,6 +1,6 @@
 # Efficiency-Architect — Task Prompt (per-run)
 
-This is the prompt the workflow passes to `cursor-agent -p`. Iterate here
+This is the prompt the workflow passes to `claude -p`. Iterate here
 when you want to change *what* the agent does this run; iterate in
 `efficiency-architect.system.md` only when you want to change *who it is*.
 
@@ -16,8 +16,8 @@ when you want to change *what* the agent does this run; iterate in
 
 ## Steps
 
-1. Read `.cursor/agents/efficiency-architect.system.md` first, then
-   `.cursor/agents/efficiency-architect.checklist.md`.
+1. Read `.github/agents/efficiency-architect.system.md` first, then
+   `.github/agents/efficiency-architect.checklist.md`.
 2. Read the project foundation at `AGENTS.md` and every scoped `AGENTS.md`
    for directories you plan to comment on.
 3. Read the pre-collected signals under `.efficiency-architect/`:
@@ -28,11 +28,11 @@ when you want to change *what* the agent does this run; iterate in
    - `previous-report.md` (last efficiency-architect run, for dedupe)
 4. Build the working set:
    - All of `lib/`, `hardware/firmware/`, `hardware/eda/`, `test/`,
-     `docs/`, `scripts/`, `.cursor/agents/`, `.github/workflows/`.
+     `docs/`, `scripts/`, `.github/agents/`, `.github/workflows/`.
    - Diff lookback: `git log --since="${EFFICIENCY_ARCHITECT_WINDOW}"
      --stat` and `git diff "@{${EFFICIENCY_ARCHITECT_WINDOW} ago}"..HEAD`.
 5. Walk the **five categories** in
-   `.cursor/agents/efficiency-architect.checklist.md`, in order. For each,
+   `.github/agents/efficiency-architect.checklist.md`, in order. For each,
    either record a finding or write a one-line "no signal this run" in the
    markdown so the reader can see it was considered.
 6. Dedupe against `previous-report.md`: if a finding's fingerprint appears

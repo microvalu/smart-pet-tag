@@ -101,8 +101,7 @@ When a check finds nothing, do not write a finding. Silence is the success case.
 - **`_upgradeTables` branch that drops a column or rewrites data without a
   migration test** → P1 (P0 if reachable on user devices).
 - **Re-introducing `walk`, `run`, `steps`, or `sleep` columns** → P1
-  (architecturally forbidden by MLP; see
-  `.cursor/plans/mlp_motion_intelligence_e4b8c0d1.plan.md`).
+  (architecturally forbidden by MLP; see `docs/mlp-spec.md`).
 
 ### T1.7 — Stream / timer / connection lifecycle (P1)
 

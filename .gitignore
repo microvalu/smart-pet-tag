@@ -128,12 +128,14 @@ test/.test_coverage.dart
 # IDE
 .vscode/
 .idea/
-# .cursor/ is partially tracked: agent prompts and rules are version-controlled
-# (the bug-finder workflow needs them in CI), local plans are not.
-.cursor/plans/
-.cursor/cache/
-.cursor/logs/
-.cursor/tmp/
+# .claude/ is partially tracked: settings.json is committed; per-session
+# local state (plans, cache, logs, tmp) is not. CI prompts live under
+# .github/agents/ and are tracked there.
+.claude/plans/
+.claude/cache/
+.claude/logs/
+.claude/tmp/
+.claude/settings.local.json
 
 # Build artifacts
 *.apk

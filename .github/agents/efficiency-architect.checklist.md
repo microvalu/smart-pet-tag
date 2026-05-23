@@ -169,7 +169,7 @@ without citations, drop the finding.
 
 ### C5.3 — Prompt drift vs current `AGENTS.md`
 
-- Diff `.cursor/agents/<name>.{system,task,checklist}.md` references
+- Diff `.github/agents/<name>.{system,task,checklist}.md` references
   against the current `AGENTS.md`:
   - Hard contracts that have changed (15B record, schema version,
     UUIDs) but the agent prompt still cites old values.

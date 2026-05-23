@@ -1,6 +1,6 @@
 # Bug-Finder — Task Prompt (per-run)
 
-This is the prompt the workflow passes to `cursor-agent -p`. Iterate here when
+This is the prompt the workflow passes to `claude -p`. Iterate here when
 you want to change *what* the agent does this run; iterate in
 `bug-finder.system.md` only when you want to change *who it is*.
 
@@ -25,8 +25,8 @@ demand from a `workflow_dispatch` invocation.
 
 ## Steps
 
-1. Read `.cursor/agents/bug-finder.system.md`
-   first, then `.cursor/agents/bug-finder.checklist.md`.
+1. Read `.github/agents/bug-finder.system.md`
+   first, then `.github/agents/bug-finder.checklist.md`.
 2. Read the project foundation at `AGENTS.md`.
 3. Read pre-collected signals if they exist:
    - `.bug-finder/analyze.txt`

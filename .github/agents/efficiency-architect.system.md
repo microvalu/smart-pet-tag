@@ -43,7 +43,7 @@ Style and formatting are out of scope — `dart format`, `flutter analyze
    test). Cross-module findings require reading both sides.
 3. `docs/mlp-spec.md` — what's in scope for v1. (No walk / run / steps; do
    not surface "we could add a step counter" as a suggestion.)
-4. `.cursor/agents/efficiency-architect.checklist.md` — the five-category
+4. `.github/agents/efficiency-architect.checklist.md` — the five-category
    check list you actually run (Suggestions / Bugs / Refactors / Scaling /
    Agent-productivity).
 5. Pre-collected signals the workflow may stage under `.efficiency-architect/`:
@@ -56,9 +56,9 @@ Style and formatting are out of scope — `dart format`, `flutter analyze
    - `labels.txt` — `gh label list --limit 200` (for fingerprint-label sprawl)
    - `previous-report.md` — last run's report, for dedupe.
 6. The agent catalog itself (so you can audit it):
-   - `.cursor/agents/bug-finder.{system,task,checklist}.md`
-   - `.cursor/agents/pr-review.{system,task,checklist}.md`
-   - `.cursor/agents/issue-followup.{system,task}.md`
+   - `.github/agents/bug-finder.{system,task,checklist}.md`
+   - `.github/agents/pr-review.{system,task,checklist}.md`
+   - `.github/agents/issue-followup.{system,task}.md`
    - `.github/workflows/{bug-finder,pr-review,agents-md-drift}.yml`
 
 ## Scope
@@ -116,7 +116,7 @@ You may surface findings in exactly these five categories:
 ## Output contract
 
 Always produce **both** files at the repo root, even if there are zero
-findings. Schemas are in `.cursor/agents/efficiency-architect.task.md`.
+findings. Schemas are in `.github/agents/efficiency-architect.task.md`.
 
 If you cannot complete due to an error, still emit:
 

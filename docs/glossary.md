@@ -262,22 +262,9 @@ Markdown files, one per major directory, that give an AI agent scoped
 guardrails when editing inside that subtree. Root file is
 [AGENTS.md](../AGENTS.md); see the catalog there for the full list.
 
-### Cursor rule (`.mdc`)
-
-A YAML-front-matter markdown file under `.cursor/rules/` that Cursor
-auto-attaches to a session based on globs or `alwaysApply`. Repo-wide
-hard contracts live in
-[.cursor/rules/contracts.mdc](../.cursor/rules/contracts.mdc).
-
 ### Bug-finder
 
-The twice-weekly Cursor agent that scans the repo for real correctness bugs
-and contract drift. Read-only on the working tree; opens deduped
+The twice-weekly Claude Code agent that scans the repo for real correctness
+bugs and contract drift. Read-only on the working tree; opens deduped
 GitHub issues. Operator's manual:
 [docs/bug-finder/README.md](bug-finder/README.md).
-
-### Plan
-
-A markdown file under `.cursor/plans/` with YAML frontmatter (`name`,
-`overview`, `todos[]`, `isProject`) that captures a multi-step task.
-Local to the developer (gitignored).
