@@ -27,6 +27,7 @@ dependencies:
   shared_preferences: ^2.5.5
   file_picker: ^11.0.2
   crypto: ^3.0.7
+  pub_semver: ^2.1.5
 
 dev_dependencies:
   flutter_test:

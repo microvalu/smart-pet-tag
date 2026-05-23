@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:pub_semver/pub_semver.dart' as semver;
 import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/models/firmware_release.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
@@ -33,12 +34,18 @@ enum _UpdateStage {
 /// Flow (prod channel, default):
 ///   1. Read current version from the tag via DIS Software Revision.
 ///   2. Pull `firmware/prod` manifest from Firestore.
-///   3. If `manifest.version != current`, offer "Install". Note: this is a
-///      plain string inequality, not a semver-greater-than. The dev channel
-///      intentionally allows downgrades (test images, rollbacks), and the
-///      prod channel relies on the publisher to monotonically bump the
-///      manifest. A semver-newer guard for the prod channel is tracked as a
-///      follow-up (see #73).
+///   3. Decide whether to offer "Install":
+///        - **prod channel:** strict semver — the manifest is offered only
+///          when `manifest.version > current` per `pub_semver`. Downgrades
+///          and same-version reinstalls are NOT offered (this is the #80
+///          guard against a misedited manifest shipping a regression to
+///          field tags). If either version string isn't valid semver the
+///          guard falls back to plain string inequality so a malformed
+///          manifest still surfaces visibly instead of silently being
+///          hidden.
+///        - **dev channel:** plain string inequality, unchanged. Engineers
+///          rely on this to roll test images backwards and to install
+///          arbitrarily-tagged builds.
 ///   4. Download the `.zip` from Firebase Storage, sha256-verify.
 ///   5. Disconnect, then run Adafruit BLEDfu via `nordic_dfu`.
 ///   6. After reboot, reconnect and confirm the new version.
@@ -69,6 +76,39 @@ class FirmwareUpdateScreen extends StatefulWidget {
   /// this id and connects before reading the current firmware version.
   /// `nordic_dfu` reconnects to this address after the bootloader handoff.
   final String tagId;
+
+  /// Channel-aware "should we offer this manifest?" check.
+  ///
+  /// - Prod: strict semver — manifest must parse as semver-greater-than
+  ///   the current version. This is the #80 guard so a misedited manifest
+  ///   can't downgrade field tags. If either string isn't valid semver
+  ///   we fall back to inequality so a malformed manifest still surfaces
+  ///   visibly instead of being silently hidden.
+  /// - Dev: plain string inequality — engineers rely on this to install
+  ///   arbitrarily-tagged builds and roll test images backwards.
+  ///
+  /// An unknown current version (no DIS read yet, or the tag reported
+  /// `unknown`) always offers the manifest on both channels: we can't
+  /// validate they're already on it, and the user explicitly tapped
+  /// Update.
+  @visibleForTesting
+  static bool isManifestNewer({
+    required String? current,
+    required String manifestVersion,
+    required FirmwareChannel channel,
+  }) {
+    if (current == null || current == 'unknown') return true;
+    if (channel == FirmwareChannel.dev) return manifestVersion != current;
+    try {
+      final c = semver.Version.parse(current);
+      final m = semver.Version.parse(manifestVersion);
+      return m > c;
+    } on FormatException {
+      // Malformed version on either side — surface visibly rather than
+      // hide it; the publisher / engineer will see the offer and notice.
+      return manifestVersion != current;
+    }
+  }
 
   @override
   State<FirmwareUpdateScreen> createState() => _FirmwareUpdateScreenState();
@@ -240,8 +280,11 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
         return;
       }
       final current = _currentVersion;
-      final isNewer =
-          current == null || current == 'unknown' || release.version != current;
+      final isNewer = FirmwareUpdateScreen.isManifestNewer(
+        current: current,
+        manifestVersion: release.version,
+        channel: _channel,
+      );
       setState(() {
         _release = release;
         _stage = isNewer
