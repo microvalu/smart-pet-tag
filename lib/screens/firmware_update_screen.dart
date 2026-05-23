@@ -623,65 +623,77 @@ class _IdleBody extends StatelessWidget {
     final notes = release?.releaseNotes;
     final showWhatsNew = notes != null && notes.trim().isNotEmpty;
 
+    // Layout: a scrollable upper region holds the status block ("Update
+    // available", icon + title + subtitle) with the "What's new" card
+    // directly underneath it — release notes are the natural next read
+    // for a user who just saw "Update available", so keep them in
+    // proximity rather than centring the card in the middle of the
+    // screen. The Update / Check-again CTA stays pinned at the bottom
+    // so it's always reachable even when notes are long enough to
+    // scroll.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Upper: status block (icon + title + subtitle). Anchored to the
-        // top of the body instead of vertically centred so it shares the
-        // page with the "What's new" card cleanly.
-        Padding(
-          padding: const EdgeInsets.only(top: UiConfig.paddingLarge),
-          child: GestureDetector(
-            // Keeps the 7-tap dev-unlock gesture reachable even though
-            // the screen's top _VersionLabel is hidden in this stage.
-            onTap: state._onVersionLabelTapped,
-            behavior: HitTestBehavior.opaque,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: UiConfig.paddingLarge,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Icon(status.icon, size: 56, color: status.iconColor),
-                  const SizedBox(height: UiConfig.paddingMedium),
-                  Text(
-                    status.title,
-                    style: AppTextStyles.heading2,
-                    textAlign: TextAlign.center,
-                  ),
-                  if (status.subtitle != null) ...[
-                    const SizedBox(height: UiConfig.paddingSmall),
-                    Text(
-                      status.subtitle!,
-                      style: AppTextStyles.bodyMedium.copyWith(
-                        color: AppColors.textSecondary,
-                        height: 1.4,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                  if (state._devToggleVisible) ...[
-                    const SizedBox(height: UiConfig.paddingLarge),
-                    _ChannelSwitcher(
-                      current: state._channel,
-                      onChanged: state._switchChannel,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-        // Middle: "What's new" card centred in the remaining space when
-        // we have notes to show; otherwise a Spacer keeps the button
-        // anchored to the bottom and the status block to the top.
         Expanded(
-          child: Center(
-            child: showWhatsNew
-                ? _WhatsNewCard(notes: notes)
-                : const SizedBox.shrink(),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(
+              top: UiConfig.paddingLarge,
+              bottom: UiConfig.paddingLarge,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Status block — wrapped in a GestureDetector so the
+                // 7-tap dev-unlock gesture stays reachable even though
+                // the screen's top _VersionLabel is hidden in this
+                // stage. Tap region is scoped to the status area only;
+                // taps on the "What's new" card below pass through.
+                GestureDetector(
+                  onTap: state._onVersionLabelTapped,
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: UiConfig.paddingLarge,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Icon(status.icon, size: 56, color: status.iconColor),
+                        const SizedBox(height: UiConfig.paddingMedium),
+                        Text(
+                          status.title,
+                          style: AppTextStyles.heading2,
+                          textAlign: TextAlign.center,
+                        ),
+                        if (status.subtitle != null) ...[
+                          const SizedBox(height: UiConfig.paddingSmall),
+                          Text(
+                            status.subtitle!,
+                            style: AppTextStyles.bodyMedium.copyWith(
+                              color: AppColors.textSecondary,
+                              height: 1.4,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                        if (state._devToggleVisible) ...[
+                          const SizedBox(height: UiConfig.paddingLarge),
+                          _ChannelSwitcher(
+                            current: state._channel,
+                            onChanged: state._switchChannel,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                if (showWhatsNew) ...[
+                  const SizedBox(height: UiConfig.paddingLarge),
+                  _WhatsNewCard(notes: notes),
+                ],
+              ],
+            ),
           ),
         ),
         SizedBox(
@@ -864,13 +876,15 @@ class _UpdateDetailLayout extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: UiConfig.paddingMedium),
-                const Divider(),
-                const SizedBox(height: UiConfig.paddingSmall),
-                _BulletSection(
-                  header: 'Update information',
-                  bullets: infoBullets,
-                ),
-                const SizedBox(height: UiConfig.paddingSmall),
+                if (infoBullets.isNotEmpty) ...[
+                  const Divider(),
+                  const SizedBox(height: UiConfig.paddingSmall),
+                  _BulletSection(
+                    header: 'Update information',
+                    bullets: infoBullets,
+                  ),
+                  const SizedBox(height: UiConfig.paddingSmall),
+                ],
                 const Divider(),
                 const SizedBox(height: UiConfig.paddingSmall),
                 const _BulletSection(
@@ -1058,11 +1072,11 @@ class _ActiveUpdateBody extends StatelessWidget {
     return _UpdateDetailLayout(
       title: title,
       releaseNotes: release?.releaseNotes,
-      infoBullets: [
-        if (release != null) 'Version: ${release.version}',
-        if (state._currentVersion != null) 'From: ${state._currentVersion}',
-        if (release != null) 'Channel: ${release.channel.name}',
-      ],
+      // Loading-state body: hide the Version / From / Channel chrome —
+      // reads as debug noise while the user is waiting on a progress
+      // bar. The pre-install _UpdateAvailableBody keeps these bullets
+      // since that's where they help the user decide to install.
+      infoBullets: const [],
       bottom: _BottomProgress(
         percent: percent,
         timeLeft: _formatTimeLeft(percent, startedAt),
