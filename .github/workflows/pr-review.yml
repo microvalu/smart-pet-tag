@@ -280,9 +280,23 @@ jobs:
             exit 0
           fi
 
+          # Defensive: the cursor-agent step earlier in the job has been
+          # observed to leave gh's auth state in a way that makes the next
+          # `gh ... --json …` (GraphQL) call return HTTP 401. Force gh to
+          # re-read the workflow-issued token from $GH_TOKEN by clearing
+          # any local hosts.yml that may have been written.
+          rm -f "$HOME/.config/gh/hosts.yml" || true
+
           # Get the list of paths in this PR's diff. Inline anchors must
-          # reference one of these.
-          PR_FILES_JSON=$(gh pr view "$PR_NUMBER" --json files --jq '[.files[].path]')
+          # reference one of these. If this graphql call fails for any
+          # reason (transient 401, network blip), fall back to body-only
+          # rather than dropping the review entirely — the review markdown
+          # is the load-bearing artifact; inline anchors are a nice-to-have.
+          if ! PR_FILES_JSON=$(gh pr view "$PR_NUMBER" --json files --jq '[.files[].path]' 2>&1); then
+            echo "::warning::gh pr view --json files failed (${PR_FILES_JSON}); falling back to body-only"
+            post_body_only
+            exit 0
+          fi
           echo "PR files: $(jq 'length' <<<"$PR_FILES_JSON")"
 
           # Head commit SHA. Including this in the top-level review payload
@@ -290,7 +304,11 @@ jobs:
           # (new format) rather than legacy diff positions. Without it, the
           # API silently downgrades line-anchored comments to position-only,
           # which mis-anchors on modified (non-new) files.
-          HEAD_SHA=$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid')
+          if ! HEAD_SHA=$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid' 2>&1); then
+            echo "::warning::gh pr view --json headRefOid failed (${HEAD_SHA}); falling back to body-only"
+            post_body_only
+            exit 0
+          fi
           echo "Head SHA: $HEAD_SHA"
 
           # Build the comments[] array from findings[]. Each comment carries
