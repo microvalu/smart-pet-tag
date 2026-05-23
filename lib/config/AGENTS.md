@@ -17,6 +17,11 @@ the firmware**; treat those as a contract surface.
 - `activity_config.dart`, `ui_config.dart`, `validation_config.dart` —
   thresholds and limits used by the UI / models.
 - `firestore_config.dart`, `image_config.dart` — cloud + asset config.
+- `app_info_config.dart` — app display name, tagline, semver, build
+  number. Single source of truth for what splash/login render.
+- `build_config.dart` — `BuildConfig.isBeta`, read from
+  `--dart-define=BETA=true`. Compile-time gate for the cloud activity
+  pipe (#74) and any other BETA-only UI.
 - `firmware_channel.dart` — OTA channel enum (`prod`/`dev`), Firestore
   manifest paths, Storage prefixes, prefs keys, and the long-press
   dev-unlock threshold. Runtime state lives in

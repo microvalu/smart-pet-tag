@@ -4,6 +4,14 @@ Full-screen UI components.
 
 ## Screens
 
+### `login_screen.dart`
+Google Sign-In entry point. Shown until `AuthService.authStateChanges`
+emits a non-null user; the root navigator then swaps to
+`pets_list_screen.dart`.
+- Google button → `AuthService.signInWithGoogle()`
+- Inline error surface (cancelled / network / disallowed)
+- Tagline + app branding from `AppInfo`
+
 ### `pets_list_screen.dart`
 Main screen showing list of registered pets.
 - Displays all pets
@@ -34,6 +42,13 @@ Activity visualization screen.
 - Hourly bar chart breakdown
 - Date selector
 - Pull-to-refresh
+
+### `postmortem_viewer_screen.dart`
+Read-only viewer for a parsed post-mortem log fetched from a tag.
+- Boot/ring stats header
+- Vertically-scrolling entry list
+- Copy-to-clipboard for pasting into a GitHub issue
+- Source file path (if cached on disk) for sharing via Files app
 
 ## Pattern
 

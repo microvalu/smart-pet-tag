@@ -66,6 +66,36 @@ Abstract `FirmwareReleaseSource` + `FirebaseFirmwareReleaseSource` impl.
 Keeps `FirmwareReleaseService` unit-testable without `fake_cloud_firestore`
 or storage mocks.
 
+### `auth_service.dart`
+Google Sign-In + Firebase Auth wrapper.
+
+**Responsibilities:**
+- `signInWithGoogle()`, `signOut()`, `currentUser`, `authStateChanges`.
+- Maps `FirebaseAuthException` codes to user-facing messages.
+
+Called out as load-bearing in the root [AGENTS.md](../../AGENTS.md) — UI
+gates the cloud-sync surface on `authStateChanges`.
+
+### `hour_record_parser.dart`
+Parses the **15-byte HourRecord v4** wire frame received from the tag
+during ROM sync. The decoded `HourRecordParsed` is what the rest of the
+app sees — no other code touches the raw bytes.
+
+**Wire contract (P0):** the layout is fixed in
+[hardware/firmware/types.h](../../hardware/firmware/types.h); any change
+must update [test/protocol/hour_record_vectors.json](../../test/protocol/hour_record_vectors.json)
+in the same PR, or `protocol-contract` CI fails.
+
+### `postmortem_log_service.dart`
+Fetches and decodes the post-mortem ring-buffer log from a tag (the
+firmware-side fault/crash trail). Decodes the on-tag wire format defined
+in [docs/postmortem-log-design.md](../../docs/postmortem-log-design.md)
+and implemented in
+[hardware/firmware/postmortem.cpp](../../hardware/firmware/postmortem.cpp).
+Caches the parsed `PostMortemFile` to disk so the viewer screen can
+re-open it offline. Surfaces a `isVersionMismatch` flag when the on-tag
+format version drifts from `BleConfig.postMortemFormatVersion`.
+
 ### `storage_service.dart`
 Database operations service.
 

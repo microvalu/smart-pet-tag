@@ -34,6 +34,8 @@ hardware/eda/
 │   ├── nets.py                     pin-map / top-level net registry
 │   ├── parts.py                    shared R / C / L templates
 │   ├── build.py                    chdir(build/) helper + run_generators()
+│   ├── intermediates.py            where SKiDL's transient *.erc / *.log /
+│   │                               *_sklib.py / *.dot land (build/.intermediates/)
 │   ├── supply.py                   CR2477 + Q1 + LDO + Schottky
 │   ├── battery_sense.py            ECO-1 — high-Z divider on P0.04
 │   ├── mcu.py                      nRF52840 + DC/DC + crystals + NFC tie-down
@@ -42,7 +44,17 @@ hardware/eda/
 │   ├── switches.py                 RESET / USER / BOOT
 │   ├── led.py                      LED1
 │   ├── antenna.py                  CA-C03 + pi-network match
-│   └── jtag.py                     SWD header
+│   ├── jtag.py                     SWD header
+│   ├── clustered_dot.py            groups parts by hiertuple → cluster_* boxes
+│   │                               in the diagram_clustered.{png,svg} render
+│   ├── per_section_schematic.py    experimental: SKiDL auto-router per
+│   │                               subcircuit, one subprocess per section
+│   ├── consolidate_sections.py     merges sections/*.kicad_sch → one whole-board
+│   │                               sheet via same-named global_labels (no wires)
+│   ├── consolidate.py              merges per-section PDFs from
+│   │                               build/.intermediates/sections/ → one review PDF
+│   └── title_block.py              rewrites Date/Rev/Company/Comments on
+│                                   SKiDL-emitted .kicad_sch before export
 └── build/                          generated outputs (gitignored)
 ```
 
