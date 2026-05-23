@@ -38,7 +38,14 @@ jobs:
       - name: Run drift detector
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Ensure origin/<base> is reachable.
-          git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF}"
+          # Ensure origin/<base> is reachable. Authenticate the fetch
+          # explicitly with GITHUB_TOKEN — relying on the auth header
+          # actions/checkout persisted in local git config has been
+          # flaky on PR-synchronize re-runs after the repo was
+          # transferred, surfacing as
+          #   fatal: could not read Username for 'https://github.com'
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" \
+              fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF}"
           bash scripts/checks/check-agents-md-drift.sh --mode=ci
