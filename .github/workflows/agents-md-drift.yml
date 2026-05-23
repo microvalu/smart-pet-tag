@@ -40,15 +40,16 @@ jobs:
           GITHUB_BASE_REF: ${{ github.base_ref }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Ensure origin/<base> is reachable. Re-write the auth header
-          # in the local git config so the fetch authenticates whether
-          # or not actions/checkout's persisted header survived to this
-          # step. `--replace-all` collapses any pre-existing entries
-          # (avoiding the "Duplicate header: Authorization" 400 we hit
-          # when both checkout's basic header and our bearer header
-          # were sent together).
-          git config --local --replace-all \
-              http.https://github.com/.extraheader \
-              "AUTHORIZATION: bearer ${GH_TOKEN}"
-          git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF}"
+          # Ensure origin/<base> is reachable. Fetch via an
+          # authenticated URL so we don't depend on whatever state
+          # actions/checkout left in the local git config — earlier
+          # attempts to reuse / override its `extraheader` either
+          # surfaced "Duplicate header: Authorization" (header was
+          # present, ours stacked on top) or "could not read Username"
+          # (header was gone). The URL-embedded token works either way.
+          # Write the result under refs/remotes/origin/<base> so the
+          # token never lands in git config or reflog as a remote URL.
+          git fetch --no-tags --depth=1 \
+              "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+              "${GITHUB_BASE_REF}:refs/remotes/origin/${GITHUB_BASE_REF}"
           bash scripts/checks/check-agents-md-drift.sh --mode=ci
