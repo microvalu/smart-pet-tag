@@ -250,40 +250,53 @@ class BleService {
     _scanResultsSubscription = null;
   }
 
-  /// Scans for a pet tag by ID and returns the matching [ScanResult], or the
-  /// first available result as fallback. Returns null if no devices found.
+  /// Scans for a pet tag by ID and returns the matching [ScanResult].
+  ///
+  /// Listens to [scanResultsStream] for the entire [BleConfig.scanTimeout]
+  /// window and short-circuits as soon as the target [tagId] is seen.
+  /// Returns `null` only after the timeout expires without a match — empty
+  /// emissions while the scan is spinning up are ignored. See #95.
   Future<ScanResult?> scanForTag(String tagId) async {
     await startScan();
-
-    List<ScanResult>? scanResults;
     try {
-      await Future<void>.delayed(const Duration(seconds: 2));
-      scanResults = await scanResultsStream
-          .timeout(const Duration(seconds: 10))
-          .first;
-    } catch (_) {
-      try {
-        await startScan();
-        await Future<void>.delayed(const Duration(seconds: 2));
-        scanResults = await scanResultsStream
-            .timeout(const Duration(seconds: 8))
-            .first;
-      } catch (_) {
-        await stopScan();
-        return null;
+      return await awaitFirstMatch(
+        scanResultsStream,
+        tagId,
+        BleConfig.scanTimeout,
+      );
+    } finally {
+      await stopScan();
+    }
+  }
+
+  /// Resolves with the first [ScanResult] from [results] whose remote id
+  /// equals [tagId], or `null` if no match arrives within [timeout].
+  /// Empty batches (which `flutter_blue_plus` emits while the scan spins
+  /// up) are ignored — the timeout governs the wait, not the first
+  /// emission. See #95.
+  @visibleForTesting
+  static Future<ScanResult?> awaitFirstMatch(
+    Stream<List<ScanResult>> results,
+    String tagId,
+    Duration timeout,
+  ) {
+    final completer = Completer<ScanResult?>();
+    late StreamSubscription<List<ScanResult>> sub;
+    sub = results.listen((batch) {
+      for (final r in batch) {
+        if (r.device.remoteId.str == tagId && !completer.isCompleted) {
+          completer.complete(r);
+          return;
+        }
       }
-    }
-
-    await stopScan();
-
-    if (scanResults.isEmpty) return null;
-    final results = scanResults;
-
-    try {
-      return results.firstWhere((r) => r.device.remoteId.str == tagId);
-    } catch (_) {
-      return results.isNotEmpty ? results.first : null;
-    }
+    });
+    final timer = Timer(timeout, () {
+      if (!completer.isCompleted) completer.complete(null);
+    });
+    return completer.future.whenComplete(() async {
+      timer.cancel();
+      await sub.cancel();
+    });
   }
 
   /// Connects to the specified BLE device.
