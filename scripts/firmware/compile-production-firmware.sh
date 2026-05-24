@@ -46,13 +46,15 @@
 #                              "block < lfs->cfg->block_count" mount asserts; force-formats the
 #                              filesystem BEFORE mount; wipes EVERYTHING including calibration;
 #                              reflash without after. Requires storage.cpp to honor the flag.)
-#        --opt LEVEL           Override the BSP's `compiler.optimization_flag` (default
-#                              `-Ofast` in platform.txt). Defaults to `-Os` (size-biased,
-#                              shrinks the OTA image), applied to every C/C++/asm unit the
-#                              BSP recompiles — sketch, TinyUSB, LittleFS, FreeRTOS, BLE
-#                              wrappers. Precompiled `.a` archives (e.g. nRFCrypto) are
-#                              unaffected. Accepts any GCC -O level (`-Os`, `-O2`, `-O3`,
-#                              `-Ofast`, `-O0`).
+#        --opt LEVEL           Override the BSP's `compiler.optimization_flag`. Defaults
+#                              to `-Ofast` (matches the Adafruit nRF52 BSP). Applies to
+#                              every C/C++/asm unit the BSP recompiles — sketch, TinyUSB,
+#                              LittleFS, FreeRTOS, BLE wrappers. Precompiled `.a` archives
+#                              (e.g. nRFCrypto) are unaffected. Accepts any GCC -O level
+#                              (`-Os`, `-O2`, `-O3`, `-Ofast`, `-O0`). WARNING: `-Os`
+#                              produced a binary that didn't boot on the custom PCB (commit
+#                              bc193ab + 3.0.2 prod publish). Don't ship a non-default
+#                              level without bench-flashing via USB DFU first.
 #   -h,  --help                Show this help and exit.
 #
 # Examples:
@@ -112,7 +114,12 @@ WALL_SPEEDUP=""
 STORE_BUCKET=""
 CLEAR_STORAGE=0
 FORMAT_FS=0
-OPT="-Os"
+# Default matches the Adafruit nRF52 BSP's `compiler.optimization_flag=-Ofast`.
+# Tried defaulting to -Os (commit bc193ab) for OTA payload savings (~22%); the
+# resulting binary flashed cleanly but didn't boot — the BSP/SoftDevice/BLE
+# stack has at least one optimization-level dependency under -Os we haven't
+# isolated yet. Default is back to -Ofast until that's pinned down.
+OPT="-Ofast"
 
 usage() {
   awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"
