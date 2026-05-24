@@ -143,10 +143,20 @@ EOF
     ;;
   claude-stop)
     # Hash file:rule pairs so the same drift in the same files doesn't
-    # re-fire within a session. Don't hash line content — line numbers
-    # shift across edits and we don't want to keep re-nudging.
+    # re-fire within a session. Don't hash line numbers or content —
+    # they shift across edits and we don't want to keep re-nudging for
+    # the same logical issue.
+    #
+    # Each `matches` line looks like:  [tag] path/to/file.dart:NN:source
+    # `awk -F:` puts "[tag] path/to/file.dart" in $1; strip the bracket
+    # prefix to get the path, strip everything but the tag to get the
+    # rule.
     key=$(printf '%s\n' "$matches" \
-      | awk -F: '{ tag=$1; sub(/^\[/, "", tag); sub(/\] .*$/, "", tag); print tag":"$2 }' \
+      | awk -F: '{
+          tag=$1; sub(/^\[/, "", tag); sub(/\] .*$/, "", tag);
+          path=$1; sub(/^\[[^]]*\] /, "", path);
+          print path":"tag
+        }' \
       | sort -u)
     repo_key=$(printf '%s' "$git_root" | shasum -a 1 | awk '{print $1}')
     hash=$(printf '%s' "$key" | shasum -a 1 | awk '{print $1}')
