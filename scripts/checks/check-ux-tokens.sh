@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Detect drift from the consolidated UX token system.
 #
-# What this enforces in `lib/`:
+# Scope: every tracked (or untracked-in-working-tree) `.dart` file in the
+# repo. The two token-definition files are allowlisted below.
+#
+# What this enforces:
 #
 #   1. No raw `Color(0xRRGGBB)` / `Color.fromARGB(...)` / `Color.fromRGBO(...)`.
 #      Colors live in `lib/theme/app_theme.dart` as `AppColors.*`.
@@ -21,8 +24,8 @@
 # Two modes share the detection logic so CI and Claude Code stay aligned:
 #
 #   --mode=ci
-#     Walk tracked files under `lib/`, print a human report to stdout.
-#     Exit 1 if drift is found, 0 otherwise.
+#     Walk every tracked `.dart` file in the repo. Print a human report
+#     to stdout. Exit 1 if drift is found, 0 otherwise.
 #
 #   --mode=claude-stop
 #     Same detection. If drift is found AND we haven't already nudged the
@@ -102,7 +105,7 @@ RE_RADIUS='BorderRadius\.circular\([[:space:]]*[0-9]+(\.[0-9]+)?[[:space:]]*\)'
 
 scan() {
   local label="$1" pattern="$2"
-  git grep -nE --untracked "$pattern" -- 'lib/**/*.dart' 'lib/*.dart' 2>/dev/null \
+  git grep -nE --untracked "$pattern" -- '*.dart' 2>/dev/null \
     | while IFS= read -r line; do
         file="${line%%:*}"
         if is_allowed "$file"; then continue; fi
@@ -125,7 +128,7 @@ matches=$(printf '%s\n%s\n%s\n' "$color_hits" "$font_hits" "$radius_hits" \
 case "$MODE" in
   ci)
     cat <<EOF
-UX token drift found in lib/. The repo's UX tokens live in:
+UX token drift found. The repo's UX tokens live in:
 
   - lib/theme/app_theme.dart  (AppColors, AppFontSizes, AppTextStyles)
   - lib/config/ui_config.dart (UiConfig.padding*, UiConfig.radius*, ...)
@@ -158,7 +161,7 @@ EOF
     listing=$(printf '%s\n' "$matches" | sed 's/^/  /')
     reason=$(printf 'UX token check (Stop hook):
 
-Raw UX literals found in `lib/` that should use the consolidated tokens:
+Raw UX literals found that should use the consolidated tokens:
 
   - Colors → `AppColors.*` in lib/theme/app_theme.dart
   - Font sizes → `AppFontSizes.*` in lib/theme/app_theme.dart

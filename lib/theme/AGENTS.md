@@ -25,11 +25,12 @@ chart helper lives here — and is **enforced by CI**, see below.
 single Material `ThemeData` — most widgets should never need to reach
 past `Theme.of(context)`.
 
-## CI-enforced rules (lib/ only)
+## CI-enforced rules (every `.dart` file in the repo)
 
 The check is
 [scripts/checks/check-ux-tokens.sh](../../scripts/checks/check-ux-tokens.sh).
-It runs in the `Code Quality` CI job and fails the PR on any of:
+It scans every tracked `.dart` file — `lib/`, `test/`, anywhere — and
+fails the PR on any of:
 
 1. **Raw `Color(0x…)` / `Color.fromARGB(…)` / `Color.fromRGBO(…)`** —
    define it on `AppColors` and reference the token. The only file
