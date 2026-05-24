@@ -9,6 +9,7 @@ import 'package:smart_pet_tag/services/ble_service.dart';
 import 'package:smart_pet_tag/services/firmware_channel_service.dart';
 import 'package:smart_pet_tag/services/firmware_release_service.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:smart_pet_tag/widgets/app_snackbars.dart';
 import 'package:smart_pet_tag/widgets/tag_connection_sheet.dart';
 
@@ -26,6 +27,22 @@ enum _UpdateStage {
   verifying,
   done,
   error,
+}
+
+/// Sub-state for the post-flash done screen — distinguishes "we
+/// physically rediscovered the tag and read its new version" from "we
+/// flashed something but never saw the tag come back".
+enum _DoneVerifyStatus {
+  /// Rescan/reconnect is in flight.
+  verifying,
+
+  /// We saw the tag advertise again and read DIS Software Revision.
+  verified,
+
+  /// Scan timed out or reconnect/read failed. The flash itself succeeded
+  /// as far as nordic_dfu is concerned, but the user should be warned
+  /// the tag didn't come back automatically.
+  unreachable,
 }
 
 /// User-initiated firmware update over BLE.
@@ -87,6 +104,36 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
   StreamSubscription<DfuProgress>? _dfuSub;
   Completer<void>? _dfuCompleter;
 
+  /// True between `_runDfu` entry and the first `DfuUploading` event. The
+  /// BLE disconnect + 1s grace + 2s `rebootTime` + nordic_dfu's own
+  /// bootloader-scan/connect dance can take 4-6 seconds before any
+  /// progress events fire. Without this flag, the user stares at
+  /// "Installing update… 0%" looking stuck.
+  bool _dfuPreparing = false;
+
+  /// Fires after we've sat in [_UpdateStage.verifying] for too long with
+  /// no `onDfuCompleted`. Adafruit's BLEDfu sometimes drops the link
+  /// during the bootloader reboot before the library can report
+  /// completion — the image is uploaded and the tag will boot fine, but
+  /// the callback never lands. The fallback lets us show a "done" state
+  /// instead of leaving the user pinned at a 100% bar.
+  Timer? _verifyingFallback;
+
+  /// Sub-status of the [_UpdateStage.done] screen. The DFU library
+  /// declaring "completed" only confirms the image was transferred — it
+  /// doesn't confirm the bootloader accepted it or the new app firmware
+  /// booted. We rescan + reconnect + read DIS Software Revision to give
+  /// the user a concrete answer instead of a faith-based "Update
+  /// complete". See `_runPostFlashVerification`.
+  _DoneVerifyStatus _doneVerify = _DoneVerifyStatus.verifying;
+
+  /// The version string we actually read back from the tag after it
+  /// rebooted. Populated only when [_doneVerify] is `verified`. When the
+  /// flashed image happens to report the same string as before (e.g.
+  /// dev-channel rebuilds with no version bump), this still proves the
+  /// tag is alive — we just can't confirm a version change.
+  String? _verifiedVersion;
+
   /// Wall-clock anchors for "Time left:" estimates. Set when each phase
   /// begins so the layout can compute remaining time from elapsed/percent.
   /// Null outside the corresponding phase.
@@ -130,6 +177,7 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
   @override
   void dispose() {
     _dfuSub?.cancel();
+    _verifyingFallback?.cancel();
     final pending = _dfuCompleter;
     if (pending != null && !pending.isCompleted) {
       // Unblock any in-flight `await _dfuCompleter.future` so the awaiter
@@ -319,8 +367,17 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
 
   Future<void> _runDfu(File zip) async {
     // The app's BLE session must drop before the bootloader takes over.
+    // Bluetooth disconnect on Android isn't fully synchronous: even after
+    // the call returns, the GATT client and the link-layer connection
+    // can linger for a beat. Giving the radio an extra second here
+    // before nordic_dfu starts its own scan/connect cycle avoids a race
+    // where the library connects to the still-alive application session
+    // instead of the bootloader.
     await widget.bleService.disconnect();
+    await Future<void>.delayed(const Duration(seconds: 1));
     if (!mounted) return;
+
+    setState(() => _dfuPreparing = true);
 
     final completer = Completer<void>();
     _dfuCompleter = completer;
@@ -334,17 +391,34 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
               case DfuConnecting():
                 break;
               case DfuUploading(:final percent):
-                setState(() => _flashPercent = percent);
+                setState(() {
+                  if (_dfuPreparing) _dfuPreparing = false;
+                  _flashPercent = percent;
+                  // Image transfer is done; switch to the verifying view
+                  // immediately rather than parking the user on a 100%
+                  // bar while the bootloader validates + reboots
+                  // (typically 5-10 s, sometimes longer). Without this,
+                  // the UI looks stuck even though the tag is finishing
+                  // up correctly.
+                  if (percent >= 100 && _stage == _UpdateStage.flashing) {
+                    _stage = _UpdateStage.verifying;
+                    _startVerifyingFallback();
+                  }
+                });
               case DfuCompleted():
+                _verifyingFallback?.cancel();
                 setState(() {
                   _flashPercent = 100;
-                  _stage = _UpdateStage.verifying;
+                  _stage = _UpdateStage.done;
+                  _doneVerify = _DoneVerifyStatus.verifying;
                 });
+                unawaited(_runPostFlashVerification());
                 if (!completer.isCompleted) completer.complete();
             }
           },
           onError: (Object e) {
             if (!mounted) return;
+            _verifyingFallback?.cancel();
             setState(() {
               _stage = _UpdateStage.error;
               _errorMessage = 'DFU failed: $e';
@@ -369,13 +443,82 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
       return;
     } finally {
       _dfuCompleter = null;
+      _verifyingFallback?.cancel();
     }
-    if (!mounted) return;
-    if (_stage == _UpdateStage.verifying) {
-      // We can't reliably re-read DIS without a re-connect, which is out
-      // of scope for this PR (handled by the existing scan/connect flow
-      // on PetDetailScreen). Surface "Done — reconnect to verify".
-      setState(() => _stage = _UpdateStage.done);
+    // DfuCompleted (or the verifying fallback) already landed us on
+    // _UpdateStage.done. Nothing else to wire here.
+  }
+
+  /// Schedules a "assume success" hop to [_UpdateStage.done] if
+  /// `onDfuCompleted` never fires. The Adafruit BLEDfu bootloader can
+  /// reboot before the Android-DFU-Library notices, which silently
+  /// kills the callback chain — the tag is genuinely done, but the
+  /// app would otherwise sit at the verifying spinner until the outer
+  /// 5-minute timeout flips us to the error state. 45 s gives the
+  /// happy-path validation + reboot plenty of headroom and still
+  /// lands the user on a clear completion screen.
+  void _startVerifyingFallback() {
+    _verifyingFallback?.cancel();
+    _verifyingFallback = Timer(const Duration(seconds: 45), () {
+      if (!mounted) return;
+      if (_stage != _UpdateStage.verifying) return;
+      setState(() {
+        _stage = _UpdateStage.done;
+        _doneVerify = _DoneVerifyStatus.verifying;
+      });
+      unawaited(_runPostFlashVerification());
+      final c = _dfuCompleter;
+      if (c != null && !c.isCompleted) c.complete();
+    });
+  }
+
+  /// Rescan for the tag, reconnect, and read the live Software Revision.
+  ///
+  /// The DFU library reports completion the moment the image is
+  /// transferred and the bootloader ack'd — it does **not** prove the
+  /// new app firmware actually boots. After a successful flash the tag
+  /// soft-resets and re-advertises under its normal name; we wait a
+  /// beat, then scan + connect + read DIS to confirm we can see it
+  /// alive again. If it never comes back we surface that as
+  /// `unreachable` instead of leaving a celebratory screen on top of a
+  /// silent recovery problem.
+  Future<void> _runPostFlashVerification() async {
+    // Give the bootloader time to validate the image and let the app
+    // firmware come up and start advertising. The Adafruit Bluefruit
+    // boot + ble_init() path takes a few seconds; 3 s is conservative
+    // and still tight enough that the user doesn't feel stalled.
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted || _stage != _UpdateStage.done) return;
+
+    try {
+      // Scan window is bounded by BleConfig.scanTimeout already; the
+      // helper short-circuits as soon as the target tagId appears.
+      final ScanResult? result = await widget.bleService.scanForTag(
+        widget.tagId,
+      );
+      if (!mounted || _stage != _UpdateStage.done) return;
+      if (result == null) {
+        setState(() => _doneVerify = _DoneVerifyStatus.unreachable);
+        return;
+      }
+
+      final ok = await widget.bleService.connectToDevice(result.device);
+      if (!mounted || _stage != _UpdateStage.done) return;
+      if (!ok) {
+        setState(() => _doneVerify = _DoneVerifyStatus.unreachable);
+        return;
+      }
+
+      final version = await widget.bleService.readSoftwareRevision();
+      if (!mounted || _stage != _UpdateStage.done) return;
+      setState(() {
+        _doneVerify = _DoneVerifyStatus.verified;
+        _verifiedVersion = version;
+        if (version != null) _currentVersion = version;
+      });
+    } catch (_) {
+      if (!mounted || _stage != _UpdateStage.done) return;
+      setState(() => _doneVerify = _DoneVerifyStatus.unreachable);
     }
   }
 
@@ -445,6 +588,12 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
 
   /// Stages that render their own hero + version info, so the screen's
   /// top header would just duplicate that. Hidden there.
+  ///
+  /// `done` deliberately suppresses the header too — the completion view
+  /// owns its own status block (success icon + "Update complete" title)
+  /// and surfaces release notes through a `_WhatsNewCard`, so the
+  /// "Latest:" / "Current:" rows would just read as debug chrome on
+  /// what should be a celebratory screen.
   bool get _showHeader {
     switch (_stage) {
       case _UpdateStage.idle:
@@ -453,9 +602,9 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
       case _UpdateStage.downloading:
       case _UpdateStage.flashing:
       case _UpdateStage.verifying:
+      case _UpdateStage.done:
         return false;
       case _UpdateStage.fetchingManifest:
-      case _UpdateStage.done:
       case _UpdateStage.error:
         return true;
     }
@@ -485,11 +634,7 @@ class _DevChannelBanner extends StatelessWidget {
 }
 
 class _VersionLabel extends StatelessWidget {
-  const _VersionLabel({
-    required this.onTap,
-    this.current,
-    this.latest,
-  });
+  const _VersionLabel({required this.onTap, this.current, this.latest});
 
   /// Installed version on the connected tag. `null` before the user taps
   /// "Update" — we deliberately don't surface a placeholder ("…", "—")
@@ -509,8 +654,7 @@ class _VersionLabel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (latest != null)
-            _row('Latest: ', latest!),
+          if (latest != null) _row('Latest: ', latest!),
           if (current != null) ...[
             if (latest != null) const SizedBox(height: 2),
             _row('Current: ', current!),
@@ -562,7 +706,9 @@ class _StageBody extends StatelessWidget {
       case _UpdateStage.noUpdateAvailable:
         return _IdleBody(state: state);
       case _UpdateStage.fetchingManifest:
-        return const _SpinnerBody(label: 'Checking for update…');
+        return const Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        );
       case _UpdateStage.updateAvailable:
         return _UpdateAvailableBody(state: state);
       case _UpdateStage.downloading:
@@ -573,6 +719,11 @@ class _StageBody extends StatelessWidget {
           startedAt: state._downloadStartedAt,
         );
       case _UpdateStage.flashing:
+        // First few seconds of nordic_dfu (BLE-disconnect grace, soft
+        // reboot, bootloader rescan) emit no progress events. Show an
+        // indeterminate "Preparing tag…" state so a 0% progress bar
+        // doesn't read as stuck.
+        if (state._dfuPreparing) return _PreparingBody(state: state);
         return _ActiveUpdateBody(
           state: state,
           title: 'Installing update…',
@@ -580,12 +731,7 @@ class _StageBody extends StatelessWidget {
           startedAt: state._flashStartedAt,
         );
       case _UpdateStage.verifying:
-        return _ActiveUpdateBody(
-          state: state,
-          title: 'Verifying…',
-          percent: 100,
-          startedAt: state._flashStartedAt,
-        );
+        return _VerifyingBody(state: state);
       case _UpdateStage.done:
         return _DoneBody(state: state);
       case _UpdateStage.error:
@@ -609,9 +755,17 @@ class _IdleBody extends StatelessWidget {
     final prefetchSettled = state._prefetchedManifest;
     final showSideLoad = state._channel == FirmwareChannel.dev;
 
+    // Pre-prefetch loading: render just the canonical centred spinner
+    // (no Samsung-style icon / title / disabled button), matching every
+    // other loading screen in the app.
+    if (!isUpToDate && !prefetchSettled) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      );
+    }
+
     final _IdleStatus status = _statusFor(
       isUpToDate: isUpToDate,
-      prefetchSettled: prefetchSettled,
       release: state._release,
       currentVersion: state._currentVersion,
     );
@@ -717,7 +871,6 @@ class _IdleBody extends StatelessWidget {
 
   static _IdleStatus _statusFor({
     required bool isUpToDate,
-    required bool prefetchSettled,
     required FirmwareRelease? release,
     required String? currentVersion,
   }) {
@@ -730,15 +883,6 @@ class _IdleBody extends StatelessWidget {
             ? 'Running version $currentVersion.'
             : null,
         buttonLabel: 'Check again',
-      );
-    }
-    if (!prefetchSettled) {
-      return const _IdleStatus(
-        icon: Icons.cloud_sync_outlined,
-        iconColor: AppColors.textSecondary,
-        title: 'Checking for updates…',
-        buttonLabel: 'Update',
-        buttonEnabled: false,
       );
     }
     if (release == null) {
@@ -821,10 +965,7 @@ class _WhatsNewCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: UiConfig.paddingSmall),
-          Text(
-            notes,
-            style: AppTextStyles.bodyMedium.copyWith(height: 1.4),
-          ),
+          Text(notes, style: AppTextStyles.bodyMedium.copyWith(height: 1.4)),
         ],
       ),
     );
@@ -851,8 +992,9 @@ class _UpdateDetailLayout extends StatelessWidget {
   final Widget bottom;
 
   static const List<String> _cautionBullets = [
-    'Stay close to the tag during the update. Interrupting the flash '
-        'may require a manual recovery.',
+    'Updates take about 1-2 minutes end-to-end. Keep the app open and '
+        'your tag close throughout.',
+    'Interrupting the flash may require a manual recovery of the tag.',
   ];
 
   @override
@@ -903,30 +1045,90 @@ class _UpdateDetailLayout extends StatelessWidget {
   }
 }
 
+/// Decorative banner at the top of the update-detail layout. Abstract by
+/// design — overlapping soft circles + scattered accent dots — so it
+/// reads as visual rhythm rather than another status icon competing with
+/// the title and copy below it. All shapes use the brand primary at
+/// varying opacities over the existing primary-light gradient.
 class _UpdateHero extends StatelessWidget {
   const _UpdateHero();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 140,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(UiConfig.radiusLarge),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.primaryLight,
-            AppColors.primaryLight.withValues(alpha: 0.5),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(UiConfig.radiusLarge),
+      child: Container(
+        height: 140,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              AppColors.primaryLight,
+              AppColors.primaryLight.withValues(alpha: 0.5),
+            ],
+          ),
+        ),
+        child: const Stack(
+          children: [
+            // Large soft blob anchored to the upper right — bleeds past
+            // the corner so it reads as ambient texture, not a centered
+            // shape.
+            Positioned(
+              top: -50,
+              right: -40,
+              child: _HeroBlob(size: 180, opacity: 0.22),
+            ),
+            // Mid-sized blob, lower-left, offset for asymmetry.
+            Positioned(
+              bottom: -40,
+              left: -30,
+              child: _HeroBlob(size: 140, opacity: 0.16),
+            ),
+            // Small overlapping blob in the middle to break up the
+            // diagonal between the two large ones.
+            Positioned(
+              top: 40,
+              left: 130,
+              child: _HeroBlob(size: 60, opacity: 0.18),
+            ),
+            // Scatter dots — read as accents, not glyphs.
+            Positioned(
+              top: 28,
+              left: 48,
+              child: _HeroBlob(size: 8, opacity: 0.4),
+            ),
+            Positioned(
+              bottom: 30,
+              right: 90,
+              child: _HeroBlob(size: 6, opacity: 0.45),
+            ),
+            Positioned(
+              top: 70,
+              right: 40,
+              child: _HeroBlob(size: 4, opacity: 0.5),
+            ),
           ],
         ),
       ),
-      alignment: Alignment.center,
-      child: const Icon(
-        Icons.system_update_alt_rounded,
-        size: 64,
-        color: AppColors.primary,
+    );
+  }
+}
+
+class _HeroBlob extends StatelessWidget {
+  const _HeroBlob({required this.size, required this.opacity});
+  final double size;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.primary.withValues(alpha: opacity),
       ),
     );
   }
@@ -1038,8 +1240,7 @@ class _UpdateAvailableBody extends StatelessWidget {
       releaseNotes: release.releaseNotes,
       infoBullets: [
         'Version: ${release.version}',
-        if (state._currentVersion != null)
-          'From: ${state._currentVersion}',
+        if (state._currentVersion != null) 'From: ${state._currentVersion}',
         'Channel: ${release.channel.name}',
       ],
       bottom: SizedBox(
@@ -1102,44 +1303,234 @@ class _ActiveUpdateBody extends StatelessWidget {
   }
 }
 
-class _SpinnerBody extends StatelessWidget {
-  const _SpinnerBody({required this.label});
-  final String label;
+/// Bridges the gap between "BLE disconnected" and "first progress event
+/// from nordic_dfu". The Adafruit BLEDfu reboot + bootloader-rediscovery
+/// window can run 4-6 s before any percent ticks land — without this
+/// view the user would see a static "Installing update… 0%" bar.
+class _PreparingBody extends StatelessWidget {
+  const _PreparingBody({required this.state});
+  final _FirmwareUpdateScreenState state;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CircularProgressIndicator(),
-          const SizedBox(height: UiConfig.paddingMedium),
-          Text(label, style: AppTextStyles.bodyMedium),
-        ],
+    return _UpdateDetailLayout(
+      title: 'Installing update…',
+      releaseNotes: state._release?.releaseNotes,
+      infoBullets: const [],
+      bottom: const _BottomIndeterminate(label: 'Preparing tag…'),
+    );
+  }
+}
+
+/// Shown after the image upload reaches 100% but before
+/// `onDfuCompleted` lands. The bootloader is validating + rebooting; a
+/// determinate 100% bar reads as stuck, so we swap in an indeterminate
+/// progress + reassuring copy. The state holds for at most 45 s before
+/// the `_verifyingFallback` timer hops to `done`.
+class _VerifyingBody extends StatelessWidget {
+  const _VerifyingBody({required this.state});
+  final _FirmwareUpdateScreenState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return _UpdateDetailLayout(
+      title: 'Finalizing update…',
+      releaseNotes: state._release?.releaseNotes,
+      infoBullets: const [],
+      bottom: const _BottomIndeterminate(
+        label: 'Verifying and rebooting your tag…',
+        hint:
+            'Your tag will briefly appear offline while it reboots — '
+            "this is normal. Don't close the app.",
       ),
     );
   }
 }
 
-class _DoneBody extends StatelessWidget {
-  const _DoneBody({required this.state});
-  final _FirmwareUpdateScreenState state;
+/// Indeterminate sibling of [_BottomProgress]. Same height + theme color
+/// so the transition between preparing → uploading → verifying doesn't
+/// jump the layout around. The optional [hint] line sits below the
+/// primary label in a muted style — used by the verifying stage to
+/// preempt "is my tag bricked?" panic when the BLE link drops during
+/// the bootloader reboot.
+class _BottomIndeterminate extends StatelessWidget {
+  const _BottomIndeterminate({required this.label, this.hint});
+  final String label;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Icon(Icons.check_circle, color: AppColors.success, size: 48),
-        const SizedBox(height: UiConfig.paddingMedium),
-        const Text(
-          'Update complete. Reconnect the tag to verify the new version.',
-          style: AppTextStyles.bodyMedium,
+        LinearProgressIndicator(
+          minHeight: 4,
+          backgroundColor: AppColors.primary.withValues(alpha: 0.15),
         ),
-        const Spacer(),
-        ElevatedButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Back to pet'),
+        const SizedBox(height: UiConfig.paddingSmall),
+        Text(label, style: AppTextStyles.bodyMedium),
+        if (hint != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            hint!,
+            style: AppTextStyles.bodyMedium.copyWith(
+              color: AppColors.textSecondary,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Completion screen — mirrors the `_IdleBody` "Tag is up to date"
+/// composition so the user lands on a familiar status layout: status
+/// icon + title + subtitle centered on top, optional `_WhatsNewCard`
+/// underneath, primary CTA pinned at the bottom. We deliberately drop
+/// the screen's "Latest: / Current:" header here (see `_showHeader`):
+/// the version chrome would just duplicate what the status block
+/// already says.
+///
+/// Renders three sub-states based on the post-flash rescan
+/// ([_FirmwareUpdateScreenState._doneVerify]):
+///   • `verifying` — spinner + "Reconnecting to your tag…"
+///   • `verified`  — success check + actual version we just read back
+///   • `unreachable` — warning + recovery hint (the flash succeeded as
+///     far as nordic_dfu is concerned, but the tag never came back)
+class _DoneBody extends StatelessWidget {
+  const _DoneBody({required this.state});
+  final _FirmwareUpdateScreenState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final release = state._release;
+    final notes = release?.releaseNotes;
+    final showWhatsNew = notes != null && notes.trim().isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(
+              top: UiConfig.paddingLarge,
+              bottom: UiConfig.paddingLarge,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: UiConfig.paddingLarge,
+                  ),
+                  child: _DoneStatusBlock(state: state),
+                ),
+                if (showWhatsNew) ...[
+                  const SizedBox(height: UiConfig.paddingLarge),
+                  _WhatsNewCard(notes: notes),
+                ],
+              ],
+            ),
+          ),
+        ),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Back to pet'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Centered status block for the done screen. Status icon + title +
+/// subtitle that swap based on whether the post-flash rescan saw the
+/// tag come back online. Kept as its own widget so the surrounding
+/// "What's new" card composition doesn't have to re-wire when the
+/// three sub-states change copy.
+class _DoneStatusBlock extends StatelessWidget {
+  const _DoneStatusBlock({required this.state});
+  final _FirmwareUpdateScreenState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final manifestVersion = state._release?.version;
+    final readVersion = state._verifiedVersion;
+
+    final IconData icon;
+    final Color color;
+    final String title;
+    final String subtitle;
+    final bool spinner;
+
+    switch (state._doneVerify) {
+      case _DoneVerifyStatus.verifying:
+        icon = Icons.refresh_rounded;
+        color = AppColors.primary;
+        spinner = true;
+        title = 'Reconnecting to your tag…';
+        subtitle =
+            'Your tag is rebooting after the update. We\'ll confirm the '
+            'new version once it\'s back online.';
+        break;
+      case _DoneVerifyStatus.verified:
+        icon = Icons.check_circle_rounded;
+        color = AppColors.success;
+        spinner = false;
+        title = 'Update complete';
+        subtitle = readVersion != null
+            ? 'Your tag is back online and running version $readVersion.'
+            : 'Your tag is back online.';
+        break;
+      case _DoneVerifyStatus.unreachable:
+        icon = Icons.error_outline_rounded;
+        color = AppColors.warning;
+        spinner = false;
+        title = 'Tag didn\'t come back online';
+        subtitle = manifestVersion != null
+            ? 'The update flashed, but we couldn\'t reconnect to confirm '
+                  'version $manifestVersion is live. Press "Back to pet" '
+                  'and try reconnecting from your pet\'s screen.'
+            : 'The update flashed, but we couldn\'t reconnect to confirm '
+                  'the new version. Press "Back to pet" and try '
+                  'reconnecting from your pet\'s screen.';
+        break;
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (spinner)
+          SizedBox(
+            width: 56,
+            height: 56,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CircularProgressIndicator(
+                  strokeWidth: 3,
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
+                Icon(icon, size: 24, color: color),
+              ],
+            ),
+          )
+        else
+          Icon(icon, size: 56, color: color),
+        const SizedBox(height: UiConfig.paddingMedium),
+        Text(title, style: AppTextStyles.heading2, textAlign: TextAlign.center),
+        const SizedBox(height: UiConfig.paddingSmall),
+        Text(
+          subtitle,
+          style: AppTextStyles.bodyMedium.copyWith(
+            color: AppColors.textSecondary,
+            height: 1.4,
+          ),
+          textAlign: TextAlign.center,
         ),
       ],
     );

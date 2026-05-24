@@ -118,9 +118,7 @@ void main() {
       // Prefetch settles with no manifest → state should surface that
       // explicitly and gray out the action button (nothing to do).
       expect(find.text('No update available'), findsOneWidget);
-      final button = tester.widget<ElevatedButton>(
-        find.byType(ElevatedButton),
-      );
+      final button = tester.widget<ElevatedButton>(find.byType(ElevatedButton));
       expect(button.onPressed, isNull, reason: 'button should be disabled');
       // DIS is only read after the user explicitly taps the action button.
       expect(ble.calls, isNot(contains('readSoftwareRevision')));

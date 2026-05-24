@@ -775,6 +775,22 @@ class BleService {
       dfuEventHandler: handler,
       androidParameters: const AndroidParameters(
         packetReceiptNotificationsEnabled: false,
+        // Adafruit BLEDfu buttonless DFU does a soft-reset hand-off to
+        // the Nordic SD bootloader (~1.5-2s on nRF52840). Without this
+        // wait the Android-DFU-Library scans for the bootloader too
+        // early, misses its first advertising window, and ends up in a
+        // silent retry loop — the symptom is "Installing update…"
+        // pinned at 0% with no progress events, eventually timing out
+        // and leaving the tag in bootloader mode.
+        rebootTime: 2000,
+        // Per-data-object pause to let the bootloader prepare the next
+        // flash page. Default in the plugin is 400 ms; Nordic documents
+        // 300 ms as the safe lower bound for SDK 15/16/17 bootloaders
+        // (Adafruit Bluefruit ships SDK 17). Pushing below 300 ms risks
+        // packet loss → library auto-enables PRN → DFU slows to a
+        // crawl. With ~37 data objects in a 150 KB image, dropping
+        // 400→300 saves ~3-4 s of pure idle time per flash.
+        dataDelay: 300,
       ),
     );
 
