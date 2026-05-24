@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:smart_pet_tag/config/app_env.dart';
+import 'package:smart_pet_tag/config/ui_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 
 /// Small pill widget that surfaces `AppEnv.current` in the UI.
@@ -25,13 +26,13 @@ class AppEnvChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(
           color: AppColors.error,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(UiConfig.radiusPill),
         ),
         child: Text(
           label,
           style: const TextStyle(
             color: Colors.white,
-            fontSize: 11,
+            fontSize: AppFontSizes.caption,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.6,
           ),

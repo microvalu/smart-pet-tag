@@ -32,6 +32,9 @@ abstract final class UiConfig {
   static const double radiusXXLarge = 24.0;
   static const double radiusHero = 28.0;
 
+  /// Pill / capsule corner (status chips, env badge).
+  static const double radiusPill = 999.0;
+
   /// Icon sizes.
   static const double iconSmall = 16.0;
   static const double iconMedium = 20.0;
