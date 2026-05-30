@@ -23,15 +23,14 @@ for ad-hoc runs.
 
 ## One-time setup
 
-### 1. Required: `CLAUDE_CODE_OAUTH_TOKEN` secret
+### 1. Required: `CLAUDE_KEY` secret
 
 Settings → Secrets and variables → Actions → **New repository secret**
 
-- Name: `CLAUDE_CODE_OAUTH_TOKEN`
-- Value: a long-lived OAuth token. Generate it locally by running
-  `claude setup-token` (Claude Code CLI), then paste the resulting token
-  here. The workflow uses this to authenticate the headless `claude`
-  CLI in CI.
+- Name: `CLAUDE_KEY`
+- Value: an Anthropic API key (`sk-ant-...`). Grab one from
+  console.anthropic.com → API Keys. The workflow exposes it as
+  `ANTHROPIC_API_KEY` to the headless `claude` CLI in CI.
 
 The workflow refuses to run without this secret and writes a clear error
 into the workflow log.
@@ -179,7 +178,7 @@ BUG_FINDER_MODE=shadow ./scripts/agents/bug-finder-open-issues.sh
 
 | Symptom                                         | Diagnosis                                       | Fix                                                                                                                        |
 | ----------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Workflow fails at "Run Claude bug-finder agent" | Bad/missing `CLAUDE_CODE_OAUTH_TOKEN`, model unavailable | Check the secret value; unset `CURSOR_AGENT_MODEL` to fall back                                                            |
+| Workflow fails at "Run Claude bug-finder agent" | Bad/missing `CLAUDE_KEY`, model unavailable | Check the secret value; unset `CLAUDE_MODEL` to fall back                                                                  |
 | `bug-finder-findings.json` is not a JSON array  | Agent emitted malformed output                  | The validate step renames the file to `.invalid.json`; inspect via the `bug-finder-report` artifact and tighten the prompt |
 | Cap reached every run                           | Either too noisy, or genuinely many P1s         | Triage the backlog; if noisy, sharpen the checklist                                                                        |
 | Same finding re-opens after closing             | Closed issue lost its `fingerprint:` label      | Re-add the label, or open a new one and let dedupe close future runs                                                       |

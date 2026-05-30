@@ -11,8 +11,7 @@ name: PR Review
 #   live   → post the review with `gh pr review`; --request-changes on any P0
 #
 # Set the repo variable PR_REVIEW_MODE to flip phases without code edits.
-# Required repo secret: CLAUDE_CODE_OAUTH_TOKEN (generate via
-# `claude setup-token` locally and add as a repo secret).
+# Required repo secret: CLAUDE_KEY (Anthropic API key, sk-ant-...).
 # Optional repo variable: CLAUDE_MODEL (defaults to claude-opus-4-7).
 #
 # Triggers:
@@ -164,7 +163,7 @@ jobs:
       - name: Run Claude pr-review agent
         id: agent
         env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.CLAUDE_KEY }}
           PR_NUMBER: ${{ steps.pr.outputs.PR }}
           # Always dry-run under CI: the workflow does the posting in the
           # "Post review" step below after parsing the verdict from the
@@ -173,8 +172,8 @@ jobs:
           PR_REVIEW_DRY_RUN: "1"
         run: |
           set -euo pipefail
-          if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
-            echo "::error::CLAUDE_CODE_OAUTH_TOKEN secret is not set"
+          if [[ -z "${ANTHROPIC_API_KEY:-}" ]]; then
+            echo "::error::CLAUDE_KEY secret is not set"
             exit 1
           fi
 
