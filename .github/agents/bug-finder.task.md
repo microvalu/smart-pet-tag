@@ -14,11 +14,11 @@ you want to change *what* the agent does this run; iterate in
   - `1` (Mon) → **weekly sweep**: full tree pass + dependency review (T3).
   - `2`–`7` → **focused**: diffs from the last **96 hours** + T1 + T2 if budget allows.
 
-> The 96 h window is sized for the twice-weekly (Mon + Thu) cron in
-> `.github/workflows/bug-finder.yml`. The longest gap between scheduled runs
-> is Mon→Thu = 72 h; 96 h adds a 24 h buffer for clock drift, late starts,
-> or a skipped run. If the cron changes, update this number to match
-> `<longest-gap-between-runs> + ~24 h buffer` (or wire it to an env var).
+> The scheduled cron is **biweekly on Monday** (even ISO weeks; see
+> `.github/workflows/bug-finder.yml`), so every scheduled run lands in
+> weekly-sweep mode and gets a full-tree scan — no lookback gap to worry
+> about. The 96 h focused-mode window is only used by manual
+> `workflow_dispatch` runs invoked mid-cycle for an ad-hoc check.
 
 The workflow may also set `BUG_FINDER_DEEP_SWEEP=1` to force weekly mode on
 demand from a `workflow_dispatch` invocation.
@@ -31,7 +31,7 @@ demand from a `workflow_dispatch` invocation.
 3. Read pre-collected signals if they exist:
    - `.bug-finder/analyze.txt`
    - `.bug-finder/tests.txt`
-   - `.bug-finder/outdated.txt` (Mondays / deep sweep only)
+   - `.bug-finder/outdated.txt` (weekly / deep sweep only)
    - `.bug-finder/previous-report.md` (yesterday's report — use for dedupe)
 4. Build the working set:
    - **Focused mode**: files appearing in
@@ -43,7 +43,7 @@ demand from a `workflow_dispatch` invocation.
    - **Weekly mode**: all of `lib/services/`, `lib/database/`,
      `lib/config/`, `hardware/firmware/`, and `hardware/eda/`.
 5. For each file in the working set, walk the **T1** checklist. Run **T2**
-   only if you have budget. Run **T3** only on Mondays / deep sweep.
+   only if you have budget. Run **T3** only in weekly / deep sweep mode.
 6. Dedupe: do not re-emit a finding whose lines and category match a finding
    in `.bug-finder/previous-report.md` whose body has not invalidated.
 7. Produce **both** output files at the repo root using the exact schemas in

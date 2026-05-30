@@ -4,13 +4,14 @@ Scheduled Claude Code agent that scans the repo for real correctness bugs and
 firmware-app contract drift, then opens deduped GitHub issues. Read-only on
 the working tree. Capped at 5 issues per run.
 
-**Schedule:** twice weekly at **13:00 UTC** (≈ 20:00 ICT) — **Mondays**
-(weekly deep sweep + dependency review) and **Thursdays** (focused mid-week
-catchup over the last **96 h** of diffs — sized for the Mon→Thu = 72 h gap
-plus a 24 h buffer). Adjust the cron in
+**Schedule:** biweekly on **Monday** at **13:00 UTC** (≈ 20:00 ICT) —
+every other Monday (even ISO weeks), full deep sweep + dependency
+review. The cron fires every Monday but a gate job early-exits on odd
+ISO weeks; this is the idiomatic GitHub Actions workaround since cron
+has no every-N-weeks syntax. Adjust the cron / parity in
 [.github/workflows/bug-finder.yml](../../.github/workflows/bug-finder.yml)
-if you want a different cadence; `workflow_dispatch` is always available
-for ad-hoc runs.
+if you want a different cadence; `workflow_dispatch` is always
+available for ad-hoc runs and bypasses the parity gate.
 
 > **Where everything lives:**
 >
@@ -63,9 +64,9 @@ input without changing the variable.
 
 ## Suggested rollout
 
-With the twice-weekly cadence, expect ~2 scheduled runs per phase per
-week — give each phase enough wall-clock to see real signal before
-promoting.
+With the biweekly cadence, expect ~2 scheduled runs per phase per
+month — give each phase enough wall-clock to see real signal before
+promoting (use `workflow_dispatch` if you want to iterate faster).
 
 1. **Phase 1 — `shadow`.** Trigger `workflow_dispatch` 3–5 times. Read the
    `bug-finder-report` artifact. If a finding is a false positive, add the

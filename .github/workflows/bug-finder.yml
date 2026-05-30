@@ -1,10 +1,10 @@
 name: Bug Finder
 
 # Scheduled Claude Code agent that hunts real correctness bugs and
-# firmware-app contract drift. Runs twice weekly (Mon + Thu) — Monday is
-# the weekly deep sweep, Thursday is a focused mid-week catchup.
-# Read-only on the working tree; writes only the report and findings
-# JSON, which a downstream step turns into GitHub issues.
+# firmware-app contract drift. Runs biweekly on Monday (even ISO
+# weeks) — full deep sweep + dependency review over the prior ~15 days
+# of diffs. Read-only on the working tree; writes only the report and
+# findings JSON, which a downstream step turns into GitHub issues.
 #
 # Phased rollout (override via workflow_dispatch input or repo variable):
 #   shadow → no issues created (default for week 1)
@@ -17,10 +17,12 @@ name: Bug Finder
 
 on:
   schedule:
-    # 13:00 UTC ≈ 20:00 ICT, off-peak. Mon = weekly deep sweep + deps,
-    # Thu = focused diff sweep (last 96 h — see lookback note in
-    # .github/agents/bug-finder.task.md).
-    - cron: "0 13 * * 1,4"
+    # 13:00 UTC ≈ 20:00 ICT, off-peak. Fires every Monday; the
+    # "Biweekly gate" step early-exits on odd ISO weeks so the agent
+    # only actually runs every other Monday. GitHub Actions cron has
+    # no native every-N-weeks expression — the parity gate is the
+    # idiomatic workaround.
+    - cron: "0 13 * * 1"
   workflow_dispatch:
     inputs:
       mode:
@@ -51,8 +53,38 @@ permissions:
   actions: read
 
 jobs:
+  gate:
+    # Biweekly cadence: scheduled runs only proceed on EVEN ISO weeks.
+    # Manual workflow_dispatch always bypasses the gate so on-demand
+    # sweeps still work mid-cycle.
+    name: Biweekly gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - id: check
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" != "schedule" ]]; then
+            echo "Event=${{ github.event_name }} — bypassing biweekly gate."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          WEEK="$(date -u +%V)"
+          # 10# forces base-10 so "08"/"09" don't get parsed as octal.
+          if (( 10#$WEEK % 2 == 0 )); then
+            echo "ISO week $WEEK is even — running."
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::ISO week $WEEK is odd; biweekly cadence runs even weeks only."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   scan:
     name: Bug finder scan
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
