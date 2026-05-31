@@ -1,18 +1,18 @@
 name: PR Review
 
-# On-demand Cursor PR-review agent. Walks a single open PR against this
-# repo's six known failure modes (cross-stack contract, LittleFS budget,
-# pin map vs schematic, mounted-after-async, test coverage, format/analyze
-# drift) and either uploads the review as an artifact (shadow phase) or
-# posts it to the PR (live phase).
+# On-demand Claude Code PR-review agent. Walks a single open PR against
+# this repo's six known failure modes (cross-stack contract, LittleFS
+# budget, pin map vs schematic, mounted-after-async, test coverage,
+# format/analyze drift) and either uploads the review as an artifact
+# (shadow phase) or posts it to the PR (live phase).
 #
 # Phased rollout (override via workflow_dispatch input or repo variable):
 #   shadow → write pr-review-<N>.md, upload as artifact, do NOT post (default)
 #   live   → post the review with `gh pr review`; --request-changes on any P0
 #
 # Set the repo variable PR_REVIEW_MODE to flip phases without code edits.
-# Required repo secret: CURSOR_API_KEY.
-# Optional repo variable: CURSOR_AGENT_MODEL (defaults to a sensible pick).
+# Required repo secret: CLAUDE_KEY (Anthropic API key, sk-ant-...).
+# Optional repo variable: CLAUDE_MODEL (defaults to claude-opus-4-7).
 #
 # Triggers:
 #   - pull_request (opened, reopened, ready_for_review) — auto, skips drafts
@@ -39,7 +39,7 @@ on:
       - 'pubspec.lock'
       - 'analysis_options.yaml'
       - '.github/workflows/**'
-      - '.cursor/agents/**'
+      - '.github/agents/**'
       - 'AGENTS.md'
   issue_comment:
     types: [created]
@@ -75,7 +75,7 @@ permissions:
 
 jobs:
   review:
-    name: Cursor PR review
+    name: Claude PR review
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -99,7 +99,7 @@ jobs:
     env:
       FLUTTER_VERSION: "3.41.0"
       PR_REVIEW_MODE: ${{ github.event.inputs.mode != '' && github.event.inputs.mode || vars.PR_REVIEW_MODE || 'shadow' }}
-      CURSOR_AGENT_MODEL: ${{ vars.CURSOR_AGENT_MODEL || 'auto' }}
+      CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'claude-opus-4-7' }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
@@ -154,16 +154,16 @@ jobs:
         continue-on-error: true
         run: flutter test --reporter compact | tee .pr-review/tests.txt
 
-      - name: Install Cursor CLI
+      - name: Install Claude Code CLI
         run: |
           set -euo pipefail
-          curl -fsSL https://cursor.com/install | bash
+          curl -fsSL https://claude.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Run Cursor pr-review agent
+      - name: Run Claude pr-review agent
         id: agent
         env:
-          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.CLAUDE_KEY }}
           PR_NUMBER: ${{ steps.pr.outputs.PR }}
           # Always dry-run under CI: the workflow does the posting in the
           # "Post review" step below after parsing the verdict from the
@@ -172,28 +172,24 @@ jobs:
           PR_REVIEW_DRY_RUN: "1"
         run: |
           set -euo pipefail
-          if [[ -z "${CURSOR_API_KEY:-}" ]]; then
-            echo "::error::CURSOR_API_KEY secret is not set"
+          if [[ -z "${ANTHROPIC_API_KEY:-}" ]]; then
+            echo "::error::CLAUDE_KEY secret is not set"
             exit 1
           fi
 
           # Prepend the PR number to the task prompt so the agent doesn't
           # need to re-derive it from the workflow context.
           PROMPT="$(printf 'PR: %s\n\nPR_REVIEW_DRY_RUN=%s (when 1, write the file but do NOT post)\n\n---\n\n' "$PR_NUMBER" "$PR_REVIEW_DRY_RUN")"
-          PROMPT+="$(cat .cursor/agents/pr-review.task.md)"
+          PROMPT+="$(cat .github/agents/pr-review.task.md)"
 
-          MODEL_ARG=()
-          if [[ "$CURSOR_AGENT_MODEL" != "auto" && -n "$CURSOR_AGENT_MODEL" ]]; then
-            MODEL_ARG=(--model "$CURSOR_AGENT_MODEL")
-          fi
-
-          echo "Running cursor-agent (model=${CURSOR_AGENT_MODEL}, dry_run=${PR_REVIEW_DRY_RUN})..."
-          cursor-agent "${MODEL_ARG[@]}" \
-            --force \
+          echo "Running claude (model=${CLAUDE_MODEL}, dry_run=${PR_REVIEW_DRY_RUN})..."
+          claude -p "$PROMPT" \
+            --model "${CLAUDE_MODEL}" \
+            --permission-mode bypassPermissions \
+            --max-turns 40 \
             --output-format text \
-            -p "$PROMPT" \
             > .pr-review/agent-stdout.log 2>&1 || {
-              echo "::error::cursor-agent exited non-zero. See agent-stdout.log artifact."
+              echo "::error::claude exited non-zero. See agent-stdout.log artifact."
               tail -200 .pr-review/agent-stdout.log || true
               exit 1
             }
@@ -280,11 +276,11 @@ jobs:
             exit 0
           fi
 
-          # Defensive: the cursor-agent step earlier in the job has been
-          # observed to leave gh's auth state in a way that makes the next
-          # `gh ... --json …` (GraphQL) call return HTTP 401. Force gh to
-          # re-read the workflow-issued token from $GH_TOKEN by clearing
-          # any local hosts.yml that may have been written.
+          # Defensive: the agent step earlier in the job has historically
+          # been observed to leave gh's auth state in a way that makes
+          # the next `gh ... --json …` (GraphQL) call return HTTP 401.
+          # Force gh to re-read the workflow-issued token from $GH_TOKEN
+          # by clearing any local hosts.yml that may have been written.
           rm -f "$HOME/.config/gh/hosts.yml" || true
 
           # Get the list of paths in this PR's diff. Inline anchors must

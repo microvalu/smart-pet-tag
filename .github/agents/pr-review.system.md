@@ -47,7 +47,7 @@ If `gh` is not authenticated, stop and tell the user to run `gh auth login`.
    [hardware/firmware/AGENTS.md](../../hardware/firmware/AGENTS.md),
    [test/AGENTS.md](../../test/AGENTS.md)). These are short and contain
    subsystem-specific invariants the top-level file omits.
-3. [.cursor/agents/pr-review.checklist.md](pr-review.checklist.md) — the
+3. [.github/agents/pr-review.checklist.md](pr-review.checklist.md) — the
    six checks you actually run, in order.
 4. The PR itself: `gh pr view <N>` (title, body, linked issues), `gh pr diff
    <N>`, `gh pr checks <N>`.

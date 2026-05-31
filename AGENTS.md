@@ -1,10 +1,10 @@
 # AGENTS.md
 
-> Foundation document for any AI coding agent (Cursor, Claude Code, OpenAI Codex,
+> Foundation document for any AI coding agent (Claude Code, OpenAI Codex,
 > Gemini Code Assist, etc.) working in this repository.
 >
 > Read this file before doing anything else. It is intentionally small. Specialized
-> agents have their own prompts under [.cursor/agents/](.cursor/agents/).
+> agents have their own prompts under [.github/agents/](.github/agents/).
 
 ## What this repo is
 
@@ -15,9 +15,7 @@ lib/                Flutter app (services, models, screens, widgets, database)
 hardware/firmware/  Arduino/Bluefruit nRF52840 firmware (PET-TRACKER-ROM)
 test/               Dart tests (unit, widget, protocol contract, firmware config)
 docs/               Specs and diagrams (mlp-spec.md is the source of truth)
-.cursor/agents/     Specialized agent prompts (bug-finder, etc.)
-.cursor/rules/      Auto-attached Cursor rules
-.cursor/plans/      Multi-step plan files (local; gitignored)
+.github/agents/     Specialized agent prompts (bug-finder, pr-review, etc.)
 .github/workflows/  CI + scheduled agents
 ```
 
@@ -52,7 +50,17 @@ in the database, or in the UI. See [docs/mlp-spec.md](docs/mlp-spec.md).
 - **Imports**: `package:smart_pet_tag/...` only (relative imports are lint-banned).
 - **UX tokens are enforced.** Colors, font sizes, and border radii in any `.dart` file must reference `AppColors` / `AppFontSizes` / `UiConfig.radius*` — never raw literals. CI runs [scripts/checks/check-ux-tokens.sh](scripts/checks/check-ux-tokens.sh) under the `Code Quality` job, and the same check fires as a Claude Code Stop hook ([.claude/settings.json](.claude/settings.json)). See [lib/theme/AGENTS.md](lib/theme/AGENTS.md) for the rules and the `// ux-tokens:allow` escape hatch.
 - **Coverage gate**: 50% line coverage minimum on PR ([.github/workflows/ci.yml](.github/workflows/ci.yml) line 77).
-- **Plans** live under [.cursor/plans/](.cursor/plans/) as `<slug>_<8hex>.plan.md` with YAML frontmatter (`name`, `overview`, `todos[]`, `isProject`).
+
+## Off-limits without explicit ask
+
+Never propose changes to these unless the user asks:
+
+- [.github/workflows/](.github/workflows/) (CI plumbing)
+- [.githooks/](.githooks/) (pre-commit)
+- [pubspec.yaml](pubspec.yaml), [pubspec.lock](pubspec.lock)
+- [analysis_options.yaml](analysis_options.yaml)
+- [hardware/eda/pyproject.toml](hardware/eda/pyproject.toml), [hardware/eda/uv.lock](hardware/eda/uv.lock) (manage via `uv add` / `uv lock --upgrade-package`, never hand-edit)
+- `ios/Podfile.lock`, `android/gradle/wrapper/gradle-wrapper.properties`
 
 ## Tracking field tests
 
@@ -82,10 +90,9 @@ Seed examples: discussions [#91](https://github.com/microvalu/smart-pet-tag/disc
 - **Scoped `AGENTS.md` per major directory** → focused guardrails for
   agents already working inside that subtree. Read the scoped file _in
   addition to_ this one when you're editing files in that directory.
-- **Specialized agent role + invariants (stable)** → `.cursor/agents/<role>.system.md`.
-- **Per-run instructions (changes per run)** → `.cursor/agents/<role>.task.md`.
-- **Repo-specific checklists referenced by the role** → `.cursor/agents/<role>.checklist.md`.
-- **Auto-attached IDE guardrails** → `.cursor/rules/<role>.mdc`.
+- **Specialized agent role + invariants (stable)** → `.github/agents/<role>.system.md`.
+- **Per-run instructions (changes per run)** → `.github/agents/<role>.task.md`.
+- **Repo-specific checklists referenced by the role** → `.github/agents/<role>.checklist.md`.
 - **Schedule + plumbing** → `.github/workflows/<role>.yml`.
 
 ### Scoped AGENTS.md catalog
@@ -117,8 +124,8 @@ Seed examples: discussions [#91](https://github.com/microvalu/smart-pet-tag/disc
   `fix attempted — not tested` **and** a **per-issue explanatory comment** for
   every touched issue (never label without commenting). Use `gh` /
   [scripts/agents/gh-issue-followup.sh](scripts/agents/gh-issue-followup.sh).
-  Prompts: [.cursor/agents/issue-followup.system.md](.cursor/agents/issue-followup.system.md),
-  [.cursor/agents/issue-followup.task.md](.cursor/agents/issue-followup.task.md);
+  Prompts: [.github/agents/issue-followup.system.md](.github/agents/issue-followup.system.md),
+  [.github/agents/issue-followup.task.md](.github/agents/issue-followup.task.md);
   operator notes: [docs/issue-followup/README.md](docs/issue-followup/README.md).
 - **pr-review** — walks an open PR against this repo's six known failure
   modes (cross-stack contract, LittleFS budget, pin map vs schematic,
@@ -130,9 +137,9 @@ Seed examples: discussions [#91](https://github.com/microvalu/smart-pet-tag/disc
   issue-comment, or manual `workflow_dispatch`. Add `[skip-review]` to a
   PR title to suppress auto-runs on that PR. Phased rollout via repo var
   `PR_REVIEW_MODE` (`shadow` → `live`).
-  Prompts: [.cursor/agents/pr-review.system.md](.cursor/agents/pr-review.system.md),
-  [.cursor/agents/pr-review.task.md](.cursor/agents/pr-review.task.md),
-  [.cursor/agents/pr-review.checklist.md](.cursor/agents/pr-review.checklist.md);
+  Prompts: [.github/agents/pr-review.system.md](.github/agents/pr-review.system.md),
+  [.github/agents/pr-review.task.md](.github/agents/pr-review.task.md),
+  [.github/agents/pr-review.checklist.md](.github/agents/pr-review.checklist.md);
   workflow: [.github/workflows/pr-review.yml](.github/workflows/pr-review.yml).
 - **efficiency-architect** — **bi-weekly** (1st + 15th of each month at
   13:07 UTC) reflective sweep for long-horizon, cross-module concerns the
@@ -145,9 +152,9 @@ Seed examples: discussions [#91](https://github.com/microvalu/smart-pet-tag/disc
   children per run, ≤ 3 per category). Phased rollout via repo var
   `EFFICIENCY_ARCHITECT_MODE` (`shadow` → `p0` → `live`). See
   [docs/efficiency-architect/README.md](docs/efficiency-architect/README.md).
-  Prompts: [.cursor/agents/efficiency-architect.system.md](.cursor/agents/efficiency-architect.system.md),
-  [.cursor/agents/efficiency-architect.task.md](.cursor/agents/efficiency-architect.task.md),
-  [.cursor/agents/efficiency-architect.checklist.md](.cursor/agents/efficiency-architect.checklist.md);
+  Prompts: [.github/agents/efficiency-architect.system.md](.github/agents/efficiency-architect.system.md),
+  [.github/agents/efficiency-architect.task.md](.github/agents/efficiency-architect.task.md),
+  [.github/agents/efficiency-architect.checklist.md](.github/agents/efficiency-architect.checklist.md);
   workflow: [.github/workflows/efficiency-architect.yml](.github/workflows/efficiency-architect.yml).
 
 ## Default rules for any agent in this repo
@@ -159,8 +166,7 @@ Seed examples: discussions [#91](https://github.com/microvalu/smart-pet-tag/disc
 5. **Power and battery are first-class.** Changes in [hardware/firmware/power.cpp](hardware/firmware/power.cpp), [hardware/firmware/imu.cpp](hardware/firmware/imu.cpp), or sampling rates must keep [hardware/firmware/POWER_TODO.md](hardware/firmware/POWER_TODO.md) honest.
 6. **No `print` in production paths.** Use `debugPrint`/`DBG_*` macros gated by debug level.
 7. **Don't regenerate `*.g.dart` / `*.freezed.dart` by hand.** Use `dart run build_runner build`.
-8. **Plans live in `.cursor/plans/`.** When given a multi-step task, follow the existing plan file rather than re-deriving it.
-9. **Update scoped AGENTS.md / README.md when the file inventory of a scoped directory changes.** If you add, delete, or rename files in any directory listed in the "Scoped AGENTS.md catalog" above ([lib/services/](lib/services/AGENTS.md), [lib/config/](lib/config/AGENTS.md), [lib/models/](lib/models/AGENTS.md), [lib/screens/](lib/screens/AGENTS.md), [lib/widgets/](lib/widgets/AGENTS.md), [lib/database/](lib/database/AGENTS.md), [hardware/firmware/](hardware/firmware/AGENTS.md), [hardware/eda/](hardware/eda/AGENTS.md), [test/](test/AGENTS.md)), update that directory's `AGENTS.md` (and `README.md` if present) in the same change so the "Hot files" / responsibilities reflect what now exists. Pure modifications don't require a doc update — only adds, deletes, and renames do. Enforcement: a hard CI check ([.github/workflows/agents-md-drift.yml](.github/workflows/agents-md-drift.yml)) fails the PR if drift is detected, and the Claude Code Stop hook nudges in-session ([.claude/settings.json](.claude/settings.json)). Both call the same detector at [scripts/checks/check-agents-md-drift.sh](scripts/checks/check-agents-md-drift.sh).
+8. **Update scoped AGENTS.md / README.md when the file inventory of a scoped directory changes.** If you add, delete, or rename files in any directory listed in the "Scoped AGENTS.md catalog" above ([lib/services/](lib/services/AGENTS.md), [lib/config/](lib/config/AGENTS.md), [lib/models/](lib/models/AGENTS.md), [lib/screens/](lib/screens/AGENTS.md), [lib/widgets/](lib/widgets/AGENTS.md), [lib/database/](lib/database/AGENTS.md), [hardware/firmware/](hardware/firmware/AGENTS.md), [hardware/eda/](hardware/eda/AGENTS.md), [test/](test/AGENTS.md)), update that directory's `AGENTS.md` (and `README.md` if present) in the same change so the "Hot files" / responsibilities reflect what now exists. Pure modifications don't require a doc update — only adds, deletes, and renames do. Enforcement: a hard CI check ([.github/workflows/agents-md-drift.yml](.github/workflows/agents-md-drift.yml)) fails the PR if drift is detected, and the Claude Code Stop hook nudges in-session ([.claude/settings.json](.claude/settings.json)). Both call the same detector at [scripts/checks/check-agents-md-drift.sh](scripts/checks/check-agents-md-drift.sh).
 
 ## Local commands
 

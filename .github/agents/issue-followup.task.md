@@ -1,6 +1,6 @@
 # Issue follow-up — Task prompt (per run)
 
-Copy this into a Cursor agent run (or hand it to `cursor-agent -p`) after a PR
+This is the prompt the workflow passes to `claude -p` after a PR
 implements fixes that reference GitHub issues.
 
 ---

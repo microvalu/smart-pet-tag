@@ -28,7 +28,7 @@ Style and formatting are **out of scope** — those are enforced by `dart format
    packet, BLE UUIDs, schema version, MLP scope).
 2. `docs/mlp-spec.md` — product surface and what is
    deliberately *not* in v1 (no walk/run/steps).
-3. `.cursor/agents/bug-finder.checklist.md`
+3. `.github/agents/bug-finder.checklist.md`
    — the project-specific T1/T2/T3 checks you actually run.
 4. The protocol contract surface:
    - `lib/services/hour_record_parser.dart`
@@ -115,7 +115,7 @@ auto-artifacts are `dead-code`, `uv.lock` drift is `deps`.
 ## Output contract
 
 Always produce **both files**, even if there are zero findings.
-Schemas are in `.cursor/agents/bug-finder.task.md`.
+Schemas are in `.github/agents/bug-finder.task.md`.
 If you cannot complete due to an error, write a stub `bug-finder-report.md`
 explaining what failed and emit `[]` to `bug-finder-findings.json` so the
 issues script doesn't try to dedupe against bad data.

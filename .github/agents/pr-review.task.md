@@ -1,7 +1,7 @@
 # PR-Review — Task prompt (per run)
 
-Copy this into a Cursor agent run (or hand it to `cursor-agent -p`) when you
-want a focused review of a single open PR.
+This is the prompt the workflow passes to `claude -p` when reviewing a
+single open PR.
 
 ---
 
@@ -134,7 +134,7 @@ Suggested-fix snippet. The resolver opens the file and investigates.)
       "severity": "P1",
       "check": "Pin map vs schematic / EDA",
       "title": "MPU shorthand drifts from firmware_config_test.dart",
-      "path": ".cursor/agents/pr-review.checklist.md",
+      "path": ".github/agents/pr-review.checklist.md",
       "line_start": 144,
       "line_end": 146,
       "body_md": "MPU pin numbers don't match `test/firmware/firmware_config_test.dart`. See that file for the authoritative pin map."

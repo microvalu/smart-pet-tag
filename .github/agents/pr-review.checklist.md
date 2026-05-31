@@ -190,7 +190,7 @@ silent.
 EDA hygiene checks (refdes drift, bare-numeric values, missing
 `@subcircuit`, leaked auto-artifacts, `uv.lock` drift) are out of scope
 for pr-review — the scheduled bug-finder's **T1.EDA** rules catch those
-post-merge ([.cursor/agents/bug-finder.checklist.md](../../.cursor/agents/bug-finder.checklist.md)).
+post-merge ([.github/agents/bug-finder.checklist.md](../../.github/agents/bug-finder.checklist.md)).
 Don't duplicate them here.
 
 ---
