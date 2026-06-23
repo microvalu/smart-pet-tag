@@ -1,0 +1,119 @@
+name: Publish firmware (OTA)
+
+# Manual-only firmware publish. Triggered from the Actions tab via the
+# "Run workflow" button. Two channels:
+#   - dev:  unsigned, auto-versioned (FW_VERSION_STR-dev-<utc>-<shortsha>).
+#           Intended for bench iteration; engineers use it daily.
+#   - prod: semver-tagged, gated on a clean working tree on main.
+#           Affects every tag in the field — be intentional.
+#
+# Auth uses a Firebase service account JSON stored as a repository
+# secret (FIREBASE_SERVICE_ACCOUNT_JSON). See scripts/firebase/README.md
+# for the one-time setup; the secret holds the same JSON content that
+# would live at .firebase/service-account.json locally.
+#
+# No automatic triggers. We considered:
+#   - push to main → prod publish: too easy to ship a regression.
+#   - tag push    → prod publish: closer; revisit once we have a real
+#                                 release process.
+# For now, every publish is a deliberate UI click + an audit trail.
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Which channel to publish to"
+        type: choice
+        options: [dev, prod]
+        default: dev
+      version:
+        description: "Required for prod (e.g. 3.1.0). Ignored for dev (auto-derived)."
+        required: false
+        type: string
+      notes:
+        description: "Release notes (optional, free text)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build + publish (${{ inputs.channel }})
+    runs-on: ubuntu-latest
+    # Optional: pin prod publishes to a protected environment so a
+    # second pair of eyes has to approve. Configure under
+    # Settings → Environments → "production" → required reviewers.
+    environment: ${{ inputs.channel == 'prod' && 'production' || '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install arduino-cli
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install nRF52 board package and tools
+        run: |
+          pip3 install --user adafruit-nrfutil
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls \
+            https://adafruit.github.io/arduino-board-index/package_adafruit_index.json
+          arduino-cli core update-index
+          arduino-cli core install adafruit:nrf52
+
+      - name: Compile firmware → build/firmware-publish/
+        run: |
+          arduino-cli compile \
+            --fqbn adafruit:nrf52:pca10056 \
+            --output-dir build/firmware-publish \
+            hardware/firmware
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: scripts/firebase/package.json
+
+      - name: Install Node helper deps
+        run: npm install --prefix scripts/firebase
+
+      - name: Materialise service account JSON
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT_JSON repo secret is not set."
+            echo "::error::See scripts/firebase/README.md for setup; the secret holds the same JSON as .firebase/service-account.json."
+            exit 1
+          fi
+          mkdir -p .firebase
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > .firebase/service-account.json
+          # Sanity: must be valid JSON with a project_id.
+          jq -e '.project_id' .firebase/service-account.json > /dev/null
+
+      - name: Validate prod inputs
+        if: inputs.channel == 'prod'
+        run: |
+          if [ -z "${{ inputs.version }}" ]; then
+            echo "::error::--version is required for prod publishes."
+            exit 1
+          fi
+
+      - name: Publish
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          args=(--channel "$CHANNEL")
+          [ -n "$NOTES" ] && args+=(--notes "$NOTES")
+          if [ "$CHANNEL" = "prod" ]; then
+            args+=(--version "$VERSION")
+          fi
+          bash scripts/publish-firmware.sh "${args[@]}"
+
+      - name: Cleanup service account JSON
+        if: always()
+        run: rm -f .firebase/service-account.json

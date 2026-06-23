@@ -1,0 +1,13 @@
+{
+  "name": "smart-pet-tag-firebase-publish",
+  "private": true,
+  "type": "module",
+  "description": "Internal-only Node helper that scripts/publish-firmware.sh shells out to for Firebase Storage uploads and Firestore manifest writes. Separate from the main Flutter project on purpose — keep firebase-admin out of the app dependency graph.",
+  "version": "0.0.0",
+  "scripts": {
+    "publish": "node publish.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.0.0"
+  }
+}

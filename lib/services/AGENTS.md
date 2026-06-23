@@ -22,6 +22,11 @@ that crosses BLE goes through here. Treat it as load-bearing.
 - `firmware_release_source.dart` — abstract `FirmwareReleaseSource`
   interface + `FirebaseFirmwareReleaseSource` impl. Lets the release
   service stay unit-testable without `fake_cloud_firestore`.
+- `firmware_version_cache_service.dart` — per-tag SharedPreferences cache
+  of the last firmware version observed over BLE. Written via the
+  `BleService.softwareRevisionStream` subscription wired in `main.dart`;
+  read by the home screen to decide whether to surface the "Software
+  update" CTA without a live BLE connection.
 
 ## Local invariants
 

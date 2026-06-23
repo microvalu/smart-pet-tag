@@ -11,8 +11,15 @@ documentation that runs.
   - `unit/services/` — service-level tests. Current coverage: storage,
     firmware channel selection, firmware release fetch + sha256 verify,
     `BleService.awaitFirstMatch` scan-window semantics (see #95),
-    `RomSyncException` shape (the ROM-sync failure contract from #85/#86).
+    `RomSyncException` shape (the ROM-sync failure contract from #85/#86),
+    per-tag firmware version cache.
 - `widget/` — widget tests for `lib/screens/` and `lib/widgets/`.
+  - `widget/screens/` — per-screen smoke + state-machine tests. Current
+    coverage: `firmware_update_screen_test.dart` (OTA idle, no-update,
+    update-available, and connecting-stage paths via a `_StubBleService`
+    extending `BleService`).
+  - `widget/widgets/` — isolated widget tests for reusable components in
+    `lib/widgets/`. Current coverage: `software_update_button_test.dart`.
 - `protocol/` — **the firmware-app wire contract**.
   - `hour_record_protocol_test.dart` — parses `HourRecordParser` against
     fixture vectors.

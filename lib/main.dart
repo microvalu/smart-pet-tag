@@ -7,6 +7,7 @@ import 'package:smart_pet_tag/config/app_config.dart';
 import 'package:smart_pet_tag/theme/app_theme.dart';
 import 'package:smart_pet_tag/services/auth_service.dart';
 import 'package:smart_pet_tag/services/ble_service.dart';
+import 'package:smart_pet_tag/services/firmware_version_cache_service.dart';
 import 'package:smart_pet_tag/services/storage_service.dart';
 import 'package:smart_pet_tag/screens/login_screen.dart';
 import 'package:smart_pet_tag/screens/pets_list_screen.dart';
@@ -33,7 +34,22 @@ void main() async {
     debugPrint('Stack trace: $stackTrace');
   }
 
-  runApp(PetTrackerApp(storageService: storageService));
+  final bleService = BleService();
+  final cacheService = FirmwareVersionCacheService();
+  // Long-lived: process-scoped subscription that keeps the per-tag firmware
+  // version cache fresh whenever the app reads Software Revision over BLE.
+  // No cancel — runApp never returns; the OS reclaims on app exit.
+  bleService.softwareRevisionStream.listen(
+    (evt) => cacheService.recordVersion(evt.tagId, evt.version),
+  );
+
+  runApp(
+    PetTrackerApp(
+      storageService: storageService,
+      bleService: bleService,
+      cacheService: cacheService,
+    ),
+  );
 }
 
 /// Root application widget.
@@ -41,10 +57,16 @@ void main() async {
 /// Listens to Firebase Auth state and routes between login and the main app.
 class PetTrackerApp extends StatelessWidget {
   final StorageService? storageService;
-  final BleService bleService = BleService();
+  final BleService bleService;
+  final FirmwareVersionCacheService cacheService;
   final AuthService authService = AuthService();
 
-  PetTrackerApp({this.storageService, super.key});
+  PetTrackerApp({
+    required this.bleService,
+    required this.cacheService,
+    this.storageService,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +97,7 @@ class PetTrackerApp extends StatelessWidget {
               bleService: bleService,
               storageService: service,
               authService: authService,
+              cacheService: cacheService,
             );
           }
 

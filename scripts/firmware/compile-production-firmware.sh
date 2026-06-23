@@ -46,6 +46,15 @@
 #                              "block < lfs->cfg->block_count" mount asserts; force-formats the
 #                              filesystem BEFORE mount; wipes EVERYTHING including calibration;
 #                              reflash without after. Requires storage.cpp to honor the flag.)
+#        --opt LEVEL           Override the BSP's `compiler.optimization_flag`. Defaults
+#                              to `-Ofast` (matches the Adafruit nRF52 BSP). Applies to
+#                              every C/C++/asm unit the BSP recompiles — sketch, TinyUSB,
+#                              LittleFS, FreeRTOS, BLE wrappers. Precompiled `.a` archives
+#                              (e.g. nRFCrypto) are unaffected. Accepts any GCC -O level
+#                              (`-Os`, `-O2`, `-O3`, `-Ofast`, `-O0`). WARNING: `-Os`
+#                              produced a binary that didn't boot on the custom PCB (commit
+#                              bc193ab + 3.0.2 prod publish). Don't ship a non-default
+#                              level without bench-flashing via USB DFU first.
 #   -h,  --help                Show this help and exit.
 #
 # Examples:
@@ -87,7 +96,7 @@ set -euo pipefail
 export LC_ALL="${LC_ALL:-C.UTF-8}"
 export LANG="${LANG:-C.UTF-8}"
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SKETCH="$ROOT/hardware/firmware/firmware.ino"
 FQBN="adafruit:nrf52:pca10056"
 
@@ -105,6 +114,12 @@ WALL_SPEEDUP=""
 STORE_BUCKET=""
 CLEAR_STORAGE=0
 FORMAT_FS=0
+# Default matches the Adafruit nRF52 BSP's `compiler.optimization_flag=-Ofast`.
+# Tried defaulting to -Os (commit bc193ab) for OTA payload savings (~22%); the
+# resulting binary flashed cleanly but didn't boot — the BSP/SoftDevice/BLE
+# stack has at least one optimization-level dependency under -Os we haven't
+# isolated yet. Default is back to -Ofast until that's pinned down.
+OPT="-Ofast"
 
 usage() {
   awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"
@@ -136,6 +151,7 @@ while [[ $# -gt 0 ]]; do
     --store-bucket)    STORE_BUCKET="${2:?}"; shift 2 ;;
     --clear-storage)   CLEAR_STORAGE=1; shift ;;
     --format-fs)       FORMAT_FS=1; shift ;;
+    --opt)             OPT="${2:?}"; shift 2 ;;
     -h|--help)         usage; exit 0 ;;
     -*)
       echo "unknown flag: $1" >&2; usage; exit 1
@@ -204,6 +220,7 @@ profile        = $PROFILE
 action         = $ACTION
 fqbn           = $FQBN
 port           = ${PORT:-<none>}
+optimization   = ${OPT}
 extra_flags    = ${EXTRA}
 EOF
 echo
@@ -211,9 +228,23 @@ echo
 # ── Phase 1: compile only ──────────────────────────────────────────
 # Build flags go here (the compile cares about them); the cache writes a
 # DFU package alongside the .hex, which `upload` will pick up below.
+#
+# Optimization override note:
+#   The Adafruit nRF52 BSP exposes a single `compiler.optimization_flag`
+#   property (default `-Ofast`) that platform.txt substitutes into both
+#   `recipe.c.o.pattern` (via build.flags.nrf) and `recipe.cpp.o.pattern`.
+#   Overriding it via `--build-property` is the only way to affect the
+#   BSP/TinyUSB/LittleFS/FreeRTOS sources too — `compiler.cpp.extra_flags`
+#   alone only reaches the sketch, leaving the bulk of the binary untouched.
+#   (Note: precompiled libraries like nRFCrypto are linked as pre-built `.a`
+#   archives and remain at the optimization level they were shipped with.)
 COMPILE_ARGS=(compile --fqbn "$FQBN")
 [[ $CLEAN -eq 1 ]] && COMPILE_ARGS+=(--clean)
-COMPILE_ARGS+=(--build-property "compiler.cpp.extra_flags=${EXTRA}" "$SKETCH")
+COMPILE_ARGS+=(
+  --build-property "compiler.optimization_flag=${OPT}"
+  --build-property "compiler.cpp.extra_flags=${EXTRA}"
+  "$SKETCH"
+)
 arduino-cli "${COMPILE_ARGS[@]}"
 
 # ── Phase 2: upload (only when -p) ─────────────────────────────────

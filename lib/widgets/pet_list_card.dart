@@ -189,3 +189,45 @@ class AddTagButton extends StatelessWidget {
     );
   }
 }
+
+/// Bottom CTA shown on the pets list when at least one registered tag is
+/// running a firmware version older than the latest Firestore manifest.
+/// Replaces [AddTagButton] in that condition; tapping routes to the OTA
+/// flow for the stale tag.
+class SoftwareUpdateButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const SoftwareUpdateButton({required this.onTap, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: UiConfig.paddingMedium),
+        decoration: BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: BorderRadius.circular(UiConfig.radiusLarge),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.system_update_alt_rounded,
+              color: Colors.white,
+              size: UiConfig.iconMedium,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Software update',
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

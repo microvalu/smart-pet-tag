@@ -8,8 +8,8 @@
 /* ── Firmware version ─────────────────────────────────────────────── */
 #define FW_VERSION_MAJOR  3
 #define FW_VERSION_MINOR  0
-#define FW_VERSION_PATCH  0
-#define FW_VERSION_STR    "3.0.0"
+#define FW_VERSION_PATCH  3
+#define FW_VERSION_STR    "3.0.3"
 
 /* ── BLE ──────────────────────────────────────────────────────────── */
 #define DEVICE_NAME_PREFIX "PET-"
